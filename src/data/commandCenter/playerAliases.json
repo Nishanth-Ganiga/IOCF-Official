@@ -1254,11 +1254,17 @@
   ]
  },
  {
-  "name": "Shapa Kapri",
+  "name": "Shafa Kapri",
   "board": "qatar",
   "aliases": [
    {
     "name": "Shafa Bewas"
+   },
+   {
+    "name": "Shapa Kapri",
+    "boards": [
+     "qatar"
+    ]
    }
   ]
  },
