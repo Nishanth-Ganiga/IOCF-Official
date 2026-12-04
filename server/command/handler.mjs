@@ -21,6 +21,7 @@
 //   GET  /series-meta, /series-stats, /series-stats/:key   signed-in: formats of earlier series, statistics of a series
 //   GET  /public/series-stats           public: every player's totals over the uploaded series
 //   GET  /public/rank-moves/:ranking    public: how far each entry of a ranking moved in the last 10 days (refreshes the ranks)
+//   GET  /public/league-stats           public: statistics uploaded for a franchise league (replace its bundled CSV)
 //   GET  /public/tournament-stats       public: statistics uploaded for a Major Tournament (replace its bundled CSV)
 //   GET  /public/series-results         public: series with a recorded result + formats of earlier series (rankings)
 //   GET  /public/series-stats/lines     public: the statistics of every series line by line, with its format
@@ -48,7 +49,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { SERIES_CFG, STADIUMS, busyPlayers, busyProblem, activeCount, busyOn, rangeOf, declinedVisibleTo, adminView, calendarEntries, todayIst, validateResult, isLive, newSeries, toApi, validateSeries } from './series.mjs';
 import { computeAllRankings } from '../../src/data/commandCenter/rankingsCompute.mjs';
 import { movesOf, updateState } from '../../src/data/commandCenter/rankMoves.mjs';
-import { FORMAT_CHOICES, KEY_RE, TOURNAMENT_IDS, aggregate, decodeStats, parseUpload } from './seriesStats.mjs';
+import { FORMAT_CHOICES, KEY_RE, LEAGUE_IDS, TOURNAMENT_IDS, aggregate, decodeStats, parseUpload } from './seriesStats.mjs';
 import { pendingOf, ledger, settleSeries, validateAdjustment } from './credits.mjs';
 import { mirrorConfigured, runMirror } from '../mirror/mirror.mjs';
 import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
@@ -288,7 +289,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
 
       // public: the totals of every player over the uploaded series (the Players profile shows them)
       if (a === 'public' && b === 'series-stats' && !c && method === 'GET') {
-        const entries = (await store.statsList()).filter((e) => e.kind !== 'tournament');
+        const entries = (await store.statsList()).filter((e) => e.kind !== 'tournament' && e.kind !== 'league');
         const players = aggregate(entries, BOARDS);
         return json(200, { series: entries.length, players }, { 'cache-control': 'public, max-age=60, s-maxage=60' });
       }
@@ -305,6 +306,12 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       if (a === 'public' && b === 'tournament-stats' && !c && method === 'GET') {
         const entries = (await store.statsList()).filter((e) => e.kind === 'tournament');
         return json(200, { tournaments: Object.fromEntries(entries.map((e) => [e.key.slice(5), { title: e.title, tour: e.tour, fields: e.fields, rows: e.rows, uploadedAt: e.uploaded_at }])) }, { 'cache-control': 'public, max-age=30, s-maxage=30' });
+      }
+
+      // public: the player statistics the administrator uploaded for a franchise league (e.g. the Champions League, updated daily); they replace the bundled CSV
+      if (a === 'public' && b === 'league-stats' && !c && method === 'GET') {
+        const entries = (await store.statsList()).filter((e) => e.kind === 'league');
+        return json(200, { leagues: Object.fromEntries(entries.map((e) => [e.key.slice(7), { title: e.title, tour: e.tour, fields: e.fields, rows: e.rows, uploadedAt: e.uploaded_at }])) }, { 'cache-control': 'public, max-age=30, s-maxage=30' });
       }
 
       // public: the series announced on the site that have a recorded result, and the formats given to earlier series (the Rankings profile)
@@ -324,7 +331,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
 
       // public: the uploaded statistics of every series, line by line, with each series' format (player profiles split them by format)
       if (a === 'public' && b === 'series-stats' && c === 'lines' && method === 'GET') {
-        const entries = (await store.statsList()).filter((e) => e.kind !== 'tournament');
+        const entries = (await store.statsList()).filter((e) => e.kind !== 'tournament' && e.kind !== 'league');
         const [meta, series] = await Promise.all([store.metaList().catch(() => []), store.seriesList().catch(() => [])]);
         const overrides = Object.fromEntries(meta.map((m) => [m.key, m.format]));
         const formatOf = (key) => {
@@ -349,7 +356,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       }
       if (a === 'series-stats' && !b && method === 'GET') {
         const list = await store.statsList({ summary: true });
-        return json(200, { stats: list.filter((x) => x.kind !== 'tournament').map((x) => ({ key: x.key, kind: x.kind, name: x.name, title: x.title, players: x.players, uploadedAt: x.uploaded_at })) });
+        return json(200, { stats: list.filter((x) => x.kind !== 'tournament' && x.kind !== 'league').map((x) => ({ key: x.key, kind: x.kind, name: x.name, title: x.title, players: x.players, uploadedAt: x.uploaded_at })) });
       }
       if (a === 'series-stats' && b && !c && method === 'GET') {
         const entry = await store.statsGet(b);
@@ -676,6 +683,9 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           if (c.startsWith('tour-')) {
             if (!TOURNAMENT_IDS.includes(c.slice(5))) return fail(400, 'invalid', 'Unknown tournament.');
             name = String(i.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 120) || c.slice(5);
+          } else if (c.startsWith('league-')) {
+            if (!LEAGUE_IDS.includes(c.slice(7))) return fail(400, 'invalid', 'Unknown franchise league.');
+            name = String(i.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 120) || c.slice(7);
           } else if (c.startsWith('site-')) {
             const s = await store.seriesGet(c.slice(5));
             if (!s) return fail(404, 'not_found', 'Series not found.');
@@ -685,9 +695,9 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
             name = String(i.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
             if (!name) return fail(400, 'invalid', 'The series name is missing.');
           }
-          const v = parseUpload(i.csv, BOARDS);
+          const v = parseUpload(i.csv, BOARDS, { franchise: c.startsWith('league-') });
           if (v.error) return fail(400, 'invalid', v.error);
-          await store.statsPut({ key: c, kind: c.startsWith('tour-') ? 'tournament' : c.startsWith('site-') ? 'site' : 'record', name, title: v.value.title, tour: v.value.tour, players: v.value.players, fields: v.value.fields, rows: v.value.rows, uploaded_at: now(), uploaded_by: who.username });
+          await store.statsPut({ key: c, kind: c.startsWith('tour-') ? 'tournament' : c.startsWith('league-') ? 'league' : c.startsWith('site-') ? 'site' : 'record', name, title: v.value.title, tour: v.value.tour, players: v.value.players, fields: v.value.fields, rows: v.value.rows, uploaded_at: now(), uploaded_by: who.username });
           await audit('series_stats_uploaded', who, c, req, { name, players: v.value.players });
           return json(200, { ok: true, players: v.value.players, warnings: v.value.warnings });
         }

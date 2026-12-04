@@ -9,6 +9,7 @@ import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import { EASE } from './fx';
 import { Flag } from './IocfChairmen';
+import TournamentStatsUpload from './command-center/TournamentStatsUpload';
 import { IocfHeader, LOGO } from './IocfHome';
 import { BackButton, Breadcrumb, Card, Loading, MISSING, Notice, searchInput } from './IocfPlayers';
 import { useFavourites } from '../data/favourites';
@@ -249,6 +250,7 @@ function SeasonsPage({ league, data }: { league: League; data: Data }) {
           <ShareButton />
         </div>
       </header>
+      <TournamentStatsUpload id={league.id} name={`${league.name} 2026`} league adminOnly />
 
       <section className="mt-8" aria-label="Seasons">
         <h2 className="mb-1 text-[11px] font-semibold tracking-[0.24em] text-[#c9a24b]">SEASONS ({seasons.length})</h2>
@@ -355,6 +357,7 @@ function LeaguePage({ league, data }: { league: League; data: Data }) {
           <ShareButton />
         </div>
       </header>
+      <TournamentStatsUpload id={league.id} name={`${league.name} 2026`} league adminOnly />
 
       <nav aria-label="On this page" className="mt-5 flex flex-wrap gap-2">
         {sections.map((x) => (

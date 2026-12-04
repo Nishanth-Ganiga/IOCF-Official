@@ -15,8 +15,10 @@ const ALIASES = buildAliasIndex(JSON.parse(readFileSync(new URL('../../src/data/
 export const MAX_ROWS = 2000;
 export const MAX_CSV = 900_000;
 const norm = (x) => String(x ?? '').toLowerCase().replace(/&/g, '').replace(/[^a-z0-9]/g, '');
-export const KEY_RE = /^(site|rec|tour)-[a-z0-9-]{3,220}$/;
+export const KEY_RE = /^(site|rec|tour|league)-[a-z0-9-]{3,220}$/;
 /** The Major Tournaments whose player statistics the administrator can replace (key `tour-<id>`). */
+/** The franchise leagues whose statistics the administrator can upload (key `league-<id>`); a new file replaces the bundled one. */
+export const LEAGUE_IDS = ['psl', 'bbl', 'bpl', 'ipl', 'cpl', 'spl', 'kcl', 'qecl', 'hundred', 'champions-league'];
 export const TOURNAMENT_IDS = ['t20-world-cup', 'euro-cup', 'oceania-cup', 'asia-cup', 'associate-nations-cup', 'odi-world-cup', 'world-test-championship', 'emerging-talents-league', 'womens-global-league', 'origins-championship', 'lone-warrior'];
 
 /** The key of an earlier series from the IOCF records. Must match the one the browser builds (src/data/seriesRecords.ts). */
@@ -35,7 +37,7 @@ export function boardForTeam(team, boards) {
 }
 
 /** Checks an uploaded export. Returns { value: { title, tour, fields, rows, players, warnings } } or { error }. */
-export function parseUpload(csv, boards) {
+export function parseUpload(csv, boards, { franchise = false } = {}) {
   if (typeof csv !== 'string' || !csv.trim()) return { error: 'Choose the statistics CSV file to upload.' };
   if (csv.length > MAX_CSV) return { error: 'That file is too large for a statistics export.' };
   let parsed;
@@ -50,7 +52,8 @@ export function parseUpload(csv, boards) {
   const ni = FIELD_NAMES.indexOf('name');
   const warnings = [];
   const unknown = [...new Set(parsed.rows.map((r) => String(r[ti])).filter((t) => !boardForTeam(t, boards)))];
-  if (unknown.length) warnings.push(`These team names are not one of the 26 boards, so their players are kept but not linked to a board: ${unknown.join(', ')}.`);
+  // (a franchise league's teams are clubs such as "MI London", not boards, so there is nothing to link)
+  if (unknown.length && !franchise) warnings.push(`These team names are not one of the 26 boards, so their players are kept but not linked to a board: ${unknown.join(', ')}.`);
   const seen = new Set();
   const dup = new Set();
   for (const r of parsed.rows) {

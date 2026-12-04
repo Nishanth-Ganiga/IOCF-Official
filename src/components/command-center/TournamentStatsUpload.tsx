@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../../data/commandApi';
 import { refreshTournamentStats } from '../../data/tournamentStats';
+import { refreshLeagueStats } from '../../data/leagueStats';
 
 const GOLD = '#c9a24b';
 const when = (ms: number) => new Date(ms).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -10,7 +11,8 @@ const when = (ms: number) => new Date(ms).toLocaleString('en-GB', { timeZone: 'A
  * tournament everywhere (its statistics page, player profiles, rankings), so it can be repeated as often as the tournament goes on.
  * With `adminOnly` the control is invisible to everyone but a signed-in administrator (it sits on the public tournament page).
  */
-export default function TournamentStatsUpload({ id, name, adminOnly = false }: { id: string; name: string; adminOnly?: boolean }) {
+export default function TournamentStatsUpload({ id, name, adminOnly = false, league = false }: { id: string; name: string; adminOnly?: boolean; /** A franchise league (key league-<id>) instead of a Major Tournament. */ league?: boolean }) {
+  const prefix = league ? 'league' : 'tour';
   const input = useRef<HTMLInputElement>(null);
   const [admin, setAdmin] = useState(!adminOnly);
   const [uploadedAt, setUploadedAt] = useState<number | null>(null);
@@ -21,12 +23,14 @@ export default function TournamentStatsUpload({ id, name, adminOnly = false }: {
     if (adminOnly) api.me().then((u) => setAdmin(u.role === 'admin'), () => setAdmin(false));
   }, [adminOnly]);
   useEffect(() => {
-    api.tournamentStatsLive().then((r) => setUploadedAt(r.tournaments[id]?.uploadedAt ?? null), () => undefined);
-  }, [id]);
+    if (league) api.leagueStatsLive().then((r) => setUploadedAt(r.leagues[id]?.uploadedAt ?? null), () => undefined);
+    else api.tournamentStatsLive().then((r) => setUploadedAt(r.tournaments[id]?.uploadedAt ?? null), () => undefined);
+  }, [id, league]);
   if (!admin) return null;
 
   const done = (text: string) => {
     refreshTournamentStats();
+    refreshLeagueStats();
     setMsg({ ok: true, text: `${text} Reloading…` });
     window.setTimeout(() => window.location.reload(), 900);
   };
@@ -35,7 +39,7 @@ export default function TournamentStatsUpload({ id, name, adminOnly = false }: {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await api.uploadSeriesStats(`tour-${id}`, await file.text(), name);
+      const r = await api.uploadSeriesStats(`${prefix}-${id}`, await file.text(), name);
       done(`${name} statistics replaced: ${r.players} players.${r.warnings.length ? ` Note: ${r.warnings.join(' ')}` : ''}`);
     } catch (e) {
       setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Something went wrong.' });
@@ -47,7 +51,7 @@ export default function TournamentStatsUpload({ id, name, adminOnly = false }: {
     setBusy(true);
     setMsg(null);
     try {
-      await api.removeSeriesStats(`tour-${id}`);
+      await api.removeSeriesStats(`${prefix}-${id}`);
       done('The uploaded statistics were removed.');
     } catch (e) {
       setMsg({ ok: false, text: e instanceof ApiError ? e.message : 'Something went wrong.' });
@@ -61,7 +65,7 @@ export default function TournamentStatsUpload({ id, name, adminOnly = false }: {
         ADMINISTRATOR · UPDATE THE STATISTICS
       </p>
       <p className="mt-1 text-sm text-mist">
-        Upload the scorer&apos;s latest player-statistics CSV for <b className="text-bone">{name}</b>. It replaces the current statistics everywhere — this page, player profiles and the rankings. Upload a newer file whenever the tournament moves on.
+        Upload the scorer&apos;s latest player-statistics CSV for <b className="text-bone">{name}</b>. It replaces the current statistics everywhere — this page, player profiles and the rankings (in the Franchise League scope only). Upload a newer file whenever the {league ? 'league' : 'tournament'} moves on — for example every day while it is on.
       </p>
       <p className="mt-2 text-xs text-smoke">{uploadedAt ? `Last uploaded ${when(uploadedAt)}.` : 'No statistics uploaded yet.'}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">

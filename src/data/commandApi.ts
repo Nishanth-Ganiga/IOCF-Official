@@ -340,6 +340,8 @@ export const api = {
   uploadSeriesStats: (key: string, csv: string, name: string) => request<{ ok: true; players: number; warnings: string[] }>('PUT', `/admin/series-stats/${encodeURIComponent(key)}`, { csv, name }),
   removeSeriesStats: (key: string) => request<{ ok: true }>('DELETE', `/admin/series-stats/${encodeURIComponent(key)}`),
   setSeriesFormat: (key: string, format: string | null) => request<{ ok: true }>('PUT', `/admin/series-meta/${encodeURIComponent(key)}`, { format }),
+  /** Statistics the administrator uploaded for franchise leagues (e.g. the Champions League), by league id. No sign-in needed. */
+  leagueStatsLive: () => request<{ leagues: Record<string, { title: string; tour: string; fields: string[]; rows: (string | number | null)[][]; uploadedAt: number }> }>('GET', '/public/league-stats'),
   /** Statistics the administrator uploaded for Major Tournaments, by tournament id. No sign-in needed. */
   tournamentStatsLive: () => request<{ tournaments: Record<string, { title: string; tour: string; fields: string[]; rows: (string | number | null)[][]; uploadedAt: number }> }>('GET', '/public/tournament-stats'),
   /** How far each entry of a ranking moved in the last 10 days (and when the ranks were last worked out). No sign-in needed. */

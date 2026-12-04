@@ -1,4 +1,5 @@
 import type { League, LeaguePlayer, LeagueTeam } from './leagues';
+import { api } from './commandApi';
 
 /**
  * Season 1 player statistics of the franchise leagues, from the STUMPS scorer exports
@@ -136,9 +137,9 @@ export function decodePlayers(fields: string[], rows: (string | number | null)[]
 }
 
 let cache: Promise<AllStats> | null = null;
+let live: { at: number; promise: Promise<AllStats> } | null = null;
 
-/** Loads and decodes the stats (a separate chunk, fetched the first time a league page needs it). */
-export function loadLeagueStats(): Promise<AllStats> {
+function bundled(): Promise<AllStats> {
   cache ??= import('./leagueStats.json').then((m) => {
     const raw = m.default as unknown as Raw;
     const out: AllStats = {};
@@ -147,6 +148,34 @@ export function loadLeagueStats(): Promise<AllStats> {
   });
   return cache;
 }
+
+/**
+ * Loads and decodes the stats: the bundled exports (a separate chunk), with any league whose statistics the administrator has uploaded
+ * in the Command Center replaced by that upload (checked every 30 seconds, so a daily upload for the Champions League shows up quickly).
+ */
+export function loadLeagueStats(): Promise<AllStats> {
+  const base = bundled();
+  if (!live || Date.now() - live.at > 30_000) {
+    live = {
+      at: Date.now(),
+      promise: base.then(async (b) => {
+        try {
+          const { leagues } = await api.leagueStatsLive();
+          const out = { ...b };
+          for (const [id, l] of Object.entries(leagues)) out[id] = { title: l.title, tour: l.tour, players: decodePlayers(l.fields, l.rows) };
+          return out;
+        } catch {
+          return b; // the Command Center service is not reachable (or nothing was uploaded): the bundled statistics
+        }
+      }),
+    };
+  }
+  return live.promise;
+}
+/** Forget the uploaded statistics so the next load fetches them again. */
+export const refreshLeagueStats = () => {
+  live = null;
+};
 
 const teamCache = new WeakMap<LeagueTeam, StatPlayer[]>();
 

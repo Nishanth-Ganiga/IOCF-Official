@@ -26,10 +26,15 @@ export async function loadRankingInput({ store, root = ROOT }) {
   return {
     dataset,
     tournamentStats: read('src/data/tournamentStats.json'),
-    leagueStats: read('src/data/leagueStats.json'),
+    // a franchise league whose statistics the administrator uploaded (key league-<id>) uses that upload instead of the bundled file
+    leagueStats: (() => {
+      const base = read('src/data/leagueStats.json');
+      for (const e of entries.filter((x) => x.kind === 'league')) base.leagues[e.key.slice(7)] = { title: e.title, tour: e.tour, rows: e.rows, ...(e.fields?.length ? { fields: e.fields } : {}) };
+      return base;
+    })(),
     aliases: read('src/data/commandCenter/playerAliases.json'),
     tournamentOverrides: Object.fromEntries(entries.filter((e) => e.kind === 'tournament').map((e) => [e.key.slice(5), { fields: e.fields, rows: e.rows }])),
-    seriesStats: entries.filter((e) => e.kind !== 'tournament').map((e) => ({ key: e.key, fields: e.fields, rows: e.rows, format: formatOf(e.key) })),
+    seriesStats: entries.filter((e) => e.kind !== 'tournament' && e.kind !== 'league').map((e) => ({ key: e.key, fields: e.fields, rows: e.rows, format: formatOf(e.key) })),
     seriesResults: series
       .filter((x) => x.status === 'accepted' && x.result_winner)
       .map((x) => ({ boards: [x.host, ...x.opponents], winner: x.result_winner === 'draw' ? null : x.result_winner, format: x.club_format ? `Club · ${SERIES_CFG.clubFormats.find((f) => f.id === x.club_format)?.label ?? x.club_format}` : x.format })),

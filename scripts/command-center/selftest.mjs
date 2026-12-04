@@ -955,6 +955,17 @@ console.log('\n— Series Announcement —');
       check('a tournament file with hundreds of players (650 here) is accepted; a series file too; only an absurd one is refused', (await up('tour-world-test-championship', { csv: big, name: 'World Test Championship' })).body.players === 650 && (await sCall('GET', 'public/tournament-stats')).body.tournaments['world-test-championship'].rows.length === 650 && (await up('tour-world-test-championship', { csv: csv(Array.from({ length: 2100 }, (_, i) => [`P ${i}`, 'INDIA', 1, 1, 1, '1', 0, 1, 0, 0, '0', 0])) })).status === 400);
       await up('tour-world-test-championship', { csv: wtc2, name: 'World Test Championship' });
       check('only a known tournament can be uploaded, and only by the administrator', (await up('tour-not-a-tournament', { csv: wtc1 })).status === 400 && (await up('tour-world-test-championship', { csv: wtc1 }, cIndia)).status === 403 && (await sCall('PUT', 'admin/series-stats/tour-asia-cup', { body: { csv: wtc1 } })).status === 401);
+      // a franchise league's statistics (the Champions League, uploaded daily): kept apart from tournaments and series
+      {
+        const cl1 = csv([['Club Star', 'MI LONDON', 2, 2, 90, '60', 0, 150, 1, 30, '1-30', 24]]);
+        const cl2 = csv([['Club Star', 'MI LONDON', 4, 4, 210, '120', 1, 400, 3, 70, '2-20', 60], ['Second Man', 'SYDNEY SIXERS', 1, 1, 5, '5', 0, 10, 0, 0, '0', 0]]);
+        const r1 = await up('league-champions-league', { csv: cl1, name: 'Champions League 2026' });
+        await up('league-champions-league', { csv: cl2, name: 'Champions League 2026' });
+        const ll = (await sCall('GET', 'public/league-stats')).body.leagues['champions-league'];
+        check('the administrator uploads a franchise league\'s statistics daily: public, replaced each time, with no board-link warning for club names', r1.status === 200 && r1.body.warnings.length === 0 && ll.rows.length === 2 && ll.rows.find((r) => r[0] === 'Club Star')[ll.fields.indexOf('runs')] === 210);
+        check('league statistics are not mixed into tournaments or series, and only a known league can be uploaded, by the administrator', !(await sCall('GET', 'public/series-stats')).body.players.some((p) => p.name === 'Club Star') && !(await sCall('GET', 'public/series-stats/lines')).body.series.some((x) => x.key.startsWith('league-')) && !('champions-league' in (await sCall('GET', 'public/tournament-stats')).body.tournaments) && !(await sCall('GET', 'series-stats', { cookie: cEng })).body.stats.some((x) => x.key.startsWith('league-')) && (await up('league-not-a-league', { csv: cl1 })).status === 400 && (await up('league-champions-league', { csv: cl1 }, cIndia)).status === 403);
+        check('removing the league upload empties it again', (await sCall('DELETE', 'admin/series-stats/league-champions-league', { cookie: cAdm })).status === 200 && Object.keys((await sCall('GET', 'public/league-stats')).body.leagues).length === 0);
+      }
       check('removing the upload goes back to the bundled statistics', (await sCall('DELETE', 'admin/series-stats/tour-world-test-championship', { cookie: cAdm })).status === 200 && Object.keys((await sCall('GET', 'public/tournament-stats')).body.tournaments).length === 0);
     }
     check('uploads and removals are recorded in the audit log', (await sStore.listAudit(800)).some((x) => x.action === 'series_stats_uploaded') && (await sStore.listAudit(800)).some((x) => x.action === 'series_stats_removed'));
