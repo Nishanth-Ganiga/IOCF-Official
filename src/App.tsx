@@ -15,6 +15,7 @@ import IocfLeagues from './components/IocfLeagues';
 import IocfTournaments from './components/IocfTournaments';
 import IocfRankings from './components/IocfRankings';
 import IocfFun from './components/IocfFun';
+import IocfAuction from './components/IocfAuction';
 import { COMMAND_CENTER_ENABLED } from './data/features';
 
 // the Command Center (sign-in) is its own chunk, and is left out of the build completely when VITE_COMMAND_CENTER=off
@@ -144,6 +145,8 @@ function Series() {
             <IocfRankings profileId={profileId} onSwitch={pickProfile} />
           ) : profileId === 'fun' ? (
             <IocfFun profileId={profileId} onSwitch={pickProfile} />
+          ) : profileId === 'auction' ? (
+            <IocfAuction profileId={profileId} onSwitch={pickProfile} />
           ) : profileId === 'command-center' && IocfCommandCenter ? (
             <Suspense fallback={null}>
               <IocfCommandCenter profileId={profileId} onSwitch={pickProfile} />

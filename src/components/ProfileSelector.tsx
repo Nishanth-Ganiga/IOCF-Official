@@ -58,6 +58,16 @@ const EMBLEMS: Record<Exclude<ProfileId, 'main'>, ReactNode> = {
       <circle cx="15" cy="15" r="1.1" />
     </>
   ),
+  // auction gavel and block
+  auction: (
+    <>
+      <path d="m13 3.5 4 4-5 5-4-4z" />
+      <path d="m10.5 10 6.5 6.5" />
+      <path d="m6.5 8.5 2 2" opacity="0.7" />
+      <path d="M4 20h10" />
+      <path d="M6 17.5h6" opacity="0.7" />
+    </>
+  ),
   // padlock
   'command-center': (
     <>
