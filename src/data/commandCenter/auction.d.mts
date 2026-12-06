@@ -1,0 +1,22 @@
+export const MLC: { id: string; name: string; host: string; hostName: string; format: string; franchises: number; squadSize: number; preAuctionSigningsEach: number; auctionSelectionsEach: number; recruitmentPurse: number };
+export type SigningCategory = 'captain' | 'direct' | 'marquee';
+export const SIGNINGS: { id: SigningCategory; label: string; credits: number; eligibility: 'home' | 'other'; eligibilityLabel: string }[];
+export const STATUSES: { id: string; label: string }[];
+export const statusLabel: (id: string) => string;
+export const PLAYER_ROLES: string[];
+export const PLAYER_STATUSES: { id: string; label: string }[];
+export const TOTALS: { preAuctionCredits: number; auctionPurse: number; squadPlaces: number; preAuctionSignings: number; auctionSelections: number; recruitmentBudget: number; totalAuctionPurse: number };
+export const credits: (n: number | null | undefined) => string;
+export const slugOf: (s: string) => string;
+export type AuctionFranchise = { id: string; name: string; homeBoard: string; color?: string };
+export type AuctionPlayer = { id: string; name: string; board: string; role?: string | null; basePrice?: number | null; notes?: string; status: string };
+export type AuctionState = { status?: string; franchises: AuctionFranchise[]; players: AuctionPlayer[]; signings: { franchiseId: string; category: string; playerId: string }[]; selections: { id: string; franchiseId: string; playerId: string; price: number }[] };
+export function signingProblem(category: string, player: AuctionPlayer | undefined | null, franchise: AuctionFranchise | undefined | null): string | null;
+export function selectionProblem(state: AuctionState, franchiseId: string, playerId: string, price: number, exceptId?: string | null): string | null;
+export type FranchiseView = AuctionFranchise & {
+  signings: { category: string; label: string; credits: number; player: AuctionPlayer | null }[];
+  picks: { id: string; price: number; player: AuctionPlayer | null }[];
+  squad: { player: AuctionPlayer; how: string; price: number }[];
+  signedCount: number; pickCount: number; squadCount: number; signedCredits: number; spentAtAuction: number; auctionPurseLeft: number; purseLeft: number; placesLeft: number;
+};
+export function compute(state: AuctionState): { status: string; franchises: FranchiseView[]; totals: { signed: number; picked: number; squad: number } };

@@ -53,6 +53,7 @@ import { FORMAT_CHOICES, KEY_RE, LEAGUE_IDS, TOURNAMENT_IDS, aggregate, decodeSt
 import { pendingOf, ledger, settleSeries, validateAdjustment } from './credits.mjs';
 import { mirrorConfigured, runMirror } from '../mirror/mirror.mjs';
 import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
+import { handleAuction } from './auctionRoutes.mjs';
 import { leadersProblem, squadEntries, squadLimits, squadProblem } from '../../src/data/commandCenter/squads.mjs';
 import { MAX_PENDING, STADIUM_COST, STADIUM_LEVEL, countryOf, newRequest, noticeFor, stadiumLists, takenNames, toApi as stadiumToApi, validateRequest } from './stadiums.mjs';
 import { dummyHash, hashPassword, parseCookies, signSession, verifyPassword, verifySession } from './crypto.mjs';
@@ -115,6 +116,21 @@ const ACTIONS = {
   psp_review_started: 'Salary request review started',
   psp_request_approved: 'Salary request approved and credited',
   psp_request_declined: 'Salary request declined',
+  auction_status: 'Auction status changed',
+  auction_franchise_added: 'Auction franchise added',
+  auction_franchise_edited: 'Auction franchise edited',
+  auction_franchise_removed: 'Auction franchise removed',
+  auction_player_added: 'Auction player added',
+  auction_player_edited: 'Auction player edited',
+  auction_player_removed: 'Auction player removed',
+  auction_signing_set: 'Pre-auction signing set',
+  auction_signing_removed: 'Pre-auction signing removed',
+  auction_selection_added: 'Auction selection added',
+  auction_selection_edited: 'Auction selection edited',
+  auction_selection_removed: 'Auction selection removed',
+  auction_announcement_added: 'Auction announcement added',
+  auction_announcement_edited: 'Auction announcement edited',
+  auction_announcement_removed: 'Auction announcement removed',
 };
 export const actionLabel = (a) => ACTIONS[a] ?? a;
 
@@ -183,9 +199,11 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
     return refreshing;
   }
 
+  /** A module with a `boards` list (the MLC 2027 auction: the USA Board) exists for those boards only. */
+  const forBoard = (m, slug) => !m.boards || m.boards.includes(slug);
   const enabledModules = async (slug) => {
     const overrides = await store.moduleOverrides(slug);
-    return MODULES.filter((m) => m.status === 'active' && overrides.find((o) => o.module_id === m.id)?.enabled !== false).map((m) => m.id);
+    return MODULES.filter((m) => m.status === 'active' && forBoard(m, slug) && overrides.find((o) => o.module_id === m.id)?.enabled !== false).map((m) => m.id);
   };
 
   // the IOCF sheet's dataset (boards, players, umpires) for the salary program, kept for a minute
@@ -308,6 +326,12 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
         return json(200, { tournaments: Object.fromEntries(entries.map((e) => [e.key.slice(5), { title: e.title, tour: e.tour, fields: e.fields, rows: e.rows, uploadedAt: e.uploaded_at }])) }, { 'cache-control': 'public, max-age=30, s-maxage=30' });
       }
 
+      // public: Major League Cricket 2027 – the auction (read only; the management routes below need a sign-in and the right account)
+      if (a === 'public' && b === 'auction') {
+        const out = await handleAuction({ req, who: null, store, BOARDS, json, fail, audit, now });
+        if (out) return out;
+      }
+
       // public: the player statistics the administrator uploaded for a franchise league (e.g. the Champions League, updated daily); they replace the bundled CSV
       if (a === 'public' && b === 'league-stats' && !c && method === 'GET') {
         const entries = (await store.statsList()).filter((e) => e.kind === 'league');
@@ -362,6 +386,12 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
         const entry = await store.statsGet(b);
         if (!entry) return fail(404, 'not_found', 'No statistics have been uploaded for this series.');
         return json(200, { key: entry.key, name: entry.name, title: entry.title, uploadedAt: entry.uploaded_at, players: decodeStats(entry, BOARDS) });
+      }
+
+      // Major League Cricket 2027 auction management: the IOCF administrator and the USA Board only (server/command/auctionRoutes.mjs)
+      if (a === 'auction') {
+        const out = await handleAuction({ req, who, store, BOARDS, json, fail, audit, now });
+        if (out) return out;
       }
 
       // IOCF 2.0: the Player Salary Program (server/command/pspRoutes.mjs)
@@ -608,7 +638,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
             activeBoardAccounts: boardAccounts.filter((x) => x.status === 'active').length,
             inactiveBoardAccounts: boardAccounts.filter((x) => x.status !== 'active').length,
             boardsWithoutAccount: BOARDS.length - boardAccounts.length,
-            availableModules: MODULES.filter((m) => m.status === 'active').length,
+            availableModules: MODULES.filter((m) => m.status === 'active' && !m.boards).length, // (the modules every board has; the MLC auction is the USA Board's alone)
             mirrorConfigured: mirrorConfigured(env),
             pendingSalaryRequests: await pspAttention(store),
             pendingStadiumRequests: await store.stadiumList().then((rows) => rows.filter((x) => x.status === 'pending').length, () => 0),
@@ -762,7 +792,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
                 status: acc ? acc.status : 'none',
                 chairmanName: acc?.chairman_name ?? null,
                 lastLoginAt: acc?.last_login_at ?? null,
-                modules: MODULES.filter((m) => m.status === 'active').map((m) => ({ id: m.id, enabled: overrides.find((o) => o.board_slug === bd.slug && o.module_id === m.id)?.enabled !== false })),
+                modules: MODULES.filter((m) => m.status === 'active' && forBoard(m, bd.slug)).map((m) => ({ id: m.id, enabled: overrides.find((o) => o.board_slug === bd.slug && o.module_id === m.id)?.enabled !== false })),
               };
             }),
           });
@@ -798,6 +828,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           const mod = MODULES.find((m) => m.id === moduleId);
           if (!mod || typeof enabled !== 'boolean') return fail(400, 'bad_request', 'Choose a module and whether it is enabled.');
           if (mod.status !== 'active') return fail(400, 'bad_request', 'This module is not available yet.');
+          if (!forBoard(mod, board.slug)) return fail(400, 'bad_request', 'This module is not available for this board.');
           await store.setModuleOverride(board.slug, mod.id, enabled);
           await audit('modules_changed', who, board.slug, req, { moduleId: mod.id, enabled });
           return json(200, { ok: true, modules: await enabledModules(board.slug) });
@@ -900,6 +931,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       if (err?.code === 'stats_missing') return fail(503, 'stats_missing', 'Series statistics are not set up yet: the statistics tables have not been created in Supabase.');
       if (err?.code === 'credits_outdated') return fail(503, 'credits_outdated', 'Board Credits needs a database update: run the latest credits SQL in Supabase.');
       if (err?.code === 'credits_missing') return fail(503, 'credits_missing', 'Board Credits is not set up yet: the credits table has not been created in Supabase.');
+      if (err?.code === 'auction_missing') return fail(503, 'auction_missing', 'The auction is not set up yet: its table has not been created in Supabase (run auction.sql).');
       if (err?.code === 'psp_missing') return fail(503, 'psp_missing', 'IOCF 2.0 is not set up yet: the salary program tables have not been created in Supabase (run psp.sql).');
       if (err?.code === 'mirror_no_access') return fail(502, 'mirror_no_access', err.message);
       if (err?.code === 'mirror_not_configured') return fail(503, 'mirror_not_configured', err.message);

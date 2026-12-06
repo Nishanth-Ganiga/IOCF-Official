@@ -204,6 +204,23 @@ export type Series = {
   editable: boolean;
 };
 
+/** Major League Cricket 2027 – the auction (public view; the management view adds pending/rejected profiles and the raw rows). */
+export type AuctionPlayerView = { id: string; name: string; board: string; boardName: string; role: string | null; basePrice: number | null };
+export type AuctionFranchiseView = {
+  id: string; name: string; homeBoard: string; homeBoardName: string; color: string | null;
+  signings: { category: string; label: string; credits: number; player: AuctionPlayerView | null }[];
+  selections: { price: number; player: AuctionPlayerView }[];
+  squad: { player: AuctionPlayerView; how: string; price: number }[];
+  signedCount: number; pickCount: number; squadCount: number; signedCredits: number; spentAtAuction: number; auctionPurseLeft: number; purseLeft: number; placesLeft: number;
+};
+export type AuctionPublic = { ready: boolean; status: string; franchises: AuctionFranchiseView[]; players: AuctionPlayerView[]; announcements: { id: string; title: string; text: string; at: number }[]; totals: { signed: number; picked: number; squad: number } };
+export type AuctionManage = Omit<AuctionPublic, 'ready' | 'players'> & {
+  canManage: boolean; actor: string;
+  players: (AuctionPlayerView & { notes: string; status: string })[];
+  signingRows: { franchiseId: string; category: string; playerId: string }[];
+  selectionRows: { id: string; franchiseId: string; playerId: string; price: number }[];
+};
+
 export type SeriesOverview = { limit: number; active: number; canAct: boolean; stadiums: string[]; allStadiums: Record<string, string[]>; /** The board's registered players (for the squad announcement). */ roster: { key: string; name: string }[]; /** Players already in the squad of a series that is still on (with its dates), so they can be left out of a series on the same days. */ busy: { key: string; seriesId: string; seriesName: string; from: string | null; to: string | null }[]; completed: Series[]; announced: Series[]; invitations: Series[]; upcoming: Series[] };
 
 export type CalendarMatch = {
@@ -340,6 +357,11 @@ export const api = {
   uploadSeriesStats: (key: string, csv: string, name: string) => request<{ ok: true; players: number; warnings: string[] }>('PUT', `/admin/series-stats/${encodeURIComponent(key)}`, { csv, name }),
   removeSeriesStats: (key: string) => request<{ ok: true }>('DELETE', `/admin/series-stats/${encodeURIComponent(key)}`),
   setSeriesFormat: (key: string, format: string | null) => request<{ ok: true }>('PUT', `/admin/series-meta/${encodeURIComponent(key)}`, { format }),
+  /** Major League Cricket 2027 – the public page's data. No sign-in needed. */
+  auctionPublic: () => request<AuctionPublic>('GET', '/public/auction/mlc-2027'),
+  /** The management view and its changes: the IOCF administrator and the USA Board only (the server refuses everyone else). */
+  auctionManage: () => request<AuctionManage>('GET', '/auction/mlc-2027'),
+  auctionChange: (method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown) => request<AuctionManage>(method, `/auction/mlc-2027/${path}`, body),
   /** Statistics the administrator uploaded for franchise leagues (e.g. the Champions League), by league id. No sign-in needed. */
   leagueStatsLive: () => request<{ leagues: Record<string, { title: string; tour: string; fields: string[]; rows: (string | number | null)[][]; uploadedAt: number }> }>('GET', '/public/league-stats'),
   /** Statistics the administrator uploaded for Major Tournaments, by tournament id. No sign-in needed. */

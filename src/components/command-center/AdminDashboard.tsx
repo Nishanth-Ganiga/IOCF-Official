@@ -1,7 +1,7 @@
 import { isHiddenBoard } from '../../data/hiddenBoards.mjs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, type AccountsInfo, type BoardAccount, type CcUser, type Overview } from '../../data/commandApi';
-import { MODULES, themeOf } from '../../data/commandCenter/boardConfig';
+import { modulesFor, themeOf } from '../../data/commandCenter/boardConfig';
 import { store } from '../../data/store';
 import { BoardFlag, ModuleIcon } from './Mascot';
 
@@ -110,6 +110,19 @@ export default function AdminDashboard({ user, nav, onSignOut }: { user: CcUser;
               <span className="mt-4 block font-display text-2xl tracking-wide text-bone">BACKUP SHEET</span>
               <span className="mt-1.5 block text-sm leading-relaxed text-mist">{overview?.mirrorConfigured === false ? 'The private backup sheet is not connected yet. See the README (The private mirror sheet).' : 'Writes everything on the site to the private Google Sheet now. It also updates itself every 15 minutes.'}</span>
               <span className="mt-4 block text-xs font-semibold tracking-[0.2em] text-[#c9a24b] transition group-hover:translate-x-1">{busy === 'mirror' ? 'WRITING…' : 'UPDATE NOW →'}</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => nav('auction')} className="group block h-full w-full rounded-2xl border border-[#c9a24b]/60 bg-ink-2 p-5 text-left transition-[transform,border-color] duration-300 hover:-translate-y-0.5 hover:border-[#c9a24b]">
+              <span className="flex items-start justify-between gap-3">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#c9a24b] text-[#c9a24b]">
+                  <ModuleIcon icon="credits" className="h-7 w-7" />
+                </span>
+                <span className="rounded-full border border-[#c9a24b] px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.18em] text-[#c9a24b]">ADMIN</span>
+              </span>
+              <span className="mt-4 block font-display text-2xl tracking-wide text-bone">MLC 2027 AUCTION</span>
+              <span className="mt-1.5 block text-sm leading-relaxed text-mist">Franchises, player profiles, pre-auction signings, selections, purses and announcements for Major League Cricket 2027 (hosted by the USA Board).</span>
+              <span className="mt-4 block text-xs font-semibold tracking-[0.2em] text-[#c9a24b] transition group-hover:translate-x-1">OPEN →</span>
             </button>
           </li>
           <li>
@@ -336,7 +349,7 @@ export function BoardCard({ b, busy, nav, onStatus, onChairman, onModule }: { b:
 
       {mods && !none && (
         <ul className="mt-3 space-y-1.5 rounded-lg bg-ink px-3 py-2.5">
-          {MODULES.filter((m) => m.status === 'active').map((m) => {
+          {modulesFor(b.slug).filter((m) => m.status === 'active').map((m) => {
             const on = b.modules.find((x) => x.id === m.id)?.enabled ?? true;
             return (
               <li key={m.id}>

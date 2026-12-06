@@ -29,8 +29,10 @@ export const BOARD_THEMES = ALL_THEMES.filter((b) => !isHiddenBoard(b.slug));
 /** A board's theme (any board, even a dismantled one the server still lists). */
 export const themeOf = (slug: string | null | undefined) => ALL_THEMES.find((b) => b.slug === slug);
 
-export type ModuleDef = { id: string; title: string; description: string; status: 'active' | 'coming-soon'; icon: string };
+export type ModuleDef = { id: string; title: string; description: string; status: 'active' | 'coming-soon'; icon: string; /** Only these boards have the module (the MLC 2027 auction: the USA Board). */ boards?: string[] };
 export const MODULES = modulesJson as ModuleDef[];
+/** The modules a board has: the shared ones, plus any made for that board alone. */
+export const modulesFor = (slug: string) => MODULES.filter((m) => !m.boards || m.boards.includes(slug));
 
 /* ---------- colour helpers ---------- */
 

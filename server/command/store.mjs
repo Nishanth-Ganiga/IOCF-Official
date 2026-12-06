@@ -91,6 +91,26 @@ export class MemoryStore {
     await this.persist();
     return true;
   }
+  /** The Major League Cricket 2027 auction (see auction.sql): keyed rows { key, kind, data, updated_at, updated_by }. */
+  async auctionList() {
+    return (this.data.auction ??= []).map((x) => ({ ...x }));
+  }
+  async auctionPut(row) {
+    const list = (this.data.auction ??= []);
+    const i = list.findIndex((x) => x.key === row.key);
+    if (i >= 0) list[i] = { ...row };
+    else list.push({ ...row });
+    await this.persist();
+    return { ...row };
+  }
+  async auctionDelete(key) {
+    const list = (this.data.auction ??= []);
+    const i = list.findIndex((x) => x.key === key);
+    if (i < 0) return false;
+    list.splice(i, 1);
+    await this.persist();
+    return true;
+  }
   async stadiumList() {
     return (this.data.stadiums ??= []).map((x) => ({ ...x }));
   }
@@ -343,6 +363,7 @@ export function keyedMethods(url, serviceKey, fetchImpl) {
   const meta = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_series_meta', missing: 'series details' });
   const rank = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_rank_state', missing: 'rankings' });
   const stadiums = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_stadiums', missing: 'stadium requests', code: 'stadiums_missing' });
+  const auction = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_auction', missing: 'auction', code: 'auction_missing' });
   const psp = {};
   const pspTable = (t) => (psp[t] ??= new KeyedRest({ url, serviceKey, fetchImpl, table: `command_psp_${t}`, missing: 'salary program', code: 'psp_missing' }));
   return {
@@ -361,6 +382,9 @@ export function keyedMethods(url, serviceKey, fetchImpl) {
     pspPut: (t, row) => pspTable(t).put(row),
     pspInsertMany: (t, rows) => pspTable(t).insertMany(rows),
     pspDelete: (t, key) => pspTable(t).delete(key),
+    auctionList: () => auction.list(),
+    auctionPut: (row) => auction.put(row),
+    auctionDelete: (key) => auction.delete(key),
     stadiumList: () => stadiums.list(),
     stadiumGet: (key) => stadiums.get(key),
     stadiumPut: (row) => stadiums.put(row),

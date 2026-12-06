@@ -188,7 +188,7 @@ check('the account list now shows Japan as active and the others as having no lo
 console.log('\n— 7/8. modules —');
 const nz2 = await login('board', cred('New Zealand'));
 const dash = await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie });
-check('Series Announcement, Fixtures & Scheduling, Board Credits, Build a Stadium and IOCF 2.0 are the active modules', MODULES.filter((m) => m.status === 'active').map((m) => m.id).join() === 'series-announcement,fixtures,credits,stadiums,iocf2' && dash.body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2');
+check('Series Announcement, Fixtures & Scheduling, Board Credits, Build a Stadium and IOCF 2.0 are the active modules', MODULES.filter((m) => m.status === 'active' && !m.boards).map((m) => m.id).join() === 'series-announcement,fixtures,credits,stadiums,iocf2' && dash.body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2');
 check('coming-soon modules cannot be switched on', (await call('PUT', 'admin/boards/new-zealand/modules', { cookie: adm.cookie, body: { moduleId: 'squads', enabled: true } })).status === 400);
 await call('PUT', 'admin/boards/new-zealand/modules', { cookie: adm.cookie, body: { moduleId: 'series-announcement', enabled: false } });
 check('admin can switch a module off for one board only', (await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie })).body.modules.join() === 'fixtures,credits,stadiums,iocf2' && (await call('GET', 'boards/india/dashboard', { cookie: (await login('board', cred('India'))).cookie })).body.modules.length === 5);
@@ -965,6 +965,41 @@ console.log('\n— Series Announcement —');
         check('the administrator uploads a franchise league\'s statistics daily: public, replaced each time, with no board-link warning for club names', r1.status === 200 && r1.body.warnings.length === 0 && ll.rows.length === 2 && ll.rows.find((r) => r[0] === 'Club Star')[ll.fields.indexOf('runs')] === 210);
         check('league statistics are not mixed into tournaments or series, and only a known league can be uploaded, by the administrator', !(await sCall('GET', 'public/series-stats')).body.players.some((p) => p.name === 'Club Star') && !(await sCall('GET', 'public/series-stats/lines')).body.series.some((x) => x.key.startsWith('league-')) && !('champions-league' in (await sCall('GET', 'public/tournament-stats')).body.tournaments) && !(await sCall('GET', 'series-stats', { cookie: cEng })).body.stats.some((x) => x.key.startsWith('league-')) && (await up('league-not-a-league', { csv: cl1 })).status === 400 && (await up('league-champions-league', { csv: cl1 }, cIndia)).status === 403);
         check('removing the league upload empties it again', (await sCall('DELETE', 'admin/series-stats/league-champions-league', { cookie: cAdm })).status === 200 && Object.keys((await sCall('GET', 'public/league-stats')).body.leagues).length === 0);
+      }
+      // Major League Cricket 2027 – the auction: who may manage it, the rules, the public view
+      {
+        const { TOTALS: AT } = await import('../../src/data/commandCenter/auction.mjs');
+        const cUsa = await sLogin('board', sc('USA'));
+        const A = (m, path, body, cookie) => sCall(m, `auction/mlc-2027${path ? `/${path}` : ''}`, { body, cookie });
+        check('the auction totals follow from the structure: 27,000 / 70,500 / 120 places / 24 + 96 / 780,000 / 564,000', AT.preAuctionCredits === 27000 && AT.auctionPurse === 70500 && AT.squadPlaces === 120 && AT.preAuctionSignings === 24 && AT.auctionSelections === 96 && AT.recruitmentBudget === 780000 && AT.totalAuctionPurse === 564000);
+        check('permissions on the server: nobody signed out, no other board, only the administrator and the USA Board can manage the auction', (await A('GET', '', undefined)).status === 401 && (await A('GET', '', undefined, cEng)).status === 403 && (await A('PUT', 'status', { status: 'live' }, cIndia)).status === 403 && (await A('POST', 'players', { name: 'X Y', board: 'india' }, cEng)).status === 403 && (await A('GET', '', undefined, cAdm)).status === 200 && (await A('GET', '', undefined, cUsa)).status === 200);
+        // franchises (the IOCF administrator and the USA Board both can)
+        const f1 = await A('POST', 'franchises', { name: 'New York Eagles', homeBoard: 'usa' }, cUsa);
+        const f2 = await A('POST', 'franchises', { name: 'London Lions', homeBoard: 'england' }, cAdm);
+        check('both the USA Board and the administrator can add franchises; a name cannot repeat and the home board must be real', f1.status === 201 && f2.status === 201 && (await A('POST', 'franchises', { name: 'london lions', homeBoard: 'england' }, cUsa)).status === 409 && (await A('POST', 'franchises', { name: 'No Board', homeBoard: 'nowhere' }, cUsa)).status === 400);
+        for (let n = 3; n <= 8; n += 1) await A('POST', 'franchises', { name: `Franchise Number ${n}`, homeBoard: 'india' }, cAdm);
+        check('there can be only 8 franchises', (await A('POST', 'franchises', { name: 'Ninth Franchise', homeBoard: 'india' }, cAdm)).status === 409 && (await A('GET', '', undefined, cUsa)).body.franchises.length === 8);
+        // players and approval
+        const mk = (name, board, extra = {}) => A('POST', 'players', { name, board, role: 'Batter', ...extra }, cUsa);
+        await mk('Home Captain', 'usa'); await mk('Home Marquee', 'usa'); await mk('Away Direct', 'england'); await mk('Away Marquee Try', 'england');
+        await mk('Pending Man', 'usa', { status: 'pending' });
+        const nyId = f1.body.franchises.find((x) => x.name === 'New York Eagles').id;
+        const sign = (category, playerId, cookie = cUsa) => A('PUT', 'signings', { franchiseId: nyId, category, playerId }, cookie);
+        check('a Captain and a Marquee must be home-board players; a Direct Signing must be from a different board; an unapproved profile cannot be signed', (await sign('captain', 'away-marquee-try-england')).status === 400 && (await sign('direct', 'home-captain-usa')).status === 400 && (await sign('marquee', 'pending-man-usa')).status === 400 && (await sign('captain', 'home-captain-usa')).status === 200 && (await sign('direct', 'away-direct-england')).status === 200 && (await sign('marquee', 'home-marquee-usa', cAdm)).status === 200);
+        check('a player can be in one franchise only', (await A('PUT', 'signings', { franchiseId: f2.body.franchises.find((x) => x.name === 'London Lions').id, category: 'direct', playerId: 'home-captain-usa' }, cUsa)).status === 409);
+        const pub = (await sCall('GET', 'public/auction/mlc-2027')).body;
+        const ny = pub.franchises.find((x) => x.id === nyId);
+        check('the public view needs no sign-in, shows the signings and purses, and hides pending profiles', pub.ready === true && ny.signedCount === 3 && ny.signedCredits === 27000 && ny.purseLeft === 70500 && ny.auctionPurseLeft === 70500 && !pub.players.some((p) => p.name === 'Pending Man') && !JSON.stringify(pub).includes('updated_by'));
+        // selections and the purse
+        for (let n = 1; n <= 3; n += 1) await mk(`Auction Player ${n}`, 'india');
+        const sel = (playerId, price, cookie = cUsa) => A('POST', 'selections', { franchiseId: nyId, playerId, price }, cookie);
+        check('a selection takes its price from the auction purse; a bid above what is left, a signed player and a negative bid are refused', (await sel('auction-player-1-india', 30000)).status === 201 && (await sel('auction-player-2-india', 45000)).status === 400 && (await sel('home-captain-usa', 100)).status === 400 && (await sel('auction-player-2-india', -5)).status === 400 && (await sel('auction-player-2-india', 40500)).status === 201);
+        const after = (await sCall('GET', 'public/auction/mlc-2027')).body.franchises.find((x) => x.id === nyId);
+        check('the purse is worked out: 97,500 − 27,000 − 70,500 = 0 left, squad 5 of 15', after.spentAtAuction === 70500 && after.auctionPurseLeft === 0 && after.purseLeft === 0 && after.squadCount === 5 && after.placesLeft === 10 && (await sel('auction-player-3-india', 1)).status === 400);
+        check('a player in a squad cannot be removed or rejected, and the franchise cannot be removed', (await A('DELETE', 'players/home-captain-usa', undefined, cUsa)).status === 409 && (await A('PUT', 'players/auction-player-1-india', { name: 'Auction Player 1', board: 'india', status: 'rejected' }, cUsa)).status === 409 && (await A('DELETE', `franchises/${nyId}`, undefined, cUsa)).status === 409);
+        check('status and announcements: set by the USA Board, shown publicly', (await A('PUT', 'status', { status: 'live' }, cUsa)).status === 200 && (await A('POST', 'announcements', { title: 'Auction day', text: 'Starts soon.' }, cUsa)).status === 201 && (await sCall('GET', 'public/auction/mlc-2027')).body.status === 'live' && (await sCall('GET', 'public/auction/mlc-2027')).body.announcements[0].title === 'Auction day' && (await A('PUT', 'status', { status: 'bogus' }, cUsa)).status === 400);
+        check('removing a signing and a selection frees the player', (await A('DELETE', `signings/${nyId}/captain`, undefined, cUsa)).status === 200 && (await A('DELETE', `players/home-captain-usa`, undefined, cUsa)).status === 200);
+        check('the USA Board cannot reach anything else of the administrator, and the module exists for the USA Board only', (await sCall('GET', 'admin/overview', { cookie: cUsa })).status === 403 && (await sCall('GET', 'boards/usa/dashboard', { cookie: cUsa })).body.modules.includes('mlc-auction') && !(await sCall('GET', 'boards/england/dashboard', { cookie: cEng })).body.modules.includes('mlc-auction'));
       }
       check('removing the upload goes back to the bundled statistics', (await sCall('DELETE', 'admin/series-stats/tour-world-test-championship', { cookie: cAdm })).status === 200 && Object.keys((await sCall('GET', 'public/tournament-stats')).body.tournaments).length === 0);
     }

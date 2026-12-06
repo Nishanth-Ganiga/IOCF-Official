@@ -1,0 +1,205 @@
+import { useEffect, useMemo, useState } from 'react';
+import { api, type AuctionFranchiseView, type AuctionPublic } from '../data/commandApi';
+import { MLC, PLAYER_ROLES, SIGNINGS, TOTALS, credits, statusLabel } from '../data/commandCenter/auction.mjs';
+
+const GOLD = '#c9a24b';
+const card = 'rounded-2xl border border-white/10 bg-ink-2 p-5';
+const h2 = 'mb-3 text-[11px] font-semibold tracking-[0.24em]';
+const th = 'px-3 py-2 text-left text-[10px] font-semibold tracking-[0.14em] text-smoke';
+const td = 'px-3 py-2.5 text-sm text-bone';
+
+const SECTIONS = [
+  { id: 'overview', label: 'League Overview' },
+  { id: 'structure', label: 'Squad Structure' },
+  { id: 'signings', label: 'Pre-Auction Signing Structure' },
+  { id: 'purse', label: 'Franchise Purse' },
+  { id: 'rules', label: 'Auction Rules' },
+  { id: 'status', label: 'Status & Announcements' },
+  { id: 'franchises', label: 'Franchises & Squads' },
+  { id: 'preauction', label: 'Pre-Auction Signings' },
+  { id: 'results', label: 'Auction Results' },
+  { id: 'players', label: 'Registered Players' },
+];
+
+/** The public Major League Cricket 2027 auction page: read only, nothing here edits anything (management is in the Command Center). */
+export default function AuctionMlc() {
+  const [data, setData] = useState<AuctionPublic | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    api.auctionPublic().then(setData, () => setFailed(true));
+  }, []);
+
+  return (
+    <div className="gutter pb-20">
+      <nav aria-label="On this page" className="mb-6 flex flex-wrap gap-2">
+        {SECTIONS.map((s) => (
+          <a key={s.id} href={`#/auction/major-league-cricket-2027`} onClick={(e) => { e.preventDefault(); document.getElementById(`mlc-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="rounded-full border border-white/15 px-4 py-1.5 text-xs font-semibold tracking-[0.12em] text-mist transition hover:border-[#c9a24b] hover:text-[#c9a24b]">
+            {s.label.toUpperCase()}
+          </a>
+        ))}
+      </nav>
+
+      <div className="space-y-8">
+        <Fixed />
+        {failed && <p role="alert" className={`${card} text-sm text-crimson-2`}>The live auction details could not be loaded. Please refresh the page to try again.</p>}
+        {!failed && !data && <p className="text-sm text-smoke" aria-busy="true">Loading the auction…</p>}
+        {data && !data.ready && <p className={`${card} text-sm text-mist`}>The auction details will appear here once the auction has been set up.</p>}
+        {data?.ready && <Live data={data} />}
+      </div>
+    </div>
+  );
+}
+
+/** The fixed league facts, from the structure itself (never typed twice). */
+function Fixed() {
+  return (
+    <>
+      <section id="mlc-overview" className={`${card} scroll-mt-24`}>
+        <h2 className={h2} style={{ color: GOLD }}>LEAGUE OVERVIEW</h2>
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+          {[
+            ['League', MLC.name], ['Hosted by', MLC.hostName], ['Format', `${MLC.format} Franchise League`],
+            ['Participating franchises', String(MLC.franchises)], ['Players per franchise', String(MLC.squadSize)], ['Total player capacity', `${TOTALS.squadPlaces} players`],
+          ].map(([k, v]) => (
+            <div key={k}><dt className="text-[10px] font-semibold tracking-[0.18em] text-smoke">{k.toUpperCase()}</dt><dd className="mt-1 font-display text-2xl text-bone">{v}</dd></div>
+          ))}
+        </dl>
+      </section>
+
+      <section id="mlc-structure" className={`${card} scroll-mt-24`}>
+        <h2 className={h2} style={{ color: GOLD }}>SQUAD STRUCTURE</h2>
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          {[
+            [`${MLC.preAuctionSigningsEach}`, 'Pre-auction signings per franchise'], [`${MLC.auctionSelectionsEach}`, 'Auction selections per franchise'],
+            [`${TOTALS.preAuctionSignings}`, 'Total pre-auction signings'], [`${TOTALS.auctionSelections}`, 'Total auction selections'], [`${TOTALS.squadPlaces}`, 'Total squad positions'],
+          ].map(([v, k]) => (
+            <div key={k}><dd className="font-display text-3xl" style={{ color: GOLD }}>{v}</dd><dt className="mt-1 text-xs text-mist">{k}</dt></div>
+          ))}
+        </dl>
+      </section>
+
+      <section id="mlc-signings" className={`${card} scroll-mt-24`}>
+        <h2 className={h2} style={{ color: GOLD }}>PRE-AUCTION SIGNING STRUCTURE</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead><tr><th className={th}>PLAYER CATEGORY</th><th className={`${th} text-right`}>CREDITS</th><th className={th}>ELIGIBILITY</th></tr></thead>
+            <tbody className="divide-y divide-white/5">
+              {SIGNINGS.map((s) => (
+                <tr key={s.id}><td className={td}>{s.label}</td><td className={`${td} text-right`}>{credits(s.credits)}</td><td className={td}>{s.eligibilityLabel}</td></tr>
+              ))}
+              <tr className="font-semibold"><td className={td}>Total</td><td className={`${td} text-right`} style={{ color: GOLD }}>{credits(TOTALS.preAuctionCredits)}</td><td className={td}>{MLC.preAuctionSigningsEach} Players per Franchise</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="mlc-purse" className={`${card} scroll-mt-24`}>
+        <h2 className={h2} style={{ color: GOLD }}>FRANCHISE PURSE DETAILS</h2>
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+          {[
+            ['Total recruitment purse per franchise', MLC.recruitmentPurse], ['Pre-auction allocation', TOTALS.preAuctionCredits], ['Remaining auction purse', TOTALS.auctionPurse],
+            [`Total recruitment budget across ${MLC.franchises} franchises`, TOTALS.recruitmentBudget], [`Total auction purse across ${MLC.franchises} franchises`, TOTALS.totalAuctionPurse],
+          ].map(([k, v]) => (
+            <div key={String(k)}><dt className="text-xs text-mist">{k}</dt><dd className="mt-1 font-display text-3xl text-bone">{credits(Number(v))}<span className="ml-1.5 text-xs text-smoke">credits</span></dd></div>
+          ))}
+        </dl>
+      </section>
+
+      <section id="mlc-rules" className={`${card} scroll-mt-24`}>
+        <h2 className={h2} style={{ color: GOLD }}>AUCTION RULES</h2>
+        <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-mist">
+          <li>Every franchise builds a squad of {MLC.squadSize} players: {MLC.preAuctionSigningsEach} pre-auction signings and {MLC.auctionSelectionsEach} auction selections.</li>
+          <li>The Captain and the Marquee Player must be players of the franchise&apos;s home board. The Direct Signing must be a player from a different board.</li>
+          <li>Pre-auction signings cost {SIGNINGS.map((s) => `${credits(s.credits)} (${s.label})`).join(', ')}: {credits(TOTALS.preAuctionCredits)} credits in all.</li>
+          <li>Auction selections are bought from the remaining auction purse of {credits(TOTALS.auctionPurse)} credits; a franchise cannot bid more than it has left.</li>
+          <li>A player can be in one franchise squad only, and only players with an approved auction profile can be signed or selected.</li>
+        </ul>
+        <p className="mt-3 text-xs text-smoke">Player categories: {PLAYER_ROLES.join(' · ')}.</p>
+      </section>
+    </>
+  );
+}
+
+function Live({ data }: { data: AuctionPublic }) {
+  const [open, setOpen] = useState('');
+  const [q, setQ] = useState('');
+  const [board, setBoard] = useState('');
+  const boards = useMemo(() => [...new Map(data.players.map((p) => [p.board, p.boardName])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [data.players]);
+  const players = data.players.filter((p) => (!board || p.board === board) && p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  const sold = data.franchises.flatMap((f) => f.selections.map((s) => ({ f, ...s })));
+  return (
+    <>
+      <section id="mlc-status" className={`${card} scroll-mt-24`}>
+        <h2 className={h2} style={{ color: GOLD }}>AUCTION STATUS</h2>
+        <p className="font-display text-3xl text-bone">{statusLabel(data.status).toUpperCase()}</p>
+        <p className="mt-1 text-sm text-mist">{data.totals.squad} of {TOTALS.squadPlaces} squad places filled · {data.totals.signed} of {TOTALS.preAuctionSignings} pre-auction signings · {data.totals.picked} of {TOTALS.auctionSelections} auction selections.</p>
+        <h3 className="mb-2 mt-5 text-[11px] font-semibold tracking-[0.2em] text-smoke">OFFICIAL LEAGUE ANNOUNCEMENTS</h3>
+        {!data.announcements.length ? <p className="text-sm text-mist">No announcement has been published yet.</p> : (
+          <ul className="space-y-3">{data.announcements.map((a) => (
+            <li key={a.id} className="rounded-xl border border-white/10 bg-ink p-4"><p className="font-semibold text-bone">{a.title}</p><p className="text-xs text-smoke">{new Date(a.at).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' })}</p><p className="mt-1 whitespace-pre-line text-sm text-mist">{a.text}</p></li>
+          ))}</ul>
+        )}
+      </section>
+
+      <section id="mlc-franchises" className="scroll-mt-24">
+        <h2 className={h2} style={{ color: GOLD }}>PARTICIPATING FRANCHISES ({data.franchises.length} OF {MLC.franchises}) · SQUADS & PURSES</h2>
+        {!data.franchises.length ? <p className={`${card} text-sm text-mist`}>The franchises will be announced here.</p> : (
+          <ul className="grid gap-4 md:grid-cols-2">
+            {data.franchises.map((f) => <FranchiseCard key={f.id} f={f} open={open === f.id} toggle={() => setOpen(open === f.id ? '' : f.id)} />)}
+          </ul>
+        )}
+      </section>
+
+      <section id="mlc-preauction" className={`${card} scroll-mt-24`}>
+        <h2 className={h2} style={{ color: GOLD }}>PRE-AUCTION SIGNINGS</h2>
+        {!data.franchises.length ? <p className="text-sm text-mist">No franchise yet.</p> : (
+          <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className={th}>FRANCHISE</th>{SIGNINGS.map((s) => <th key={s.id} className={th}>{s.label.toUpperCase()} · {credits(s.credits)}</th>)}</tr></thead>
+            <tbody className="divide-y divide-white/5">{data.franchises.map((f) => (
+              <tr key={f.id}><td className={td}>{f.name}</td>{f.signings.map((s) => <td key={s.category} className={td}>{s.player ? <>{s.player.name} <span className="text-smoke">({s.player.boardName})</span></> : <span className="text-smoke">—</span>}</td>)}</tr>
+            ))}</tbody></table></div>
+        )}
+      </section>
+
+      <section id="mlc-results" className={`${card} scroll-mt-24`}>
+        <h2 className={h2} style={{ color: GOLD }}>AUCTION RESULTS</h2>
+        {!sold.length ? <p className="text-sm text-mist">No player has been selected at the auction yet.</p> : (
+          <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className={th}>PLAYER</th><th className={th}>BOARD</th><th className={th}>FRANCHISE</th><th className={`${th} text-right`}>WINNING BID</th></tr></thead>
+            <tbody className="divide-y divide-white/5">{sold.map((s, i) => <tr key={i}><td className={td}>{s.player.name}</td><td className={td}>{s.player.boardName}</td><td className={td}>{s.f.name}</td><td className={`${td} text-right`}>{credits(s.price)}</td></tr>)}</tbody></table></div>
+        )}
+      </section>
+
+      <section id="mlc-players" className={`${card} scroll-mt-24`}>
+        <h2 className={h2} style={{ color: GOLD }}>REGISTERED AUCTION PLAYERS ({data.players.length})</h2>
+        <div className="mb-3 flex flex-wrap gap-3">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a player" aria-label="Search a player" className="rounded-lg border border-white/15 bg-ink px-3 py-2 text-sm text-bone outline-none focus:border-[#c9a24b]" />
+          <select value={board} onChange={(e) => setBoard(e.target.value)} aria-label="Filter by board" className="rounded-lg border border-white/15 bg-ink px-3 py-2 text-sm text-bone outline-none focus:border-[#c9a24b]"><option value="">All boards</option>{boards.map(([slug, name]) => <option key={slug} value={slug}>{name}</option>)}</select>
+        </div>
+        {!players.length ? <p className="text-sm text-mist">No players to show.</p> : (
+          <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className={th}>PLAYER</th><th className={th}>BOARD</th><th className={th}>CATEGORY</th><th className={th}>FRANCHISE</th></tr></thead>
+            <tbody className="divide-y divide-white/5">{players.map((p) => {
+              const f = data.franchises.find((x) => x.squad.some((s) => s.player.id === p.id));
+              return <tr key={p.id}><td className={td}>{p.name}</td><td className={td}>{p.boardName}</td><td className={td}>{p.role ?? '—'}</td><td className={td}>{f ? f.name : <span className="text-smoke">Unsold</span>}</td></tr>;
+            })}</tbody></table></div>
+        )}
+      </section>
+    </>
+  );
+}
+
+function FranchiseCard({ f, open, toggle }: { f: AuctionFranchiseView; open: boolean; toggle: () => void }) {
+  return (
+    <li className={card} style={{ borderTop: `3px solid ${f.color ?? GOLD}` }}>
+      <p className="font-display text-2xl tracking-wide text-bone">{f.name.toUpperCase()}</p>
+      <p className="text-xs text-smoke">Home board: {f.homeBoardName}</p>
+      <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
+        <div><dt className="text-[10px] tracking-[0.14em] text-smoke">SQUAD</dt><dd className="text-bone">{f.squadCount} / {MLC.squadSize}</dd></div>
+        <div><dt className="text-[10px] tracking-[0.14em] text-smoke">PURSE LEFT</dt><dd className="text-bone">{credits(f.purseLeft)}</dd></div>
+        <div><dt className="text-[10px] tracking-[0.14em] text-smoke">AUCTION PURSE LEFT</dt><dd className="text-bone">{credits(f.auctionPurseLeft)}</dd></div>
+      </dl>
+      <button type="button" aria-expanded={open} onClick={toggle} className="mt-3 text-xs font-semibold tracking-[0.18em]" style={{ color: GOLD }}>{open ? 'HIDE SQUAD ▲' : 'VIEW SQUAD ▼'}</button>
+      {open && (!f.squad.length ? <p className="mt-2 text-sm text-mist">No player yet.</p> : (
+        <ol className="mt-2 space-y-1 text-sm text-bone">{f.squad.map((x, i) => <li key={x.player.id}><span className="mr-2 text-smoke">{i + 1}.</span>{x.player.name} <span className="text-smoke">· {x.player.boardName} · {x.how} · {credits(x.price)}</span></li>)}</ol>
+      ))}
+    </li>
+  );
+}

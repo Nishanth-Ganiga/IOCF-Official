@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { api, ApiError, type CcUser, type DashboardInfo } from '../../data/commandApi';
-import { MODULES, paletteOf, themeOf, type BoardTheme, type ModuleDef } from '../../data/commandCenter/boardConfig';
+import { MODULES, modulesFor, paletteOf, themeOf, type BoardTheme, type ModuleDef } from '../../data/commandCenter/boardConfig';
 import { store } from '../../data/store';
 import { EASE } from '../fx';
 import Mascot, { BoardFlag, ModuleIcon } from './Mascot';
 import SceneBackground from './SceneBackground';
 import BoardIocf2 from './Iocf2Board';
+import MlcAuctionManager from './MlcAuctionManager';
 import BuildStadium from './BuildStadium';
 import CreditsPanel from './CreditsPanel';
 import FixturesCalendar from './FixturesCalendar';
@@ -65,6 +66,7 @@ export default function BoardView({ slug, moduleId, sub, user, nav }: { slug: st
             {module?.id === 'stadiums' && <BuildStadium theme={theme} />}
             {module?.id === 'iocf2' && <BoardIocf2 theme={theme} sub={sub} go={(next) => nav(...base, moduleId, ...(next ? [next] : []))} />}
             {module?.id === 'fixtures' && <FixturesCalendar theme={theme} />}
+            {module?.id === 'mlc-auction' && <MlcAuctionManager actor={admin ? 'IOCF Administrator' : theme.name} />}
             {module?.id === 'series-announcement' && <SeriesAnnouncement theme={theme} sub={sub} go={(next) => nav(...base, moduleId, ...(next ? [next] : []))} />}
           </ModulePage>
         ) : (
@@ -126,7 +128,7 @@ export function Dashboard({ theme, data, chairman, onOpen }: { theme: BoardTheme
         BOARD MODULES
       </h2>
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {MODULES.map((m) => (
+        {modulesFor(theme.slug).map((m) => (
           <li key={m.id}>
             <ModuleTile theme={theme} m={m} enabled={data.modules.includes(m.id)} waiting={m.id === 'series-announcement' ? data.invitations : m.id === 'iocf2' ? (data.salaryActions ?? 0) : 0} onOpen={() => onOpen(m.id)} />
           </li>

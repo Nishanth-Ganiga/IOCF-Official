@@ -4,6 +4,7 @@ import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import { IocfHeader } from './IocfHome';
 import { BackButton } from './IocfPlayers';
+import AuctionMlc from './AuctionMlc';
 import SiteFooter from './SiteFooter';
 
 const GOLD = '#c9a24b';
@@ -11,7 +12,7 @@ const ROUTE = '#/auction';
 
 /** The two auctions. Their content is added later; each opens its own (still empty) page. */
 const AUCTIONS = [
-  { id: 'major-league-cricket-2027', title: 'Major League Cricket 2027', blurb: 'The Major League Cricket 2027 auction.' },
+  { id: 'major-league-cricket-2027', title: 'Major League Cricket 2027', blurb: 'Hosted by the USA Board: 8 franchises, pre-auction signings, the auction, squads and purses.' },
   { id: 'emirates-elite-league-2027', title: 'Emirates Elite League 2027', blurb: 'The Emirates Elite League 2027 auction.' },
 ];
 
@@ -63,9 +64,13 @@ export default function IocfAuction({ profileId, onSwitch }: { profileId: Profil
         </section>
 
         {route ? (
-          <section aria-label={route.title} className="gutter pb-20">
-            <p className="rounded-2xl border border-white/10 bg-ink-2 p-6 text-sm text-mist">Nothing has been added here yet.</p>
-          </section>
+          route.id === 'major-league-cricket-2027' ? (
+            <AuctionMlc />
+          ) : (
+            <section aria-label={route.title} className="gutter pb-20">
+              <p className="rounded-2xl border border-white/10 bg-ink-2 p-6 text-sm text-mist">Nothing has been added here yet.</p>
+            </section>
+          )
         ) : (
           <section aria-label="Auction" className="gutter pb-20">
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
