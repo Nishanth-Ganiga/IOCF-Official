@@ -54,6 +54,7 @@ import { pendingOf, ledger, settleSeries, validateAdjustment } from './credits.m
 import { mirrorConfigured, runMirror } from '../mirror/mirror.mjs';
 import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
 import { handleAuction } from './auctionRoutes.mjs';
+const MLC_HOST = 'usa';
 import { leadersProblem, squadEntries, squadLimits, squadProblem } from '../../src/data/commandCenter/squads.mjs';
 import { MAX_PENDING, STADIUM_COST, STADIUM_LEVEL, countryOf, newRequest, noticeFor, stadiumLists, takenNames, toApi as stadiumToApi, validateRequest } from './stadiums.mjs';
 import { dummyHash, hashPassword, parseCookies, signSession, verifyPassword, verifySession } from './crypto.mjs';
@@ -203,7 +204,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
   const forBoard = (m, slug) => !m.boards || m.boards.includes(slug);
   const enabledModules = async (slug) => {
     const overrides = await store.moduleOverrides(slug);
-    return MODULES.filter((m) => m.status === 'active' && forBoard(m, slug) && overrides.find((o) => o.module_id === m.id)?.enabled !== false).map((m) => m.id);
+    return MODULES.filter((m) => m.status === 'active' && forBoard(m, slug) && (overrides.find((o) => o.module_id === m.id)?.enabled ?? m.defaultEnabled !== false)).map((m) => m.id);
   };
 
   // the IOCF sheet's dataset (boards, players, umpires) for the salary program, kept for a minute
@@ -390,7 +391,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
 
       // Major League Cricket 2027 auction management: the IOCF administrator and the USA Board only (server/command/auctionRoutes.mjs)
       if (a === 'auction') {
-        const out = await handleAuction({ req, who, store, BOARDS, json, fail, audit, now });
+        const out = await handleAuction({ req, who, store, BOARDS, json, fail, audit, now, hostModuleOn: async () => (await enabledModules(MLC_HOST)).includes('mlc-auction') });
         if (out) return out;
       }
 
@@ -792,7 +793,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
                 status: acc ? acc.status : 'none',
                 chairmanName: acc?.chairman_name ?? null,
                 lastLoginAt: acc?.last_login_at ?? null,
-                modules: MODULES.filter((m) => m.status === 'active' && forBoard(m, bd.slug)).map((m) => ({ id: m.id, enabled: overrides.find((o) => o.board_slug === bd.slug && o.module_id === m.id)?.enabled !== false })),
+                modules: MODULES.filter((m) => m.status === 'active' && forBoard(m, bd.slug)).map((m) => ({ id: m.id, enabled: overrides.find((o) => o.board_slug === bd.slug && o.module_id === m.id)?.enabled ?? m.defaultEnabled !== false })),
               };
             }),
           });

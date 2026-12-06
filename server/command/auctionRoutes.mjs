@@ -64,7 +64,7 @@ function manageView(state, BOARDS) {
   };
 }
 
-export async function handleAuction({ req, who, store, BOARDS, json, fail, audit, now }) {
+export async function handleAuction({ req, who, store, BOARDS, json, fail, audit, now, hostModuleOn = async () => true }) {
   const [a, b, c, d, e] = req.path;
   const method = req.method;
 
@@ -85,6 +85,9 @@ export async function handleAuction({ req, who, store, BOARDS, json, fail, audit
   // ---- management: signed in, and only the administrator or the host board
   if (!who) return fail(401, 'unauthorized', 'Please sign in.');
   if (!canManageAuction(who)) return fail(403, 'forbidden', `Only the IOCF administrator and the ${MLC.hostName} can manage ${MLC.name}.`);
+
+  // the USA Board's module can be switched off by the administrator (it starts switched off): then only the administrator can manage the auction
+  if (who.role !== 'admin' && !(await hostModuleOn())) return fail(403, 'module_disabled', `The ${MLC.name} auction module is not enabled for the ${MLC.hostName} yet.`);
 
   const t = now();
   const stamp = { updated_at: t, updated_by: who.username };

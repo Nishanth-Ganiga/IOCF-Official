@@ -56,7 +56,8 @@
   "icon": "credits",
   "boards": [
    "usa"
-  ]
+  ],
+  "defaultEnabled": false
  },
  {
   "id": "reports",
