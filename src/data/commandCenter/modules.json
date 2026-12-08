@@ -56,17 +56,6 @@
   "icon": "register"
  },
  {
-  "id": "mlc-auction",
-  "title": "MLC 2027 Auction",
-  "description": "Manage the Major League Cricket 2027 auction: franchises, player profiles, pre-auction signings, selections, purses and announcements.",
-  "status": "active",
-  "icon": "credits",
-  "boards": [
-   "usa"
-  ],
-  "defaultEnabled": false
- },
- {
   "id": "reports",
   "title": "Reports & Documents",
   "description": "Download official reports and board documents.",
