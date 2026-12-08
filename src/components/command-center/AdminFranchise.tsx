@@ -48,13 +48,32 @@ export default function AdminFranchise({ nav, league }: { nav: Nav; league?: str
           </nav>
           {flash && <div className="mt-4"><Note tone={flash.ok ? 'ok' : 'error'}>{flash.text}</Note></div>}
           <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile label="Boards that sent a list" value={`${current.submittedBoards} / ${data.totalBoards}`} color={GOLD} />
+            <Tile label="Boards that sent a list" value={`${current.submittedBoards} / ${data.totalBoards - (current.hostBoard ? 1 : 0)}`} sub={current.hostBoard ? `${current.hostBoard.name} hosts: no registration` : undefined} color={GOLD} />
             <Tile label="Players registered" value={current.totalPlayers} />
             <Tile label="Boards not sent" value={current.notSent.length} />
             <Tile label="Drafts in progress" value={current.notSent.filter((x) => x.draft).length} />
           </div>
 
           <div className="mt-5 space-y-5">
+            {current.teams && (
+              <Panel title={`TEAMS DETAILS · FILLED IN BY THE ${current.hostBoard?.name.toUpperCase()} BOARD`} accent={GOLD}>
+                {!current.teams.length ? <p className="text-sm text-mist">The {current.hostBoard?.name} board has not added any team yet.</p> : (
+                  <ul className="grid gap-3 md:grid-cols-2">
+                    {current.teams.map((t) => (
+                      <li key={t.slot} className="flex items-center gap-3 rounded-xl border border-white/10 bg-ink p-3">
+                        <span className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10">{t.logo ? <img src={t.logo} alt={`${t.name} logo`} className="h-full w-full object-contain" /> : <span className="text-[9px] text-smoke">NO LOGO</span>}</span>
+                        <span className="min-w-0 text-sm">
+                          <span className="block font-display text-lg tracking-wide text-bone">{t.slot}. {t.name.toUpperCase()}</span>
+                          <span className="block text-mist">Captain: <b className="text-bone">{t.captainName ?? '—'}</b></span>
+                          <span className="block text-mist">Marquee: <b className="text-bone">{t.marqueeName ?? '—'}</b></span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-2 text-xs text-smoke">{current.teams.length} of 8 teams added.</p>
+              </Panel>
+            )}
             <Panel title={`${current.name.toUpperCase()} · LISTS RECEIVED`} accent={GOLD}>
               {!current.boards.filter((b) => b.status === 'submitted').length ? <p className="text-sm text-mist">No board has sent its list yet.</p> : (
                 <ul className="space-y-3">

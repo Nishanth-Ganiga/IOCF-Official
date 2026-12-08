@@ -27,6 +27,8 @@ export async function readState(store) {
     signings: of('signing'),
     selections: of('selection').sort((a, b) => (a.at ?? 0) - (b.at ?? 0)),
     announcements: of('announcement').sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
+    // the 8 teams the USA Board filled in (Teams details update): name, logo, Captain and Marquee Player
+    teams: of('mlc-team').sort((a, b) => a.slot - b.slot),
   };
 }
 
@@ -49,6 +51,7 @@ function publicView(state, BOARDS) {
     })),
     players: approved.map(player),
     announcements: state.announcements.map((a) => ({ id: a.id, title: a.title, text: a.text, at: a.at })),
+    teams: (state.teams ?? []).map((t) => ({ slot: t.slot, name: t.name, logo: t.logo ?? null, captain: t.captainName ?? null, marquee: t.marqueeName ?? null })),
     totals: view.totals,
   };
 }

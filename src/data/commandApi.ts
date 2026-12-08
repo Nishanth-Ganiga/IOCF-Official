@@ -214,7 +214,8 @@ export type AuctionFranchiseView = {
   squad: { player: AuctionPlayerView; how: string; price: number }[];
   signedCount: number; pickCount: number; squadCount: number; signedCredits: number; spentAtAuction: number; auctionPurseLeft: number; purseLeft: number; placesLeft: number;
 };
-export type AuctionPublic = { ready: boolean; status: string; franchises: AuctionFranchiseView[]; players: AuctionPlayerView[]; announcements: { id: string; title: string; text: string; at: number }[]; totals: { signed: number; picked: number; squad: number } };
+export type AuctionTeam = { slot: number; name: string; logo: string | null; captain: string | null; marquee: string | null };
+export type AuctionPublic = { ready: boolean; teams: AuctionTeam[]; status: string; franchises: AuctionFranchiseView[]; players: AuctionPlayerView[]; announcements: { id: string; title: string; text: string; at: number }[]; totals: { signed: number; picked: number; squad: number } };
 export type AuctionManage = Omit<AuctionPublic, 'ready' | 'players'> & {
   canManage: boolean; actor: string;
   players: (AuctionPlayerView & { notes: string; status: string })[];
@@ -225,9 +226,11 @@ export type AuctionManage = Omit<AuctionPublic, 'ready' | 'players'> & {
 /** All Franchise League Updates: a board's player list for MLC 2027 / EEL 2027, and the administrator's Franchise League Details. */
 export type FranchiseList = { status: 'draft' | 'submitted'; players: { key: string; name: string }[]; submittedAt: number | null; submittedBy: string | null; updatedAt: number | null; reopenedAt: number | null };
 export type FranchiseBoardView = { league: { id: string; name: string }; board: string; roster: { key: string; name: string }[]; registration: FranchiseList | null; /** Players already in the other league's list (not offered here). */ unavailable: { key: string; league: string }[]; window: { state: 'before' | 'open' | 'closed'; notice: string }; /** False for a board outside the registration dates (the administrator can always edit). */ canEdit: boolean };
+export type MlcTeam = { slot: number; name: string; logo: string | null; captain: string | null; captainName: string | null; marquee: string | null; marqueeName: string | null; updatedAt: number | null; updatedBy: string | null };
+export type MlcTeamsView = { roster: { key: string; name: string }[]; slots: number; teams: MlcTeam[]; canEdit: boolean };
 export type FranchiseAdmin = {
   totalBoards: number;
-  leagues: { id: string; name: string; short: string; submittedBoards: number; totalPlayers: number; boards: (FranchiseList & { slug: string; name: string })[]; notSent: { slug: string; name: string; draft: boolean }[] }[];
+  leagues: { id: string; name: string; short: string; hostBoard: { slug: string; name: string } | null; teams: MlcTeam[] | null; submittedBoards: number; totalPlayers: number; boards: (FranchiseList & { slug: string; name: string })[]; notSent: { slug: string; name: string; draft: boolean }[] }[];
 };
 
 export type SeriesOverview = { limit: number; active: number; canAct: boolean; stadiums: string[]; allStadiums: Record<string, string[]>; /** The board's registered players (for the squad announcement). */ roster: { key: string; name: string }[]; /** Players already in the squad of a series that is still on (with its dates), so they can be left out of a series on the same days. */ busy: { key: string; seriesId: string; seriesName: string; from: string | null; to: string | null }[]; completed: Series[]; announced: Series[]; invitations: Series[]; upcoming: Series[] };
@@ -369,6 +372,9 @@ export const api = {
   franchiseBoard: (slug: string, league: string) => request<FranchiseBoardView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration`),
   franchiseSave: (slug: string, league: string, players: string[]) => request<FranchiseBoardView>('PUT', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration`, { players }),
   franchiseSubmit: (slug: string, league: string, players: string[]) => request<FranchiseBoardView>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration/submit`, { players }),
+  mlcTeams: (slug: string) => request<MlcTeamsView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/mlc-2027/teams`),
+  mlcTeamSave: (slug: string, n: number, team: { name: string; logo?: string | null; captain: string | null; marquee: string | null }) => request<MlcTeamsView>('PUT', `/boards/${encodeURIComponent(slug)}/franchise/mlc-2027/teams/${n}`, team),
+  mlcTeamRemove: (slug: string, n: number) => request<MlcTeamsView>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/mlc-2027/teams/${n}`),
   adminFranchise: () => request<FranchiseAdmin>('GET', '/admin/franchise'),
   franchiseDelete: (league: string, board: string) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/${board}`),
   franchiseReopen: (league: string, board: string) => request<{ ok: true }>('POST', `/admin/franchise/${league}/${board}/reopen`),

@@ -141,6 +141,22 @@ function Live({ data }: { data: AuctionPublic }) {
         )}
       </section>
 
+      {data.teams.length > 0 && (
+        <section id="mlc-teams" className={`${card} scroll-mt-24`}>
+          <h2 className={h2} style={{ color: GOLD }}>THE TEAMS ({data.teams.length} OF {MLC.franchises})</h2>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {data.teams.map((t) => (
+              <li key={t.slot} className="flex flex-col items-center gap-2 rounded-xl border border-white/10 bg-ink p-4 text-center">
+                <span className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-xl">{t.logo ? <img src={t.logo} alt={`${t.name} logo`} className="h-full w-full object-contain" /> : <span className="text-[10px] text-smoke">LOGO SOON</span>}</span>
+                <span className="font-display text-xl tracking-wide text-bone">{t.name.toUpperCase()}</span>
+                <span className="text-xs text-mist">Captain: <b className="text-bone">{t.captain ?? '—'}</b></span>
+                <span className="text-xs text-mist">Marquee: <b className="text-bone">{t.marquee ?? '—'}</b></span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section id="mlc-franchises" className="scroll-mt-24">
         <h2 className={h2} style={{ color: GOLD }}>PARTICIPATING FRANCHISES ({data.franchises.length} OF {MLC.franchises}) · SQUADS & PURSES</h2>
         {!data.franchises.length ? <p className={`${card} text-sm text-mist`}>The franchises will be announced here.</p> : (

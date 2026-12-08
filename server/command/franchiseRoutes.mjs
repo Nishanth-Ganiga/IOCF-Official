@@ -10,8 +10,15 @@
 //
 // A board's own account (or the administrator for any board) only; the server decides, the browser only shows. State is kept in the
 // command_auction table (auction.sql) as rows `registration-<league>-<board>` { key, kind: 'registration', data, updated_at, updated_by }.
-import { FRANCHISE_LEAGUES, leagueOf, overlapProblem, registrationNotice, registrationProblem, registrationState } from '../../src/data/commandCenter/franchiseLeagues.mjs';
+import { FRANCHISE_LEAGUES, HOST_LEAGUE, isHostBoard, leagueOf, overlapProblem, registrationNotice, registrationProblem, registrationState, teamProblem } from '../../src/data/commandCenter/franchiseLeagues.mjs';
 import { rosterOf } from './pspRoutes.mjs';
+
+/** The 8 teams of Major League Cricket 2027 (rows `team-<slot>`), as the USA Board filled them in. */
+const teamsOf = (rows) =>
+  rows
+    .filter((r) => r.kind === 'mlc-team')
+    .map((r) => ({ slot: r.data.slot, name: r.data.name, logo: r.data.logo ?? null, captain: r.data.captain ?? null, captainName: r.data.captainName ?? null, marquee: r.data.marquee ?? null, marqueeName: r.data.marqueeName ?? null, updatedAt: r.updated_at ?? null, updatedBy: r.updated_by ?? null }))
+    .sort((a, b) => a.slot - b.slot);
 
 const keyOf = (league, board) => `registration-${league}-${board}`;
 const publicRow = (r) => (r ? { status: r.data.status, players: r.data.players ?? [], submittedAt: r.data.submittedAt ?? null, submittedBy: r.data.submittedBy ?? null, updatedAt: r.updated_at ?? null, reopenedAt: r.data.reopenedAt ?? null } : null);
@@ -33,7 +40,8 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
   if (a === 'admin' && b === 'franchise') {
     if (who.role !== 'admin') return fail(403, 'forbidden', 'Administrator access is required.');
     if (!c && method === 'GET') {
-      const rows = (await store.auctionList()).filter((r) => r.kind === 'registration');
+      const rows0 = await store.auctionList();
+      const rows = rows0.filter((r) => r.kind === 'registration');
       return json(200, {
         leagues: FRANCHISE_LEAGUES.map((l) => {
           const mine = rows.filter((r) => r.data.league === l.id);
@@ -41,12 +49,15 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
             .map((r) => ({ slug: r.data.board, name: BOARDS.find((x) => x.slug === r.data.board)?.name ?? r.data.board, ...publicRow(r) }))
             .sort((x, y) => (y.submittedAt ?? 0) - (x.submittedAt ?? 0) || x.name.localeCompare(y.name));
           const sent = boards.filter((x) => x.status === 'submitted');
+          const host = l.id === HOST_LEAGUE.league ? HOST_LEAGUE.board : null; // the host board does not register players
           return {
             id: l.id, name: l.name, short: l.short,
+            hostBoard: host ? { slug: host, name: BOARDS.find((x) => x.slug === host)?.name ?? host } : null,
+            teams: host ? teamsOf(rows0) : null,
             boards,
             submittedBoards: sent.length,
             totalPlayers: sent.reduce((n, x) => n + x.players.length, 0),
-            notSent: BOARDS.filter((x) => !sent.some((s) => s.slug === x.slug)).map((x) => ({ slug: x.slug, name: x.name, draft: boards.find((y) => y.slug === x.slug)?.status === 'draft' })),
+            notSent: BOARDS.filter((x) => x.slug !== host && !sent.some((s) => s.slug === x.slug)).map((x) => ({ slug: x.slug, name: x.name, draft: boards.find((y) => y.slug === x.slug)?.status === 'draft' })),
           };
         }),
         totalBoards: BOARDS.length,
@@ -69,6 +80,40 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     return null;
   }
 
+  // ---- the host board (USA) of Major League Cricket 2027: Teams details update (8 teams: name, logo, Captain and Marquee Player)
+  if (a === 'boards' && b && c === 'franchise' && d === HOST_LEAGUE.league && e === 'teams') {
+    if (b !== HOST_LEAGUE.board) return fail(403, 'forbidden', 'Only the hosting board (USA) fills in the teams of Major League Cricket 2027.');
+    if (who.role !== 'admin' && who.board_slug !== b) return fail(403, 'forbidden', 'You do not have access to this board.');
+    if (who.role !== 'admin' && !(await moduleOn(b))) return fail(403, 'module_disabled', 'This module is not enabled for your board.');
+    const roster = rosterOf(await loadDataset(), b).players;
+    const names = new Map(roster.map((p) => [p.key, p.name]));
+    const all = await store.auctionList();
+    const view = (rows) => ({ roster: roster.map((p) => ({ key: p.key, name: p.name })), slots: HOST_LEAGUE.teams, teams: teamsOf(rows), canEdit: true });
+    if (!f && method === 'GET') return json(200, view(all));
+    const slot = Number(f);
+    if (!Number.isInteger(slot) || slot < 1 || slot > HOST_LEAGUE.teams) return fail(404, 'not_found', `A team number is 1 to ${HOST_LEAGUE.teams}.`);
+    const key = `team-${slot}`;
+    const cur = teamsOf(all).find((x) => x.slot === slot) ?? null;
+    if (method === 'PUT') {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      // the logo: a new one, `null` to remove it, or absent to keep the current one
+      const logo = body.logo === undefined ? (cur?.logo ?? null) : body.logo || null;
+      const team = { name: body.name, logo, captain: body.captain || null, marquee: body.marquee || null };
+      const problem = teamProblem(team, roster, teamsOf(all).filter((x) => x.slot !== slot));
+      if (problem) return fail(400, 'invalid', problem);
+      const row = await store.auctionPut({ key, kind: 'mlc-team', data: { slot, name: String(team.name).replace(/\s+/g, ' ').trim(), logo, captain: team.captain, captainName: team.captain ? names.get(team.captain) : null, marquee: team.marquee, marqueeName: team.marquee ? names.get(team.marquee) : null }, updated_at: now(), updated_by: who.username });
+      await audit(cur ? 'mlc_team_edited' : 'mlc_team_added', who, key, req, { name: row.data.name, ...(who.role === 'admin' ? { byAdministrator: true } : {}) });
+      return json(200, view([...all.filter((r) => r.key !== key), row]));
+    }
+    if (method === 'DELETE') {
+      if (!cur) return fail(404, 'not_found', 'This team has not been filled in.');
+      await store.auctionDelete(key);
+      await audit('mlc_team_removed', who, key, req, { name: cur.name });
+      return json(200, view(all.filter((r) => r.key !== key)));
+    }
+    return fail(404, 'not_found', 'Not found.');
+  }
+
   // ---- a board: its own registration list
   if (a === 'boards' && b && c === 'franchise' && d && e === 'registration') {
     const board = BOARDS.find((x) => x.slug === b);
@@ -76,6 +121,7 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     if (who.role !== 'admin' && who.board_slug !== board.slug) return fail(403, 'forbidden', 'You do not have access to this board.');
     const league = leagueOf(d);
     if (!league) return fail(404, 'not_found', 'League not found.');
+    if (isHostBoard(league.id, board.slug)) return fail(403, 'host_board', `${league.name} is hosted by the ${board.name} board, so it does not register players for it. Use Teams details update instead.`);
     if (who.role !== 'admin' && !(await moduleOn(board.slug))) return fail(403, 'module_disabled', 'This module is not enabled for your board.');
     const roster = rosterOf(await loadDataset(), board.slug).players;
     const key = keyOf(league.id, board.slug);

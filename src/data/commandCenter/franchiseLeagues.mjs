@@ -7,6 +7,37 @@ export const FRANCHISE_LEAGUES = [
 ];
 export const leagueOf = (id) => FRANCHISE_LEAGUES.find((l) => l.id === id) ?? null;
 
+/**
+ * Major League Cricket 2027 is hosted by the USA Board, so the USA Board does not register players for it. Instead it fills in the
+ * "Teams details update": the 8 team names, their logos, and each team's Captain and Marquee Player (players of the USA Board).
+ */
+export const HOST_LEAGUE = { league: 'mlc-2027', board: 'usa', teams: 8 };
+export const isHostBoard = (league, board) => league === HOST_LEAGUE.league && board === HOST_LEAGUE.board;
+export const MAX_LOGO_CHARS = 280_000; // a logo is kept small (the page shrinks it before sending): about 200 KB of image
+
+/**
+ * Checks one team: { name, logo (data URL or null), captain, marquee } against the USA roster and the other teams
+ * (`others`: the team rows that are not this slot). Returns a sentence about the first problem, or null.
+ */
+export function teamProblem(team, roster, others) {
+  const name = String(team?.name ?? '').replace(/\s+/g, ' ').trim();
+  if (name.length < 3 || name.length > 40) return 'Enter the team name (3 to 40 characters).';
+  if (others.some((o) => String(o.name ?? '').toLowerCase().replace(/[^a-z0-9]/g, '') === name.toLowerCase().replace(/[^a-z0-9]/g, ''))) return 'Another team already has that name.';
+  if (team.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(team.logo)) return 'The logo must be a PNG, JPEG or WebP image.';
+  if (team.logo && team.logo.length > MAX_LOGO_CHARS) return 'The logo is too large: choose a smaller image.';
+  const known = new Set(roster.map((p) => p.key));
+  for (const [role, key] of [['Captain', team.captain], ['Marquee Player', team.marquee]]) {
+    if (key && !known.has(key)) return `The ${role} must be one of the USA Board's registered players.`;
+  }
+  if (team.captain && team.captain === team.marquee) return 'The Captain and the Marquee Player must be two different players.';
+  const used = new Map();
+  for (const o of others) for (const k of [o.captain, o.marquee]) if (k) used.set(k, o.name);
+  for (const [role, key] of [['Captain', team.captain], ['Marquee Player', team.marquee]]) {
+    if (key && used.has(key)) return `The ${role} is already assigned to ${used.get(key)}. A player can be in one team only.`;
+  }
+  return null;
+}
+
 /** Registration for both leagues is open from 28 December to 31 December 2026 (whole days, India time). Outside it only the administrator can act. */
 export const REGISTRATION = { opens: '2026-12-28', closes: '2026-12-31', opensLabel: '28 December 2026', closesLabel: '31 December 2026' };
 const IST_MS = 330 * 60 * 1000;
