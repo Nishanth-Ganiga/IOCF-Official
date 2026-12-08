@@ -5,10 +5,12 @@
 //            POST    /boards/:slug/franchise/:league/registration/submit  send the list (it is then locked until the administrator reopens it)
 //   Admin  : GET  /admin/franchise                                         every league, every board's list
 //            POST /admin/franchise/:league/:board/reopen                   unlock a board's list for changes
+//            DELETE /admin/franchise/:league/:board                        delete a board's list (the board then sends it again)
+//   Registration is open 28–31 December 2026 (India time); outside it the boards' fields are disabled and the server refuses them, the administrator is never blocked.
 //
 // A board's own account (or the administrator for any board) only; the server decides, the browser only shows. State is kept in the
 // command_auction table (auction.sql) as rows `registration-<league>-<board>` { key, kind: 'registration', data, updated_at, updated_by }.
-import { FRANCHISE_LEAGUES, leagueOf, registrationProblem } from '../../src/data/commandCenter/franchiseLeagues.mjs';
+import { FRANCHISE_LEAGUES, leagueOf, registrationNotice, registrationProblem, registrationState } from '../../src/data/commandCenter/franchiseLeagues.mjs';
 import { rosterOf } from './pspRoutes.mjs';
 
 const keyOf = (league, board) => `registration-${league}-${board}`;
@@ -50,6 +52,12 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
         totalBoards: BOARDS.length,
       });
     }
+    if (c && d && !e && method === 'DELETE') {
+      if (!leagueOf(c)) return fail(404, 'not_found', 'League not found.');
+      if (!(await store.auctionDelete(keyOf(c, d)))) return fail(404, 'not_found', 'This board has no list for this league.');
+      await audit('franchise_list_deleted', who, `${c}/${d}`, req);
+      return json(200, { ok: true });
+    }
     if (c && d && e === 'reopen' && method === 'POST') {
       if (!leagueOf(c)) return fail(404, 'not_found', 'League not found.');
       const row = (await store.auctionList()).find((r) => r.key === keyOf(c, d));
@@ -73,7 +81,11 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     const key = keyOf(league.id, board.slug);
     const cur = (await store.auctionList()).find((r) => r.key === key) ?? null;
     const locked = cur?.data.status === 'submitted';
-    const view = (row) => ({ league: { id: league.id, name: league.name }, board: board.slug, roster: roster.map((p) => ({ key: p.key, name: p.name })), registration: publicRow(row) });
+    // registration is open from 28 to 31 December 2026: outside it only the administrator can add, save or send (the page shows it disabled)
+    const state = registrationState(now());
+    const canEdit = who.role === 'admin' || state === 'open';
+    const closedFor = () => fail(403, 'registration_closed', registrationNotice(state));
+    const view = (row) => ({ league: { id: league.id, name: league.name }, board: board.slug, roster: roster.map((p) => ({ key: p.key, name: p.name })), registration: publicRow(row), window: { state, notice: registrationNotice(state) }, canEdit });
 
     if (!f && method === 'GET') return json(200, view(cur));
 
@@ -83,6 +95,7 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     const save = (data) => store.auctionPut({ key, kind: 'registration', data: { league: league.id, board: board.slug, ...data }, updated_at: now(), updated_by: who.username });
 
     if (!f && method === 'PUT') {
+      if (!canEdit) return closedFor();
       if (locked) return fail(409, 'locked', 'The list has been sent. Ask the IOCF administrator to reopen it if it must change.');
       const problem = registrationProblem(keys, roster);
       if (problem) return fail(400, 'invalid', problem);
@@ -90,6 +103,7 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
       return json(200, view(row));
     }
     if (f === 'submit' && method === 'POST') {
+      if (!canEdit) return closedFor();
       if (locked) return fail(409, 'locked', 'The list has already been sent.');
       const problem = registrationProblem(keys, roster, { submitting: true });
       if (problem) return fail(400, 'invalid', problem);

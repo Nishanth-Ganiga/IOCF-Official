@@ -57,6 +57,7 @@ function Registration({ theme, league, leagueName }: { theme: BoardTheme; league
   if (!view) return <p className="mt-4 text-sm text-smoke" aria-busy="true">Loading…</p>;
 
   const sent = view.registration?.status === 'submitted';
+  const off = !view.canEdit; // outside the registration dates: the fields are disabled for a board (the administrator is never blocked)
   const names = new Map(view.roster.map((p) => [p.key, p.name]));
   const left = view.roster.filter((p) => !keys.includes(p.key)).sort((a, b) => a.name.localeCompare(b.name));
   const problem = registrationProblem(keys, view.roster, { submitting: true });
@@ -82,6 +83,7 @@ function Registration({ theme, league, leagueName }: { theme: BoardTheme; league
         <p className="text-sm text-mist">
           Add the players of {theme.name} you are registering for <b className="text-bone">{leagueName}</b>, one by one from your registered players, then press <b className="text-bone">Send the list</b>. It goes to the IOCF administrator.
         </p>
+        <div className="mt-3"><Note tone={off ? 'warn' : 'info'}>{view.window.notice}{off ? ' The registration fields are disabled until then.' : ''}</Note></div>
         {sent && (
           <p className="mt-3 text-sm text-bone">
             Sent {stamp(view.registration?.submittedAt)} by {view.registration?.submittedBy}. The list is now locked; if it must change, ask the IOCF administrator to reopen it.
@@ -95,7 +97,7 @@ function Registration({ theme, league, leagueName }: { theme: BoardTheme; league
             {keys.map((k, i) => (
               <li key={k} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-bone">
                 <span><span className="mr-2 text-smoke">{i + 1}.</span>{names.get(k) ?? k}</span>
-                {!sent && <button type="button" onClick={() => setKeys(keys.filter((x) => x !== k))} aria-label={`Remove ${names.get(k) ?? k}`} className="text-xs font-semibold text-mist hover:text-crimson-2">✕</button>}
+                {!sent && <button type="button" disabled={off} onClick={() => setKeys(keys.filter((x) => x !== k))} aria-label={`Remove ${names.get(k) ?? k}`} className="text-xs font-semibold text-mist hover:text-crimson-2">✕</button>}
               </li>
             ))}
           </ol>
@@ -103,19 +105,19 @@ function Registration({ theme, league, leagueName }: { theme: BoardTheme; league
         {!sent && (
           <label className="mt-4 block max-w-md">
             <span className="text-[11px] font-semibold tracking-[0.16em] text-smoke">ADD A PLAYER</span>
-            <select value="" disabled={!left.length} onChange={(e) => e.target.value && setKeys([...keys, e.target.value])} aria-label="Add a player to the list" className={field}>
-              <option value="">{left.length ? 'Choose a player…' : view.roster.length ? 'Every registered player is in the list' : 'Your board has no registered players'}</option>
+            <select value="" disabled={off || !left.length} onChange={(e) => e.target.value && setKeys([...keys, e.target.value])} aria-label="Add a player to the list" className={field}>
+              <option value="">{off ? 'Registration is not open' : left.length ? 'Choose a player…' : view.roster.length ? 'Every registered player is in the list' : 'Your board has no registered players'}</option>
               {left.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
             </select>
           </label>
         )}
         {!sent && (
           <div className="mt-5 flex flex-wrap items-center gap-3">
-            <button type="button" disabled={busy || Boolean(problem)} onClick={() => setConfirm(true)} className={btn} style={btnGold}>SEND THE LIST</button>
-            <button type="button" disabled={busy} onClick={() => void run(() => api.franchiseSave(theme.slug, league, keys), 'Draft saved. It has not been sent yet.')} className={btnGhost}>SAVE DRAFT</button>
+            <button type="button" disabled={off || busy || Boolean(problem)} onClick={() => setConfirm(true)} className={btn} style={btnGold}>SEND THE LIST</button>
+            <button type="button" disabled={off || busy} onClick={() => void run(() => api.franchiseSave(theme.slug, league, keys), 'Draft saved. It has not been sent yet.')} className={btnGhost}>SAVE DRAFT</button>
           </div>
         )}
-        {!sent && problem && <p className="mt-2 text-xs text-[#e9b44c]">{problem}</p>}
+        {!sent && !off && problem && <p className="mt-2 text-xs text-[#e9b44c]">{problem}</p>}
         {confirm && (
           <div role="alertdialog" aria-label="Send the list" className="mt-3 rounded-xl border border-white/20 bg-black/50 px-4 py-3">
             <p className="text-sm text-bone">Send {keys.length} player{keys.length === 1 ? '' : 's'} for {leagueName} to the IOCF administrator? The list is locked once sent.</p>

@@ -120,6 +120,7 @@ const ACTIONS = {
   psp_request_declined: 'Salary request declined',
   franchise_list_submitted: 'Franchise league player list sent',
   franchise_list_reopened: 'Franchise league player list reopened',
+  franchise_list_deleted: 'Franchise league player list deleted',
   auction_status: 'Auction status changed',
   auction_franchise_added: 'Auction franchise added',
   auction_franchise_edited: 'Auction franchise edited',

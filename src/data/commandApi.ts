@@ -224,7 +224,7 @@ export type AuctionManage = Omit<AuctionPublic, 'ready' | 'players'> & {
 
 /** All Franchise League Updates: a board's player list for MLC 2027 / EEL 2027, and the administrator's Franchise League Details. */
 export type FranchiseList = { status: 'draft' | 'submitted'; players: { key: string; name: string }[]; submittedAt: number | null; submittedBy: string | null; updatedAt: number | null; reopenedAt: number | null };
-export type FranchiseBoardView = { league: { id: string; name: string }; board: string; roster: { key: string; name: string }[]; registration: FranchiseList | null };
+export type FranchiseBoardView = { league: { id: string; name: string }; board: string; roster: { key: string; name: string }[]; registration: FranchiseList | null; window: { state: 'before' | 'open' | 'closed'; notice: string }; /** False for a board outside the registration dates (the administrator can always edit). */ canEdit: boolean };
 export type FranchiseAdmin = {
   totalBoards: number;
   leagues: { id: string; name: string; short: string; submittedBoards: number; totalPlayers: number; boards: (FranchiseList & { slug: string; name: string })[]; notSent: { slug: string; name: string; draft: boolean }[] }[];
@@ -370,6 +370,7 @@ export const api = {
   franchiseSave: (slug: string, league: string, players: string[]) => request<FranchiseBoardView>('PUT', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration`, { players }),
   franchiseSubmit: (slug: string, league: string, players: string[]) => request<FranchiseBoardView>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration/submit`, { players }),
   adminFranchise: () => request<FranchiseAdmin>('GET', '/admin/franchise'),
+  franchiseDelete: (league: string, board: string) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/${board}`),
   franchiseReopen: (league: string, board: string) => request<{ ok: true }>('POST', `/admin/franchise/${league}/${board}/reopen`),
   /** Major League Cricket 2027 – the public page's data. No sign-in needed. */
   auctionPublic: () => request<AuctionPublic>('GET', '/public/auction/mlc-2027'),

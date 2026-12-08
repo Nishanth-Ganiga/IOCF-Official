@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, type FranchiseAdmin } from '../../data/commandApi';
+import { registrationNotice, registrationState } from '../../data/commandCenter/franchiseLeagues.mjs';
 import { Badge, Confirm, GOLD, Note, Panel, Tile, errText, stamp } from './Iocf2Ui';
 
 type Nav = (...parts: string[]) => void;
@@ -10,6 +11,7 @@ export default function AdminFranchise({ nav, league }: { nav: Nav; league?: str
   const [error, setError] = useState('');
   const [open, setOpen] = useState('');
   const [reopen, setReopen] = useState('');
+  const [remove, setRemove] = useState('');
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -32,6 +34,7 @@ export default function AdminFranchise({ nav, league }: { nav: Nav; league?: str
       <p className="mt-4 text-[11px] font-semibold tracking-[0.3em]" style={{ color: GOLD }}>ADMINISTRATOR</p>
       <h1 className="mt-1 font-display text-4xl tracking-wide text-bone">FRANCHISE LEAGUE DETAILS</h1>
       <p className="mt-2 max-w-3xl text-sm text-mist">The player lists boards send for each franchise league appear here as soon as they are sent.</p>
+      <div className="mt-4"><Note>{registrationNotice(registrationState(Date.now()))} Boards cannot register outside these dates; you can always act for a board.</Note></div>
       {error && <div className="mt-4"><Note tone="error">{error}</Note></div>}
       {!data && !error && <p className="mt-6 text-sm text-smoke" aria-busy="true">Loading…</p>}
       {data && current && (
@@ -65,10 +68,19 @@ export default function AdminFranchise({ nav, league }: { nav: Nav; league?: str
                         <div className="flex items-center gap-3">
                           <Badge status="submitted" label="Received" />
                           <button type="button" aria-expanded={open === b.slug} onClick={() => setOpen(open === b.slug ? '' : b.slug)} className="text-xs font-semibold tracking-[0.16em]" style={{ color: GOLD }}>{open === b.slug ? 'HIDE PLAYERS ▲' : 'VIEW PLAYERS ▼'}</button>
-                          <button type="button" onClick={() => setReopen(b.slug)} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-bone">REOPEN</button>
+                          <button type="button" onClick={() => { setReopen(b.slug); setRemove(''); }} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-bone">REOPEN</button>
+                          <button type="button" onClick={() => { setRemove(b.slug); setReopen(''); }} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-[#d9534f]">DELETE</button>
                         </div>
                       </div>
                       {open === b.slug && <ol className="mt-3 grid gap-1.5 text-sm text-bone sm:grid-cols-2 lg:grid-cols-3">{b.players.map((p, i) => <li key={p.key}><span className="mr-2 text-smoke">{i + 1}.</span>{p.name}</li>)}</ol>}
+                      {remove === b.slug && (
+                        <Confirm danger text={`Delete ${b.name}'s ${current.short} list (${b.players.length} players)? The board will have to add and send it again.`} yes="DELETE THE LIST" busy={busy} onNo={() => setRemove('')} onYes={async () => {
+                          setBusy(true);
+                          try { await api.franchiseDelete(current.id, b.slug); await load(); setFlash({ ok: true, text: `${b.name}'s list was deleted. The board can send it again.` }); } catch (e) { setFlash({ ok: false, text: errText(e) }); }
+                          setRemove('');
+                          setBusy(false);
+                        }} />
+                      )}
                       {reopen === b.slug && (
                         <Confirm text={`Reopen ${b.name}'s list so the board can change it? It will have to send it again.`} yes="REOPEN" busy={busy} onNo={() => setReopen('')} onYes={async () => {
                           setBusy(true);
