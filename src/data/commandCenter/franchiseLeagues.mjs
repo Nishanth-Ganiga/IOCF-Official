@@ -9,7 +9,8 @@ export const leagueOf = (id) => FRANCHISE_LEAGUES.find((l) => l.id === id) ?? nu
 
 /**
  * Major League Cricket 2027 is hosted by the USA Board, so the USA Board does not register players for it. Instead it fills in the
- * "Teams details update": the 8 team names, their logos, and each team's Captain and Marquee Player (players of the USA Board).
+ * "Teams details update": the 8 team names, their logos, and each team's Captain and Marquee Player (players of the USA Board). It then registers
+ * its remaining players for the auction like any board (a Captain or Marquee Player is already placed, so he is not offered again).
  */
 export const HOST_LEAGUE = { league: 'mlc-2027', board: 'usa', teams: 8 };
 export const isHostBoard = (league, board) => league === HOST_LEAGUE.league && board === HOST_LEAGUE.board;
@@ -56,14 +57,15 @@ export const REG_STATUSES = [
 ];
 
 /**
- * A player can be registered for one franchise league only: `taken` maps a player key to the name of the OTHER league whose list already
- * has him (a draft or a sent list). Returns a sentence naming the first such player, or null.
+ * A player can be registered for one franchise league only, and a Captain or Marquee Player of a Major League Cricket 2027 team is already
+ * placed: `taken` maps a player key to where he already is ("in your Emirates Elite League 2027 list", "a team Captain or Marquee Player").
+ * Returns a sentence naming the first such player, or null.
  */
 export function overlapProblem(keys, taken, names) {
   const hit = (Array.isArray(keys) ? keys : []).filter((k) => taken.has(k));
   if (!hit.length) return null;
-  const shown = hit.slice(0, 3).map((k) => `${names.get(k) ?? k} (in your ${taken.get(k)} list)`).join(', ');
-  return `${shown}${hit.length > 3 ? ` and ${hit.length - 3} more` : ''} ${hit.length === 1 ? 'is' : 'are'} already registered for the other league. A player can be registered for one franchise league only.`;
+  const shown = hit.slice(0, 3).map((k) => `${names.get(k) ?? k} (${taken.get(k)})`).join(', ');
+  return `${shown}${hit.length > 3 ? ` and ${hit.length - 3} more` : ''} ${hit.length === 1 ? 'is' : 'are'} already placed. A player can be registered for one franchise league only, and a team Captain or Marquee Player is already in Major League Cricket 2027.`;
 }
 
 /** Checks the chosen player keys against the board's registered players. Returns a sentence about the first problem, or null. */

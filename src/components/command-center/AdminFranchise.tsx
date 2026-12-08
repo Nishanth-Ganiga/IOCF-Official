@@ -48,7 +48,7 @@ export default function AdminFranchise({ nav, league }: { nav: Nav; league?: str
           </nav>
           {flash && <div className="mt-4"><Note tone={flash.ok ? 'ok' : 'error'}>{flash.text}</Note></div>}
           <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Tile label="Boards that sent a list" value={`${current.submittedBoards} / ${data.totalBoards - (current.hostBoard ? 1 : 0)}`} sub={current.hostBoard ? `${current.hostBoard.name} hosts: no registration` : undefined} color={GOLD} />
+            <Tile label="Boards that sent a list" value={`${current.submittedBoards} / ${data.totalBoards}`} sub={current.hostBoard ? `${current.hostBoard.name} hosts: teams first, then its remaining players` : undefined} color={GOLD} />
             <Tile label="Players registered" value={current.totalPlayers} />
             <Tile label="Boards not sent" value={current.notSent.length} />
             <Tile label="Drafts in progress" value={current.notSent.filter((x) => x.draft).length} />

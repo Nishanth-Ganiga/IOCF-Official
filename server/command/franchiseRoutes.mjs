@@ -57,7 +57,7 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
             boards,
             submittedBoards: sent.length,
             totalPlayers: sent.reduce((n, x) => n + x.players.length, 0),
-            notSent: BOARDS.filter((x) => x.slug !== host && !sent.some((s) => s.slug === x.slug)).map((x) => ({ slug: x.slug, name: x.name, draft: boards.find((y) => y.slug === x.slug)?.status === 'draft' })),
+            notSent: BOARDS.filter((x) => !sent.some((s) => s.slug === x.slug)).map((x) => ({ slug: x.slug, name: x.name, draft: boards.find((y) => y.slug === x.slug)?.status === 'draft' })),
           };
         }),
         totalBoards: BOARDS.length,
@@ -99,7 +99,9 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
       // the logo: a new one, `null` to remove it, or absent to keep the current one
       const logo = body.logo === undefined ? (cur?.logo ?? null) : body.logo || null;
       const team = { name: body.name, logo, captain: body.captain || null, marquee: body.marquee || null };
-      const problem = teamProblem(team, roster, teamsOf(all).filter((x) => x.slot !== slot));
+      const regPlayers = new Map(all.filter((r) => r.kind === 'registration' && r.data.board === b).flatMap((r) => (r.data.players ?? []).map((p) => [p.key, leagueOf(r.data.league)?.name ?? r.data.league])));
+      const clash = [['Captain', team.captain], ['Marquee Player', team.marquee]].find(([, k]) => k && regPlayers.has(k));
+      const problem = teamProblem(team, roster, teamsOf(all).filter((x) => x.slot !== slot)) ?? (clash ? `The ${clash[0]} is already in your ${regPlayers.get(clash[1])} registration list: remove him from the list first (a player can be registered for one franchise league only).` : null);
       if (problem) return fail(400, 'invalid', problem);
       const row = await store.auctionPut({ key, kind: 'mlc-team', data: { slot, name: String(team.name).replace(/\s+/g, ' ').trim(), logo, captain: team.captain, captainName: team.captain ? names.get(team.captain) : null, marquee: team.marquee, marqueeName: team.marquee ? names.get(team.marquee) : null }, updated_at: now(), updated_by: who.username });
       await audit(cur ? 'mlc_team_edited' : 'mlc_team_added', who, key, req, { name: row.data.name, ...(who.role === 'admin' ? { byAdministrator: true } : {}) });
@@ -121,18 +123,20 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     if (who.role !== 'admin' && who.board_slug !== board.slug) return fail(403, 'forbidden', 'You do not have access to this board.');
     const league = leagueOf(d);
     if (!league) return fail(404, 'not_found', 'League not found.');
-    if (isHostBoard(league.id, board.slug)) return fail(403, 'host_board', `${league.name} is hosted by the ${board.name} board, so it does not register players for it. Use Teams details update instead.`);
     if (who.role !== 'admin' && !(await moduleOn(board.slug))) return fail(403, 'module_disabled', 'This module is not enabled for your board.');
     const roster = rosterOf(await loadDataset(), board.slug).players;
     const key = keyOf(league.id, board.slug);
     const all = await store.auctionList();
     const cur = all.find((r) => r.key === key) ?? null;
+    const hostTeams = board.slug === HOST_LEAGUE.board ? teamsOf(all) : [];
     // players of this board already in the OTHER league's list (draft or sent): a player is registered for one league only
     const taken = new Map();
     for (const r of all) {
       if (r.kind !== 'registration' || r.data.board !== board.slug || r.data.league === league.id) continue;
-      for (const p of r.data.players ?? []) taken.set(p.key, leagueOf(r.data.league)?.name ?? r.data.league);
+      for (const p of r.data.players ?? []) taken.set(p.key, `in your ${leagueOf(r.data.league)?.name ?? r.data.league} list`);
     }
+    // the host board's team Captains and Marquee Players are already placed in Major League Cricket 2027: not offered for the auction list, nor for the other league
+    for (const tm of hostTeams) for (const [k, role] of [[tm.captain, 'Captain'], [tm.marquee, 'Marquee Player']]) if (k) taken.set(k, `${role} of ${tm.name}`);
     const locked = cur?.data.status === 'submitted';
     // registration is open from 28 to 31 December 2026: outside it only the administrator can add, save or send (the page shows it disabled)
     const state = registrationState(now());

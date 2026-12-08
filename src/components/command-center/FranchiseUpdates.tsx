@@ -22,7 +22,7 @@ export default function FranchiseUpdates({ theme, sub, go }: { theme: BoardTheme
               <button type="button" onClick={() => go(l.id)} className="group flex h-full w-full flex-col items-start gap-2 rounded-2xl border border-white/10 bg-black/50 p-6 text-left backdrop-blur-sm transition hover:-translate-y-0.5" style={{ ['--hl' as string]: pal.highlight }}>
                 <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: pal.highlight }}>FRANCHISE LEAGUE</span>
                 <span className="font-display text-2xl tracking-wide text-bone">{l.name.toUpperCase()}</span>
-                <span className="text-sm text-mist">{isHostBoard(l.id, theme.slug) ? 'Hosted by your board: Teams details update.' : 'Registration: send your players for this league.'} {isHostBoard(l.id, theme.slug) || registrationState(Date.now()) === 'open' ? '' : `🔒 ${registrationNotice(registrationState(Date.now()))}`}</span>
+                <span className="text-sm text-mist">{isHostBoard(l.id, theme.slug) ? 'Hosted by your board: Teams details update, then Registration.' : 'Registration: send your players for this league.'} {registrationState(Date.now()) === 'open' ? '' : `🔒 ${registrationNotice(registrationState(Date.now()))}`}</span>
                 <span className="mt-2 text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: pal.highlight }}>OPEN →</span>
               </button>
             </li>
@@ -44,22 +44,35 @@ export default function FranchiseUpdates({ theme, sub, go }: { theme: BoardTheme
 
 function HostLeague({ theme, leagueName, back }: { theme: BoardTheme; leagueName: string; back: () => void }) {
   const pal = paletteOf(theme);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'' | 'teams' | 'reg'>('');
   return (
     <div>
-      <button type="button" onClick={open ? () => setOpen(false) : back} className="text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← {open ? leagueName.toUpperCase() : 'ALL FRANCHISE LEAGUE UPDATES'}</button>
-      <h2 className="mt-3 font-display text-3xl tracking-wide text-bone">{(open ? 'Teams details update' : leagueName).toUpperCase()}</h2>
-      {open ? (
+      <button type="button" onClick={open ? () => setOpen('') : back} className="text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← {open ? leagueName.toUpperCase() : 'ALL FRANCHISE LEAGUE UPDATES'}</button>
+      <h2 className="mt-3 font-display text-3xl tracking-wide text-bone">{(open === 'teams' ? 'Teams details update' : open === 'reg' ? 'Registration' : leagueName).toUpperCase()}</h2>
+      {open === 'teams' ? (
         <MlcTeams theme={theme} />
+      ) : open === 'reg' ? (
+        <>
+          <p className="mt-2 max-w-2xl text-sm text-mist">After the teams are updated, register the {theme.name} players who are left (everyone except the 8 teams&apos; Captains and Marquee Players) for the auction.</p>
+          <Registration theme={theme} league="mlc-2027" leagueName={leagueName} />
+        </>
       ) : (
         <>
-          <p className="mt-2 max-w-2xl text-sm text-mist">{leagueName} is hosted by the {theme.name} board, so {theme.name} does not register players for it. Instead, fill in the details of the 8 teams.</p>
+          <p className="mt-2 max-w-2xl text-sm text-mist">{leagueName} is hosted by the {theme.name} board. First fill in the details of the 8 teams, then register your remaining players for the auction.</p>
           <ul className="mt-5 grid gap-4 sm:grid-cols-2">
             <li>
-              <button type="button" onClick={() => setOpen(true)} className="group flex h-full w-full flex-col items-start gap-2 rounded-2xl border border-white/10 bg-black/50 p-6 text-left backdrop-blur-sm transition hover:-translate-y-0.5">
+              <button type="button" onClick={() => setOpen('teams')} className="group flex h-full w-full flex-col items-start gap-2 rounded-2xl border border-white/10 bg-black/50 p-6 text-left backdrop-blur-sm transition hover:-translate-y-0.5">
                 <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: pal.highlight }}>HOSTING BOARD</span>
                 <span className="font-display text-2xl tracking-wide text-bone">TEAMS DETAILS UPDATE</span>
                 <span className="text-sm text-mist">The 8 team names and logos, and each team&apos;s Captain and Marquee Player.</span>
+                <span className="mt-2 text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: pal.highlight }}>OPEN →</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" onClick={() => setOpen('reg')} className="group flex h-full w-full flex-col items-start gap-2 rounded-2xl border border-white/10 bg-black/50 p-6 text-left backdrop-blur-sm transition hover:-translate-y-0.5">
+                <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: pal.highlight }}>AUCTION</span>
+                <span className="font-display text-2xl tracking-wide text-bone">REGISTRATION</span>
+                <span className="text-sm text-mist">Register the players left after the Captains and Marquee Players for the auction. {registrationState(Date.now()) === 'open' ? '' : `🔒 ${registrationNotice(registrationState(Date.now()))}`}</span>
                 <span className="mt-2 text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: pal.highlight }}>OPEN →</span>
               </button>
             </li>
@@ -144,7 +157,7 @@ function Registration({ theme, league, leagueName }: { theme: BoardTheme; league
             </select>
           </label>
         )}
-        {!sent && !off && away.length > 0 && <p className="mt-2 text-xs text-smoke">{away.length} player{away.length === 1 ? ' is' : 's are'} already in your other league list and cannot be added here (a player can be registered for one franchise league only): {away.map((p) => `${p.name} (${taken.get(p.key)})`).join(', ')}.</p>}
+        {!sent && !off && away.length > 0 && <p className="mt-2 text-xs text-smoke">{away.length} player{away.length === 1 ? ' is' : 's are'} already placed and cannot be added here (a player can be registered for one franchise league only; a team Captain or Marquee Player is already in the league): {away.map((p) => `${p.name} (${taken.get(p.key)})`).join(', ')}.</p>}
         {!sent && !off && (
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button type="button" disabled={off || busy || Boolean(problem)} onClick={() => setConfirm(true)} className={btn} style={btnGold}>SEND THE LIST</button>
