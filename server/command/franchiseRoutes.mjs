@@ -10,13 +10,18 @@
 //
 // A board's own account (or the administrator for any board) only; the server decides, the browser only shows. State is kept in the
 // command_auction table (auction.sql) as rows `registration-<league>-<board>` { key, kind: 'registration', data, updated_at, updated_by }.
-import { FRANCHISE_LEAGUES, HOST_LEAGUE, isHostBoard, leagueOf, overlapProblem, registrationNotice, registrationProblem, registrationState, teamProblem } from '../../src/data/commandCenter/franchiseLeagues.mjs';
+import { FRANCHISE_LEAGUES, HOST_LEAGUES, hostOf, leagueOf, overlapProblem, registrationNotice, registrationProblem, registrationState, teamProblem } from '../../src/data/commandCenter/franchiseLeagues.mjs';
 import { rosterOf } from './pspRoutes.mjs';
 
-/** The 8 teams of Major League Cricket 2027 (rows `team-<slot>`), as the USA Board filled them in. */
-const teamsOf = (rows) =>
+/**
+ * The teams of a host league as the host board filled them in. Major League Cricket 2027 keeps its rows as `team-<slot>` (kind 'mlc-team');
+ * Emirates Elite League 2027 as `team-eel-2027-<slot>` (kind 'team-eel-2027').
+ */
+const teamKind = (league) => (league === 'mlc-2027' ? 'mlc-team' : `team-${league}`);
+const teamKey = (league, slot) => (league === 'mlc-2027' ? `team-${slot}` : `team-${league}-${slot}`);
+const teamsOf = (rows, league) =>
   rows
-    .filter((r) => r.kind === 'mlc-team')
+    .filter((r) => r.kind === teamKind(league))
     .map((r) => ({ slot: r.data.slot, name: r.data.name, logo: r.data.logo ?? null, captain: r.data.captain ?? null, captainName: r.data.captainName ?? null, marquee: r.data.marquee ?? null, marqueeName: r.data.marqueeName ?? null, updatedAt: r.updated_at ?? null, updatedBy: r.updated_by ?? null }))
     .sort((a, b) => a.slot - b.slot);
 
@@ -49,11 +54,11 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
             .map((r) => ({ slug: r.data.board, name: BOARDS.find((x) => x.slug === r.data.board)?.name ?? r.data.board, ...publicRow(r) }))
             .sort((x, y) => (y.submittedAt ?? 0) - (x.submittedAt ?? 0) || x.name.localeCompare(y.name));
           const sent = boards.filter((x) => x.status === 'submitted');
-          const host = l.id === HOST_LEAGUE.league ? HOST_LEAGUE.board : null; // the host board does not register players
+          const host = hostOf(l.id)?.board ?? null; // the host board fills in the teams first
           return {
             id: l.id, name: l.name, short: l.short,
             hostBoard: host ? { slug: host, name: BOARDS.find((x) => x.slug === host)?.name ?? host } : null,
-            teams: host ? teamsOf(rows0) : null,
+            teams: host ? teamsOf(rows0, l.id) : null,
             boards,
             submittedBoards: sent.length,
             totalPlayers: sent.reduce((n, x) => n + x.players.length, 0),
@@ -80,20 +85,21 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     return null;
   }
 
-  // ---- the host board (USA) of Major League Cricket 2027: Teams details update (8 teams: name, logo, Captain and Marquee Player)
-  if (a === 'boards' && b && c === 'franchise' && d === HOST_LEAGUE.league && e === 'teams') {
-    if (b !== HOST_LEAGUE.board) return fail(403, 'forbidden', 'Only the hosting board (USA) fills in the teams of Major League Cricket 2027.');
+  // ---- a host board (USA: Major League Cricket 2027, UAE: Emirates Elite League 2027): Teams details update (name, logo, Captain, Marquee Player)
+  if (a === 'boards' && b && c === 'franchise' && hostOf(d) && e === 'teams') {
+    const host = hostOf(d);
+    if (b !== host.board) return fail(403, 'forbidden', `Only the hosting board (${host.boardName}) fills in the teams of ${leagueOf(d).name}.`);
     if (who.role !== 'admin' && who.board_slug !== b) return fail(403, 'forbidden', 'You do not have access to this board.');
     if (who.role !== 'admin' && !(await moduleOn(b))) return fail(403, 'module_disabled', 'This module is not enabled for your board.');
     const roster = rosterOf(await loadDataset(), b).players;
     const names = new Map(roster.map((p) => [p.key, p.name]));
     const all = await store.auctionList();
-    const view = (rows) => ({ roster: roster.map((p) => ({ key: p.key, name: p.name })), slots: HOST_LEAGUE.teams, teams: teamsOf(rows), canEdit: true });
+    const view = (rows) => ({ roster: roster.map((p) => ({ key: p.key, name: p.name })), slots: host.teams, teams: teamsOf(rows, d), canEdit: true });
     if (!f && method === 'GET') return json(200, view(all));
     const slot = Number(f);
-    if (!Number.isInteger(slot) || slot < 1 || slot > HOST_LEAGUE.teams) return fail(404, 'not_found', `A team number is 1 to ${HOST_LEAGUE.teams}.`);
-    const key = `team-${slot}`;
-    const cur = teamsOf(all).find((x) => x.slot === slot) ?? null;
+    if (!Number.isInteger(slot) || slot < 1 || slot > host.teams) return fail(404, 'not_found', `A team number is 1 to ${host.teams}.`);
+    const key = teamKey(d, slot);
+    const cur = teamsOf(all, d).find((x) => x.slot === slot) ?? null;
     if (method === 'PUT') {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
       // the logo: a new one, `null` to remove it, or absent to keep the current one
@@ -101,16 +107,16 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
       const team = { name: body.name, logo, captain: body.captain || null, marquee: body.marquee || null };
       const regPlayers = new Map(all.filter((r) => r.kind === 'registration' && r.data.board === b).flatMap((r) => (r.data.players ?? []).map((p) => [p.key, leagueOf(r.data.league)?.name ?? r.data.league])));
       const clash = [['Captain', team.captain], ['Marquee Player', team.marquee]].find(([, k]) => k && regPlayers.has(k));
-      const problem = teamProblem(team, roster, teamsOf(all).filter((x) => x.slot !== slot)) ?? (clash ? `The ${clash[0]} is already in your ${regPlayers.get(clash[1])} registration list: remove him from the list first (a player can be registered for one franchise league only).` : null);
+      const problem = teamProblem(team, roster, teamsOf(all, d).filter((x) => x.slot !== slot), host.boardName) ?? (clash ? `The ${clash[0]} is already in your ${regPlayers.get(clash[1])} registration list: remove him from the list first (a player can be registered for one franchise league only).` : null);
       if (problem) return fail(400, 'invalid', problem);
-      const row = await store.auctionPut({ key, kind: 'mlc-team', data: { slot, name: String(team.name).replace(/\s+/g, ' ').trim(), logo, captain: team.captain, captainName: team.captain ? names.get(team.captain) : null, marquee: team.marquee, marqueeName: team.marquee ? names.get(team.marquee) : null }, updated_at: now(), updated_by: who.username });
-      await audit(cur ? 'mlc_team_edited' : 'mlc_team_added', who, key, req, { name: row.data.name, ...(who.role === 'admin' ? { byAdministrator: true } : {}) });
+      const row = await store.auctionPut({ key, kind: teamKind(d), data: { slot, name: String(team.name).replace(/\s+/g, ' ').trim(), logo, captain: team.captain, captainName: team.captain ? names.get(team.captain) : null, marquee: team.marquee, marqueeName: team.marquee ? names.get(team.marquee) : null }, updated_at: now(), updated_by: who.username });
+      await audit(cur ? 'mlc_team_edited' : 'mlc_team_added', who, key, req, { league: d, name: row.data.name, ...(who.role === 'admin' ? { byAdministrator: true } : {}) });
       return json(200, view([...all.filter((r) => r.key !== key), row]));
     }
     if (method === 'DELETE') {
       if (!cur) return fail(404, 'not_found', 'This team has not been filled in.');
       await store.auctionDelete(key);
-      await audit('mlc_team_removed', who, key, req, { name: cur.name });
+      await audit('mlc_team_removed', who, key, req, { league: d, name: cur.name });
       return json(200, view(all.filter((r) => r.key !== key)));
     }
     return fail(404, 'not_found', 'Not found.');
@@ -128,7 +134,8 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     const key = keyOf(league.id, board.slug);
     const all = await store.auctionList();
     const cur = all.find((r) => r.key === key) ?? null;
-    const hostTeams = board.slug === HOST_LEAGUE.board ? teamsOf(all) : [];
+    // the Captains and Marquee Players of the teams this board hosts (USA: Major League Cricket 2027, UAE: Emirates Elite League 2027)
+    const hostTeams = HOST_LEAGUES.filter((h) => h.board === board.slug).flatMap((h) => teamsOf(all, h.league));
     // players of this board already in the OTHER league's list (draft or sent): a player is registered for one league only
     const taken = new Map();
     for (const r of all) {

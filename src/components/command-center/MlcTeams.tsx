@@ -32,27 +32,27 @@ async function shrink(file: File): Promise<string> {
  * Teams details update (the hosting USA Board, Major League Cricket 2027): the 8 teams. Each has a name, a logo, and the USA Board's
  * Captain and Marquee Player. A player can be in one team only. The server checks everything again.
  */
-export default function MlcTeams({ theme }: { theme: BoardTheme }) {
+export default function MlcTeams({ theme, league, leagueName }: { theme: BoardTheme; league: string; leagueName: string }) {
   const [view, setView] = useState<MlcTeamsView | null>(null);
   const [error, setError] = useState('');
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => {
-    api.mlcTeams(theme.slug).then(setView, (e) => setError(errText(e)));
-  }, [theme.slug]);
+    api.leagueTeams(theme.slug, league).then(setView, (e) => setError(errText(e)));
+  }, [theme.slug, league]);
   if (error) return <div className="mt-4"><Note tone="error">{error}</Note></div>;
   if (!view) return <p className="mt-4 text-sm text-smoke" aria-busy="true">Loading…</p>;
   const done = view.teams.filter((t) => t.name && t.logo && t.captain && t.marquee).length;
   return (
     <div className="mt-5 space-y-4">
       <Note>
-        Major League Cricket 2027 has {view.slots} teams. For each team add the <b>name</b>, upload the <b>logo</b> and choose the team&apos;s <b>Captain</b> and <b>Marquee Player</b> from the {theme.name} board&apos;s registered players. A player can be in one team only.
+        {leagueName} has {view.slots} teams. For each team add the <b>name</b>, upload the <b>logo</b> and choose the team&apos;s <b>Captain</b> and <b>Marquee Player</b> from the {theme.name} board&apos;s registered players. A player can be in one team only.
         <span className="ml-2 font-semibold">{done} of {view.slots} teams complete.</span>
       </Note>
       {flash && <Note tone={flash.ok ? 'ok' : 'error'}>{flash.text}</Note>}
       <ul className="grid gap-4 lg:grid-cols-2">
         {Array.from({ length: view.slots }, (_, i) => i + 1).map((n) => (
           <li key={n}>
-            <TeamCard slug={theme.slug} n={n} view={view} team={view.teams.find((t) => t.slot === n) ?? null} accent={paletteOf(theme).highlight} onView={setView} onFlash={setFlash} />
+            <TeamCard slug={theme.slug} league={league} n={n} view={view} team={view.teams.find((t) => t.slot === n) ?? null} accent={paletteOf(theme).highlight} onView={setView} onFlash={setFlash} />
           </li>
         ))}
       </ul>
@@ -60,7 +60,7 @@ export default function MlcTeams({ theme }: { theme: BoardTheme }) {
   );
 }
 
-function TeamCard({ slug, n, view, team, accent, onView, onFlash }: { slug: string; n: number; view: MlcTeamsView; team: MlcTeam | null; accent: string; onView: (v: MlcTeamsView) => void; onFlash: (f: { ok: boolean; text: string } | null) => void }) {
+function TeamCard({ slug, league, n, view, team, accent, onView, onFlash }: { slug: string; league: string; n: number; view: MlcTeamsView; team: MlcTeam | null; accent: string; onView: (v: MlcTeamsView) => void; onFlash: (f: { ok: boolean; text: string } | null) => void }) {
   const [name, setName] = useState(team?.name ?? '');
   const [logo, setLogo] = useState<string | null | undefined>(undefined); // undefined = keep the saved one
   const [captain, setCaptain] = useState(team?.captain ?? '');
@@ -97,7 +97,7 @@ function TeamCard({ slug, n, view, team, accent, onView, onFlash }: { slug: stri
     setBusy(true);
     onFlash(null);
     try {
-      onView(await api.mlcTeamSave(slug, n, { name, captain: captain || null, marquee: marquee || null, ...(logo !== undefined ? { logo } : {}) }));
+      onView(await api.leagueTeamSave(slug, league, n, { name, captain: captain || null, marquee: marquee || null, ...(logo !== undefined ? { logo } : {}) }));
       onFlash({ ok: true, text: `Team ${n} saved.` });
     } catch (e) {
       onFlash({ ok: false, text: errText(e) });
@@ -107,7 +107,7 @@ function TeamCard({ slug, n, view, team, accent, onView, onFlash }: { slug: stri
   const remove = async () => {
     setBusy(true);
     try {
-      onView(await api.mlcTeamRemove(slug, n));
+      onView(await api.leagueTeamRemove(slug, league, n));
       onFlash({ ok: true, text: `Team ${n} was cleared.` });
     } catch (e) {
       onFlash({ ok: false, text: errText(e) });

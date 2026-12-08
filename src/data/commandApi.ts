@@ -372,12 +372,14 @@ export const api = {
   franchiseBoard: (slug: string, league: string) => request<FranchiseBoardView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration`),
   franchiseSave: (slug: string, league: string, players: string[]) => request<FranchiseBoardView>('PUT', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration`, { players }),
   franchiseSubmit: (slug: string, league: string, players: string[]) => request<FranchiseBoardView>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration/submit`, { players }),
-  mlcTeams: (slug: string) => request<MlcTeamsView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/mlc-2027/teams`),
-  mlcTeamSave: (slug: string, n: number, team: { name: string; logo?: string | null; captain: string | null; marquee: string | null }) => request<MlcTeamsView>('PUT', `/boards/${encodeURIComponent(slug)}/franchise/mlc-2027/teams/${n}`, team),
-  mlcTeamRemove: (slug: string, n: number) => request<MlcTeamsView>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/mlc-2027/teams/${n}`),
+  leagueTeams: (slug: string, league: string) => request<MlcTeamsView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/teams`),
+  leagueTeamSave: (slug: string, league: string, n: number, team: { name: string; logo?: string | null; captain: string | null; marquee: string | null }) => request<MlcTeamsView>('PUT', `/boards/${encodeURIComponent(slug)}/franchise/${league}/teams/${n}`, team),
+  leagueTeamRemove: (slug: string, league: string, n: number) => request<MlcTeamsView>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/teams/${n}`),
   adminFranchise: () => request<FranchiseAdmin>('GET', '/admin/franchise'),
   franchiseDelete: (league: string, board: string) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/${board}`),
   franchiseReopen: (league: string, board: string) => request<{ ok: true }>('POST', `/admin/franchise/${league}/${board}/reopen`),
+  /** Emirates Elite League 2027: the teams the UAE Board filled in. No sign-in needed. */
+  auctionEelPublic: () => request<{ ready: boolean; teams: AuctionTeam[] }>('GET', '/public/auction/eel-2027'),
   /** Major League Cricket 2027 – the public page's data. No sign-in needed. */
   auctionPublic: () => request<AuctionPublic>('GET', '/public/auction/mlc-2027'),
   /** The management view and its changes: the IOCF administrator and the USA Board only (the server refuses everyone else). */

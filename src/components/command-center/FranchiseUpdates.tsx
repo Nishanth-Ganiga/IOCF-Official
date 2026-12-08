@@ -32,7 +32,7 @@ export default function FranchiseUpdates({ theme, sub, go }: { theme: BoardTheme
     );
   }
   // the host board (USA) of Major League Cricket 2027 does not register players: it has one tile, Teams details update
-  if (isHostBoard(league.id, theme.slug)) return <HostLeague theme={theme} leagueName={league.name} back={() => go()} />;
+  if (isHostBoard(league.id, theme.slug)) return <HostLeague theme={theme} league={league.id} leagueName={league.name} back={() => go()} />;
   return (
     <div>
       <button type="button" onClick={() => go()} className="text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← ALL FRANCHISE LEAGUE UPDATES</button>
@@ -42,7 +42,7 @@ export default function FranchiseUpdates({ theme, sub, go }: { theme: BoardTheme
   );
 }
 
-function HostLeague({ theme, leagueName, back }: { theme: BoardTheme; leagueName: string; back: () => void }) {
+function HostLeague({ theme, league, leagueName, back }: { theme: BoardTheme; league: string; leagueName: string; back: () => void }) {
   const pal = paletteOf(theme);
   const [open, setOpen] = useState<'' | 'teams' | 'reg'>('');
   return (
@@ -50,21 +50,21 @@ function HostLeague({ theme, leagueName, back }: { theme: BoardTheme; leagueName
       <button type="button" onClick={open ? () => setOpen('') : back} className="text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← {open ? leagueName.toUpperCase() : 'ALL FRANCHISE LEAGUE UPDATES'}</button>
       <h2 className="mt-3 font-display text-3xl tracking-wide text-bone">{(open === 'teams' ? 'Teams details update' : open === 'reg' ? 'Registration' : leagueName).toUpperCase()}</h2>
       {open === 'teams' ? (
-        <MlcTeams theme={theme} />
+        <MlcTeams theme={theme} league={league} leagueName={leagueName} />
       ) : open === 'reg' ? (
         <>
           <p className="mt-2 max-w-2xl text-sm text-mist">After the teams are updated, register the {theme.name} players who are left (everyone except the 8 teams&apos; Captains and Marquee Players) for the auction.</p>
-          <Registration theme={theme} league="mlc-2027" leagueName={leagueName} />
+          <Registration theme={theme} league={league} leagueName={leagueName} />
         </>
       ) : (
         <>
-          <p className="mt-2 max-w-2xl text-sm text-mist">{leagueName} is hosted by the {theme.name} board. First fill in the details of the 8 teams, then register your remaining players for the auction.</p>
+          <p className="mt-2 max-w-2xl text-sm text-mist">{leagueName} is hosted by the {theme.name} board. First fill in the details of the teams, then register your remaining players for the auction.</p>
           <ul className="mt-5 grid gap-4 sm:grid-cols-2">
             <li>
               <button type="button" onClick={() => setOpen('teams')} className="group flex h-full w-full flex-col items-start gap-2 rounded-2xl border border-white/10 bg-black/50 p-6 text-left backdrop-blur-sm transition hover:-translate-y-0.5">
                 <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: pal.highlight }}>HOSTING BOARD</span>
                 <span className="font-display text-2xl tracking-wide text-bone">TEAMS DETAILS UPDATE</span>
-                <span className="text-sm text-mist">The 8 team names and logos, and each team&apos;s Captain and Marquee Player.</span>
+                <span className="text-sm text-mist">The team names and logos, and each team&apos;s Captain and Marquee Player.</span>
                 <span className="mt-2 text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: pal.highlight }}>OPEN →</span>
               </button>
             </li>

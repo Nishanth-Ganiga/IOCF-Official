@@ -1059,6 +1059,24 @@ console.log('\n— Series Announcement —');
           const admT = (await sCall('GET', 'admin/franchise', { cookie: cAdm })).body.leagues.find((l) => l.id === 'mlc-2027');
           check('the teams show on the public Major League Cricket 2027 page and in the administrator\'s Franchise League Details', pubA.teams.length === 8 && pubA.teams[0].name === 'New York Eagles' && pubA.teams[0].logo === PNG && pubA.teams[0].captain && admT.teams.length === 8 && admT.teams[0].logo === PNG && (await T('DELETE', '8', undefined, cUs)).body.teams.length === 7 && (await T('DELETE', '8', undefined, cUs)).status === 404);
         }
+        // Emirates Elite League 2027 is hosted by the UAE Board: the same Teams details update + Registration
+        {
+          const cUae = await sLogin('board', sc('UAE'));
+          const cUs2 = await sLogin('board', sc('USA'));
+          const E = (m, tail, body, cookie, board = 'uae', league = 'eel-2027') => sCall(m, `boards/${board}/franchise/${league}/${tail}`, { body, cookie });
+          const ev = await E('GET', 'teams', undefined, cUae);
+          const ua = ev.body.roster.slice(0, 4).map((p) => p.key);
+          check('the UAE Board has the Teams details update for Emirates Elite League 2027: 8 slots, its own players', ev.status === 200 && ev.body.slots === 8 && ev.body.roster.length > 4);
+          const e1 = await E('PUT', 'teams/1', { name: 'Dubai Falcons', captain: ua[0], marquee: ua[1] }, cUae);
+          check('the UAE Board saves a team; the teams of the two leagues are separate (USA\'s teams are untouched)', e1.status === 200 && e1.body.teams.length === 1 && e1.body.teams[0].name === 'Dubai Falcons' && (await E('GET', 'teams', undefined, cUs2, 'usa', 'mlc-2027')).body.teams.every((t) => t.name !== 'Dubai Falcons'));
+          check('each host board fills in only its own league: USA cannot touch the UAE teams, UAE cannot touch the MLC teams, other boards cannot touch either', (await E('PUT', 'teams/2', { name: 'Hack' }, cUs2)).status === 403 && (await E('PUT', 'teams/2', { name: 'Hack' }, cUs2, 'uae')).status === 403 && (await E('PUT', 'teams/2', { name: 'Hack' }, cUae, 'uae', 'mlc-2027')).status === 403 && (await E('PUT', 'teams/2', { name: 'Hack' }, cUae, 'usa', 'mlc-2027')).status === 403 && (await E('PUT', 'teams/2', { name: 'Hack' }, cEng, 'uae')).status === 403 && (await E('PUT', 'teams/2', { name: 'Hack Two', captain: ua[0] }, cAdm)).body.error.message.includes('one team only'));
+          const regU = await E('GET', 'registration', undefined, cUae);
+          const restU = regU.body.roster.filter((p) => !ua.slice(0, 2).includes(p.key)).slice(0, 2).map((p) => p.key);
+          check('the UAE Board\'s registration for Emirates Elite League 2027 leaves out its teams\' Captain and Marquee Player; they are not offered for Major League Cricket 2027 either', ua.slice(0, 2).every((k) => regU.body.unavailable.some((u) => u.key === k)) && (await E('PUT', 'registration', { players: [ua[0]] }, cUae)).status === 400 && (await E('PUT', 'registration', { players: restU }, cUae)).status === 200 && (await E('POST', 'registration/submit', { players: restU }, cUae)).status === 200 && (await E('GET', 'registration', undefined, cUae, 'uae', 'mlc-2027')).body.unavailable.some((u) => u.key === ua[0]));
+          const admE = (await sCall('GET', 'admin/franchise', { cookie: cAdm })).body.leagues.find((l) => l.id === 'eel-2027');
+          const pubE = (await sCall('GET', 'public/auction/eel-2027')).body;
+          check('the administrator sees the UAE teams and list; the public Emirates Elite League 2027 page shows the teams', admE.hostBoard.slug === 'uae' && admE.teams[0].name === 'Dubai Falcons' && admE.boards.some((x) => x.slug === 'uae') && pubE.teams.length === 1 && pubE.teams[0].name === 'Dubai Falcons' && pubE.teams[0].captain);
+        }
         t0 = savedClock;
       }
       check('removing the upload goes back to the bundled statistics', (await sCall('DELETE', 'admin/series-stats/tour-world-test-championship', { cookie: cAdm })).status === 200 && Object.keys((await sCall('GET', 'public/tournament-stats')).body.tournaments).length === 0);

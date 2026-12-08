@@ -83,6 +83,19 @@ export async function handleAuction({ req, who, store, BOARDS, json, fail, audit
     return json(200, { ready: true, ...publicView(state, BOARDS) }, { 'cache-control': 'public, max-age=20, s-maxage=20' });
   }
 
+  // Emirates Elite League 2027 (hosted by the UAE Board): its teams, as the UAE Board filled them in (read only)
+  if (a === 'public' && b === 'auction' && c === 'eel-2027' && !d && method === 'GET') {
+    let rows;
+    try {
+      rows = await store.auctionList();
+    } catch (err) {
+      if (err?.code === 'auction_missing') return json(200, { ready: false, teams: [] });
+      throw err;
+    }
+    const teams = rows.filter((r) => r.kind === 'team-eel-2027').map((r) => r.data).sort((x, y) => x.slot - y.slot).map((t) => ({ slot: t.slot, name: t.name, logo: t.logo ?? null, captain: t.captainName ?? null, marquee: t.marqueeName ?? null }));
+    return json(200, { ready: true, teams }, { 'cache-control': 'public, max-age=20, s-maxage=20' });
+  }
+
   if (a !== 'auction' || b !== MLC.id) return null;
 
   // ---- management: signed in, and only the administrator or the host board

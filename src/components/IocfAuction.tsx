@@ -4,6 +4,7 @@ import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import { IocfHeader } from './IocfHome';
 import { BackButton } from './IocfPlayers';
+import AuctionEel from './AuctionEel';
 import AuctionMlc from './AuctionMlc';
 import SiteFooter from './SiteFooter';
 
@@ -13,7 +14,7 @@ const ROUTE = '#/auction';
 /** The two auctions. Their content is added later; each opens its own (still empty) page. */
 const AUCTIONS = [
   { id: 'major-league-cricket-2027', title: 'Major League Cricket 2027', blurb: 'Hosted by the USA Board: 8 franchises, pre-auction signings, the auction, squads and purses.' },
-  { id: 'emirates-elite-league-2027', title: 'Emirates Elite League 2027', blurb: 'The Emirates Elite League 2027 auction.' },
+  { id: 'emirates-elite-league-2027', title: 'Emirates Elite League 2027', blurb: 'Hosted by the UAE Board: the teams, their Captains and Marquee Players.' },
 ];
 
 const readRoute = () => {
@@ -66,6 +67,8 @@ export default function IocfAuction({ profileId, onSwitch }: { profileId: Profil
         {route ? (
           route.id === 'major-league-cricket-2027' ? (
             <AuctionMlc />
+          ) : route.id === 'emirates-elite-league-2027' ? (
+            <AuctionEel />
           ) : (
             <section aria-label={route.title} className="gutter pb-20">
               <p className="rounded-2xl border border-white/10 bg-ink-2 p-6 text-sm text-mist">Nothing has been added here yet.</p>
