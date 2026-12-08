@@ -10,7 +10,7 @@
 //
 // A board's own account (or the administrator for any board) only; the server decides, the browser only shows. State is kept in the
 // command_auction table (auction.sql) as rows `registration-<league>-<board>` { key, kind: 'registration', data, updated_at, updated_by }.
-import { FRANCHISE_LEAGUES, leagueOf, registrationNotice, registrationProblem, registrationState } from '../../src/data/commandCenter/franchiseLeagues.mjs';
+import { FRANCHISE_LEAGUES, leagueOf, overlapProblem, registrationNotice, registrationProblem, registrationState } from '../../src/data/commandCenter/franchiseLeagues.mjs';
 import { rosterOf } from './pspRoutes.mjs';
 
 const keyOf = (league, board) => `registration-${league}-${board}`;
@@ -79,13 +79,20 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     if (who.role !== 'admin' && !(await moduleOn(board.slug))) return fail(403, 'module_disabled', 'This module is not enabled for your board.');
     const roster = rosterOf(await loadDataset(), board.slug).players;
     const key = keyOf(league.id, board.slug);
-    const cur = (await store.auctionList()).find((r) => r.key === key) ?? null;
+    const all = await store.auctionList();
+    const cur = all.find((r) => r.key === key) ?? null;
+    // players of this board already in the OTHER league's list (draft or sent): a player is registered for one league only
+    const taken = new Map();
+    for (const r of all) {
+      if (r.kind !== 'registration' || r.data.board !== board.slug || r.data.league === league.id) continue;
+      for (const p of r.data.players ?? []) taken.set(p.key, leagueOf(r.data.league)?.name ?? r.data.league);
+    }
     const locked = cur?.data.status === 'submitted';
     // registration is open from 28 to 31 December 2026: outside it only the administrator can add, save or send (the page shows it disabled)
     const state = registrationState(now());
     const canEdit = who.role === 'admin' || state === 'open';
     const closedFor = () => fail(403, 'registration_closed', registrationNotice(state));
-    const view = (row) => ({ league: { id: league.id, name: league.name }, board: board.slug, roster: roster.map((p) => ({ key: p.key, name: p.name })), registration: publicRow(row), window: { state, notice: registrationNotice(state) }, canEdit });
+    const view = (row) => ({ league: { id: league.id, name: league.name }, board: board.slug, roster: roster.map((p) => ({ key: p.key, name: p.name })), registration: publicRow(row), unavailable: [...taken].map(([k, l]) => ({ key: k, league: l })), window: { state, notice: registrationNotice(state) }, canEdit });
 
     if (!f && method === 'GET') return json(200, view(cur));
 
@@ -97,7 +104,7 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     if (!f && method === 'PUT') {
       if (!canEdit) return closedFor();
       if (locked) return fail(409, 'locked', 'The list has been sent. Ask the IOCF administrator to reopen it if it must change.');
-      const problem = registrationProblem(keys, roster);
+      const problem = registrationProblem(keys, roster) ?? overlapProblem(keys, taken, names);
       if (problem) return fail(400, 'invalid', problem);
       const row = await save({ status: 'draft', players, reopenedAt: cur?.data.reopenedAt ?? null });
       return json(200, view(row));
@@ -105,7 +112,7 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     if (f === 'submit' && method === 'POST') {
       if (!canEdit) return closedFor();
       if (locked) return fail(409, 'locked', 'The list has already been sent.');
-      const problem = registrationProblem(keys, roster, { submitting: true });
+      const problem = registrationProblem(keys, roster, { submitting: true }) ?? overlapProblem(keys, taken, names);
       if (problem) return fail(400, 'invalid', problem);
       const row = await save({ status: 'submitted', players, submittedAt: now(), submittedBy: who.username });
       await audit('franchise_list_submitted', who, `${league.id}/${board.slug}`, req, { league: league.short ?? league.name, players: players.length, ...(who.role === 'admin' ? { byAdministrator: true } : {}) });

@@ -24,6 +24,17 @@ export const REG_STATUSES = [
   { id: 'submitted', label: 'Submitted' },
 ];
 
+/**
+ * A player can be registered for one franchise league only: `taken` maps a player key to the name of the OTHER league whose list already
+ * has him (a draft or a sent list). Returns a sentence naming the first such player, or null.
+ */
+export function overlapProblem(keys, taken, names) {
+  const hit = (Array.isArray(keys) ? keys : []).filter((k) => taken.has(k));
+  if (!hit.length) return null;
+  const shown = hit.slice(0, 3).map((k) => `${names.get(k) ?? k} (in your ${taken.get(k)} list)`).join(', ');
+  return `${shown}${hit.length > 3 ? ` and ${hit.length - 3} more` : ''} ${hit.length === 1 ? 'is' : 'are'} already registered for the other league. A player can be registered for one franchise league only.`;
+}
+
 /** Checks the chosen player keys against the board's registered players. Returns a sentence about the first problem, or null. */
 export function registrationProblem(keys, roster, { submitting = false } = {}) {
   const list = Array.isArray(keys) ? keys : [];

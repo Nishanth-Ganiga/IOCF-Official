@@ -224,7 +224,7 @@ export type AuctionManage = Omit<AuctionPublic, 'ready' | 'players'> & {
 
 /** All Franchise League Updates: a board's player list for MLC 2027 / EEL 2027, and the administrator's Franchise League Details. */
 export type FranchiseList = { status: 'draft' | 'submitted'; players: { key: string; name: string }[]; submittedAt: number | null; submittedBy: string | null; updatedAt: number | null; reopenedAt: number | null };
-export type FranchiseBoardView = { league: { id: string; name: string }; board: string; roster: { key: string; name: string }[]; registration: FranchiseList | null; window: { state: 'before' | 'open' | 'closed'; notice: string }; /** False for a board outside the registration dates (the administrator can always edit). */ canEdit: boolean };
+export type FranchiseBoardView = { league: { id: string; name: string }; board: string; roster: { key: string; name: string }[]; registration: FranchiseList | null; /** Players already in the other league's list (not offered here). */ unavailable: { key: string; league: string }[]; window: { state: 'before' | 'open' | 'closed'; notice: string }; /** False for a board outside the registration dates (the administrator can always edit). */ canEdit: boolean };
 export type FranchiseAdmin = {
   totalBoards: number;
   leagues: { id: string; name: string; short: string; submittedBoards: number; totalPlayers: number; boards: (FranchiseList & { slug: string; name: string })[]; notSent: { slug: string; name: string; draft: boolean }[] }[];

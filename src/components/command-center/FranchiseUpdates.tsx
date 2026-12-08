@@ -59,7 +59,9 @@ function Registration({ theme, league, leagueName }: { theme: BoardTheme; league
   const sent = view.registration?.status === 'submitted';
   const off = !view.canEdit; // outside the registration dates: the fields are disabled for a board (the administrator is never blocked)
   const names = new Map(view.roster.map((p) => [p.key, p.name]));
-  const left = view.roster.filter((p) => !keys.includes(p.key)).sort((a, b) => a.name.localeCompare(b.name));
+  const taken = new Map(view.unavailable.map((u) => [u.key, u.league]));
+  const away = view.roster.filter((p) => taken.has(p.key) && !keys.includes(p.key));
+  const left = view.roster.filter((p) => !keys.includes(p.key) && !taken.has(p.key)).sort((a, b) => a.name.localeCompare(b.name));
   const problem = registrationProblem(keys, view.roster, { submitting: true });
 
   const run = async (action: () => Promise<FranchiseBoardView>, done: string) => {
@@ -111,6 +113,7 @@ function Registration({ theme, league, leagueName }: { theme: BoardTheme; league
             </select>
           </label>
         )}
+        {!sent && !off && away.length > 0 && <p className="mt-2 text-xs text-smoke">{away.length} player{away.length === 1 ? ' is' : 's are'} already in your other league list and cannot be added here (a player can be registered for one franchise league only): {away.map((p) => `${p.name} (${taken.get(p.key)})`).join(', ')}.</p>}
         {!sent && !off && (
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button type="button" disabled={off || busy || Boolean(problem)} onClick={() => setConfirm(true)} className={btn} style={btnGold}>SEND THE LIST</button>
