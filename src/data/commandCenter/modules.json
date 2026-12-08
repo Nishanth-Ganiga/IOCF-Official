@@ -49,6 +49,13 @@
   "icon": "credits"
  },
  {
+  "id": "franchise-updates",
+  "title": "All Franchise League Updates",
+  "description": "Franchise league updates for your board: register and send your players for Major League Cricket 2027 and Emirates Elite League 2027.",
+  "status": "active",
+  "icon": "register"
+ },
+ {
   "id": "mlc-auction",
   "title": "MLC 2027 Auction",
   "description": "Manage the Major League Cricket 2027 auction: franchises, player profiles, pre-auction signings, selections, purses and announcements.",

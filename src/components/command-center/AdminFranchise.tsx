@@ -1,0 +1,95 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, type FranchiseAdmin } from '../../data/commandApi';
+import { Badge, Confirm, GOLD, Note, Panel, Tile, errText, stamp } from './Iocf2Ui';
+
+type Nav = (...parts: string[]) => void;
+
+/** Administrator: Franchise League Details. For Major League Cricket 2027 and Emirates Elite League 2027, every board's registration list. */
+export default function AdminFranchise({ nav, league }: { nav: Nav; league?: string }) {
+  const [data, setData] = useState<FranchiseAdmin | null>(null);
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState('');
+  const [reopen, setReopen] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await api.adminFranchise());
+      setError('');
+    } catch (e) {
+      setError(errText(e));
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const current = data?.leagues.find((l) => l.id === league) ?? data?.leagues[0];
+  return (
+    <div className="gutter pb-20 pt-28">
+      <button type="button" onClick={() => nav()} className="text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← BACK TO ADMIN DASHBOARD</button>
+      <p className="mt-4 text-[11px] font-semibold tracking-[0.3em]" style={{ color: GOLD }}>ADMINISTRATOR</p>
+      <h1 className="mt-1 font-display text-4xl tracking-wide text-bone">FRANCHISE LEAGUE DETAILS</h1>
+      <p className="mt-2 max-w-3xl text-sm text-mist">The player lists boards send for each franchise league appear here as soon as they are sent.</p>
+      {error && <div className="mt-4"><Note tone="error">{error}</Note></div>}
+      {!data && !error && <p className="mt-6 text-sm text-smoke" aria-busy="true">Loading…</p>}
+      {data && current && (
+        <>
+          <nav aria-label="Franchise leagues" className="mt-5 flex flex-wrap gap-2">
+            {data.leagues.map((l) => (
+              <button key={l.id} type="button" aria-pressed={l.id === current.id} onClick={() => { nav('franchise', l.id); setOpen(''); setFlash(null); }} className="rounded-full border px-4 py-1.5 text-xs font-semibold tracking-[0.14em]" style={l.id === current.id ? { background: GOLD, color: '#0b0b0f', borderColor: GOLD } : { borderColor: 'rgba(255,255,255,0.15)', color: '#c9c8d0' }}>
+                {l.name.toUpperCase()}{l.submittedBoards ? ` · ${l.submittedBoards}` : ''}
+              </button>
+            ))}
+          </nav>
+          {flash && <div className="mt-4"><Note tone={flash.ok ? 'ok' : 'error'}>{flash.text}</Note></div>}
+          <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Tile label="Boards that sent a list" value={`${current.submittedBoards} / ${data.totalBoards}`} color={GOLD} />
+            <Tile label="Players registered" value={current.totalPlayers} />
+            <Tile label="Boards not sent" value={current.notSent.length} />
+            <Tile label="Drafts in progress" value={current.notSent.filter((x) => x.draft).length} />
+          </div>
+
+          <div className="mt-5 space-y-5">
+            <Panel title={`${current.name.toUpperCase()} · LISTS RECEIVED`} accent={GOLD}>
+              {!current.boards.filter((b) => b.status === 'submitted').length ? <p className="text-sm text-mist">No board has sent its list yet.</p> : (
+                <ul className="space-y-3">
+                  {current.boards.filter((b) => b.status === 'submitted').map((b) => (
+                    <li key={b.slug} className="rounded-xl border border-white/10 bg-ink p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="font-display text-xl tracking-wide text-bone">{b.name.toUpperCase()} <span className="ml-2 text-sm text-mist">{b.players.length} player{b.players.length === 1 ? '' : 's'}</span></p>
+                          <p className="text-xs text-smoke">Sent {stamp(b.submittedAt)} by {b.submittedBy}</p>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <Badge status="submitted" label="Received" />
+                          <button type="button" aria-expanded={open === b.slug} onClick={() => setOpen(open === b.slug ? '' : b.slug)} className="text-xs font-semibold tracking-[0.16em]" style={{ color: GOLD }}>{open === b.slug ? 'HIDE PLAYERS ▲' : 'VIEW PLAYERS ▼'}</button>
+                          <button type="button" onClick={() => setReopen(b.slug)} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-bone">REOPEN</button>
+                        </div>
+                      </div>
+                      {open === b.slug && <ol className="mt-3 grid gap-1.5 text-sm text-bone sm:grid-cols-2 lg:grid-cols-3">{b.players.map((p, i) => <li key={p.key}><span className="mr-2 text-smoke">{i + 1}.</span>{p.name}</li>)}</ol>}
+                      {reopen === b.slug && (
+                        <Confirm text={`Reopen ${b.name}'s list so the board can change it? It will have to send it again.`} yes="REOPEN" busy={busy} onNo={() => setReopen('')} onYes={async () => {
+                          setBusy(true);
+                          try { await api.franchiseReopen(current.id, b.slug); await load(); setFlash({ ok: true, text: `${b.name}'s list was reopened.` }); } catch (e) { setFlash({ ok: false, text: errText(e) }); }
+                          setReopen('');
+                          setBusy(false);
+                        }} />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Panel>
+            <Panel title="BOARDS THAT HAVE NOT SENT A LIST">
+              {!current.notSent.length ? <p className="text-sm text-mist">Every board has sent its list.</p> : (
+                <ul className="flex flex-wrap gap-2 text-sm">{current.notSent.map((b) => <li key={b.slug} className="rounded-full border border-white/15 px-3 py-1 text-mist">{b.name}{b.draft ? ' · draft' : ''}</li>)}</ul>
+              )}
+            </Panel>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

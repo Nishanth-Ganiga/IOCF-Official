@@ -8,6 +8,7 @@ import Mascot, { BoardFlag, ModuleIcon } from './Mascot';
 import SceneBackground from './SceneBackground';
 import BoardIocf2 from './Iocf2Board';
 import MlcAuctionManager from './MlcAuctionManager';
+import FranchiseUpdates from './FranchiseUpdates';
 import BuildStadium from './BuildStadium';
 import CreditsPanel from './CreditsPanel';
 import FixturesCalendar from './FixturesCalendar';
@@ -66,6 +67,7 @@ export default function BoardView({ slug, moduleId, sub, user, nav }: { slug: st
             {module?.id === 'stadiums' && <BuildStadium theme={theme} />}
             {module?.id === 'iocf2' && <BoardIocf2 theme={theme} sub={sub} go={(next) => nav(...base, moduleId, ...(next ? [next] : []))} />}
             {module?.id === 'fixtures' && <FixturesCalendar theme={theme} />}
+            {module?.id === 'franchise-updates' && <FranchiseUpdates theme={theme} sub={sub} go={(next) => nav(...base, moduleId, ...(next ? [next] : []))} />}
             {module?.id === 'mlc-auction' && <MlcAuctionManager actor={admin ? 'IOCF Administrator' : theme.name} />}
             {module?.id === 'series-announcement' && <SeriesAnnouncement theme={theme} sub={sub} go={(next) => nav(...base, moduleId, ...(next ? [next] : []))} />}
           </ModulePage>

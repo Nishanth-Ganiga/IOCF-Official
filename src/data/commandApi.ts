@@ -131,6 +131,7 @@ export type Overview = {
   availableModules: number;
   /** Build a Stadium requests waiting for a decision. */
   pendingStadiumRequests?: number;
+  franchiseListsSent?: number;
   /** IOCF 2.0 salary requests waiting for a decision. */
   pendingSalaryRequests?: number;
   /** Is the private mirror sheet set up on the server? */
@@ -219,6 +220,14 @@ export type AuctionManage = Omit<AuctionPublic, 'ready' | 'players'> & {
   players: (AuctionPlayerView & { notes: string; status: string })[];
   signingRows: { franchiseId: string; category: string; playerId: string }[];
   selectionRows: { id: string; franchiseId: string; playerId: string; price: number }[];
+};
+
+/** All Franchise League Updates: a board's player list for MLC 2027 / EEL 2027, and the administrator's Franchise League Details. */
+export type FranchiseList = { status: 'draft' | 'submitted'; players: { key: string; name: string }[]; submittedAt: number | null; submittedBy: string | null; updatedAt: number | null; reopenedAt: number | null };
+export type FranchiseBoardView = { league: { id: string; name: string }; board: string; roster: { key: string; name: string }[]; registration: FranchiseList | null };
+export type FranchiseAdmin = {
+  totalBoards: number;
+  leagues: { id: string; name: string; short: string; submittedBoards: number; totalPlayers: number; boards: (FranchiseList & { slug: string; name: string })[]; notSent: { slug: string; name: string; draft: boolean }[] }[];
 };
 
 export type SeriesOverview = { limit: number; active: number; canAct: boolean; stadiums: string[]; allStadiums: Record<string, string[]>; /** The board's registered players (for the squad announcement). */ roster: { key: string; name: string }[]; /** Players already in the squad of a series that is still on (with its dates), so they can be left out of a series on the same days. */ busy: { key: string; seriesId: string; seriesName: string; from: string | null; to: string | null }[]; completed: Series[]; announced: Series[]; invitations: Series[]; upcoming: Series[] };
@@ -357,6 +366,11 @@ export const api = {
   uploadSeriesStats: (key: string, csv: string, name: string) => request<{ ok: true; players: number; warnings: string[] }>('PUT', `/admin/series-stats/${encodeURIComponent(key)}`, { csv, name }),
   removeSeriesStats: (key: string) => request<{ ok: true }>('DELETE', `/admin/series-stats/${encodeURIComponent(key)}`),
   setSeriesFormat: (key: string, format: string | null) => request<{ ok: true }>('PUT', `/admin/series-meta/${encodeURIComponent(key)}`, { format }),
+  franchiseBoard: (slug: string, league: string) => request<FranchiseBoardView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration`),
+  franchiseSave: (slug: string, league: string, players: string[]) => request<FranchiseBoardView>('PUT', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration`, { players }),
+  franchiseSubmit: (slug: string, league: string, players: string[]) => request<FranchiseBoardView>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registration/submit`, { players }),
+  adminFranchise: () => request<FranchiseAdmin>('GET', '/admin/franchise'),
+  franchiseReopen: (league: string, board: string) => request<{ ok: true }>('POST', `/admin/franchise/${league}/${board}/reopen`),
   /** Major League Cricket 2027 – the public page's data. No sign-in needed. */
   auctionPublic: () => request<AuctionPublic>('GET', '/public/auction/mlc-2027'),
   /** The management view and its changes: the IOCF administrator and the USA Board only (the server refuses everyone else). */

@@ -9,6 +9,7 @@ import AdminIocf2 from './command-center/Iocf2Admin';
 import AdminStadiums from './command-center/AdminStadiums';
 import AdminSeries from './command-center/AdminSeries';
 import AdminTournamentStats from './command-center/AdminTournamentStats';
+import AdminFranchise from './command-center/AdminFranchise';
 import MlcAuctionManager from './command-center/MlcAuctionManager';
 import BoardAccounts from './command-center/BoardAccounts';
 import BoardView from './command-center/BoardView';
@@ -100,6 +101,8 @@ export default function IocfCommandCenter({ profileId, onSwitch }: { profileId: 
         <AdminStadiums nav={navigate} />
       ) : parts[0] === 'iocf2' ? (
         <AdminIocf2 nav={navigate} tab={parts[1]} param={parts[2]} />
+      ) : parts[0] === 'franchise' ? (
+        <AdminFranchise nav={navigate} league={parts[1]} />
       ) : parts[0] === 'auction' ? (
         <div className="gutter pb-20 pt-28">
           <button type="button" onClick={() => navigate()} className="mb-6 text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">
@@ -118,7 +121,7 @@ export default function IocfCommandCenter({ profileId, onSwitch }: { profileId: 
     body = <BoardView slug={other ? (parts[1] ?? '') : (user.board ?? '')} moduleId={other ? parts[2] : parts[0]} sub={other ? parts[3] : parts[1]} user={user} nav={navigate} />;
   }
 
-  const showBar = user && !(user.role === 'admin' && parts[0] !== 'accounts' && parts[0] !== 'series' && parts[0] !== 'stadiums' && parts[0] !== 'iocf2' && parts[0] !== 'auction' && parts[0] !== 'credits' && parts[0] !== 'tournaments' && !(parts[0] === 'board' && parts[1]));
+  const showBar = user && !(user.role === 'admin' && parts[0] !== 'accounts' && parts[0] !== 'series' && parts[0] !== 'stadiums' && parts[0] !== 'iocf2' && parts[0] !== 'auction' && parts[0] !== 'franchise' && parts[0] !== 'credits' && parts[0] !== 'tournaments' && !(parts[0] === 'board' && parts[1]));
   return (
     <>
       <IocfHeader profileId={profileId} onSwitch={onSwitch} go={go} links={links} searchable={links} />

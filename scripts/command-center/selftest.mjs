@@ -138,7 +138,7 @@ check('a wrong password on an inactive account does NOT reveal it is inactive', 
 check('the administrator account cannot be deactivated', (await call('PATCH', `admin/accounts/${admin.accountId}`, { cookie: adm.cookie, body: { status: 'inactive' } })).status === 400);
 check('admin reactivates India', (await call('PATCH', `admin/accounts/${cred('India').accountId}`, { cookie: adm.cookie, body: { status: 'active' } })).status === 200 && (await login('board', cred('India'))).r.status === 200);
 const ov = (await call('GET', 'admin/overview', { cookie: adm.cookie })).body;
-check('overview counts are right', ov.totalBoards === 25 && ov.totalAccounts === 26 && ov.activeBoardAccounts === 25 && ov.inactiveBoardAccounts === 0 && ov.availableModules === 5);
+check('overview counts are right', ov.totalBoards === 25 && ov.totalAccounts === 26 && ov.activeBoardAccounts === 25 && ov.inactiveBoardAccounts === 0 && ov.availableModules === 6);
 await call('PATCH', `admin/accounts/${cred('Spain').accountId}`, { cookie: adm.cookie, body: { status: 'inactive' } });
 check('overview counts inactive boards', (await call('GET', 'admin/overview', { cookie: adm.cookie })).body.inactiveBoardAccounts === 1);
 const list = (await call('GET', 'admin/accounts', { cookie: adm.cookie })).body;
@@ -188,10 +188,10 @@ check('the account list now shows Japan as active and the others as having no lo
 console.log('\n— 7/8. modules —');
 const nz2 = await login('board', cred('New Zealand'));
 const dash = await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie });
-check('Series Announcement, Fixtures & Scheduling, Board Credits, Build a Stadium and IOCF 2.0 are the active modules', MODULES.filter((m) => m.status === 'active' && !m.boards).map((m) => m.id).join() === 'series-announcement,fixtures,credits,stadiums,iocf2' && dash.body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2');
+check('Series Announcement, Fixtures & Scheduling, Board Credits, Build a Stadium and IOCF 2.0 are the active modules', MODULES.filter((m) => m.status === 'active' && !m.boards).map((m) => m.id).join() === 'series-announcement,fixtures,credits,stadiums,iocf2,franchise-updates' && dash.body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2,franchise-updates');
 check('coming-soon modules cannot be switched on', (await call('PUT', 'admin/boards/new-zealand/modules', { cookie: adm.cookie, body: { moduleId: 'squads', enabled: true } })).status === 400);
 await call('PUT', 'admin/boards/new-zealand/modules', { cookie: adm.cookie, body: { moduleId: 'series-announcement', enabled: false } });
-check('admin can switch a module off for one board only', (await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie })).body.modules.join() === 'fixtures,credits,stadiums,iocf2' && (await call('GET', 'boards/india/dashboard', { cookie: (await login('board', cred('India'))).cookie })).body.modules.length === 5);
+check('admin can switch a module off for one board only', (await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie })).body.modules.join() === 'fixtures,credits,stadiums,iocf2,franchise-updates' && (await call('GET', 'boards/india/dashboard', { cookie: (await login('board', cred('India'))).cookie })).body.modules.length === 6);
 
 console.log('\n— 10. password reset —');
 const before = cred('Pakistan');
@@ -458,7 +458,7 @@ check('the admin overview works on the single table', ot_ov.totalBoards === 25 &
 const ot_setT = await ot_tcall('PUT', 'admin/boards/portugal/account', { cookie: ot_adm4.cookie, body: { username: 'portugal.boss', password: 'Admin-Set-1' } });
 check('Board Accounts (admin tile) can set a login in the table', ot_setT.status === 200 && (await ot_tlogin('board', 'portugal.boss', 'Admin-Set-1')).r.status === 200);
 check('module switches say they need the full setup instead of failing silently', (await ot_tcall('PUT', 'admin/boards/portugal/modules', { cookie: ot_adm4.cookie, body: { moduleId: 'series-announcement', enabled: false } })).status === 501);
-check('board dashboards still load their modules', (await ot_tcall('GET', 'boards/portugal/dashboard', { cookie: ot_adm4.cookie })).body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2');
+check('board dashboards still load their modules', (await ot_tcall('GET', 'boards/portugal/dashboard', { cookie: ot_adm4.cookie })).body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2,franchise-updates');
 
 // nothing configured
 const ot_empty = ot_makeSupabase({});
@@ -1002,6 +1002,21 @@ console.log('\n— Series Announcement —');
         check('status and announcements: set by the USA Board, shown publicly', (await A('PUT', 'status', { status: 'live' }, cUsa)).status === 200 && (await A('POST', 'announcements', { title: 'Auction day', text: 'Starts soon.' }, cUsa)).status === 201 && (await sCall('GET', 'public/auction/mlc-2027')).body.status === 'live' && (await sCall('GET', 'public/auction/mlc-2027')).body.announcements[0].title === 'Auction day' && (await A('PUT', 'status', { status: 'bogus' }, cUsa)).status === 400);
         check('removing a signing and a selection frees the player', (await A('DELETE', `signings/${nyId}/captain`, undefined, cUsa)).status === 200 && (await A('DELETE', `players/home-captain-usa`, undefined, cUsa)).status === 200);
         check('the USA Board cannot reach anything else of the administrator, and the module exists for the USA Board only', (await sCall('GET', 'admin/overview', { cookie: cUsa })).status === 403 && (await sCall('GET', 'boards/usa/dashboard', { cookie: cUsa })).body.modules.includes('mlc-auction') && !(await sCall('GET', 'boards/england/dashboard', { cookie: cEng })).body.modules.includes('mlc-auction'));
+      }
+      // All Franchise League Updates: a board sends its player list for MLC 2027 / EEL 2027; the administrator sees it
+      {
+        const R = (m, board, league, tail, body, cookie) => sCall(m, `boards/${board}/franchise/${league}/registration${tail ? `/${tail}` : ''}`, { body, cookie });
+        const g = await R('GET', 'england', 'mlc-2027', '', undefined, cEng);
+        const keys = g.body.roster.slice(0, 3).map((p) => p.key);
+        check('a board sees its own registered players for each league, and nobody else\'s board', g.status === 200 && g.body.roster.length > 3 && g.body.registration === null && (await R('GET', 'england', 'eel-2027', '', undefined, cEng)).status === 200 && (await R('GET', 'england', 'mlc-2027', '', undefined, cIndia)).status === 403 && (await R('GET', 'england', 'mlc-2027')).status === 401 && (await R('GET', 'england', 'no-such-league', '', undefined, cEng)).status === 404);
+        check('a list needs real players of the board (no stranger, no duplicate, not empty to send)', (await R('PUT', 'england', 'mlc-2027', '', { players: ['not-a-player'] }, cEng)).status === 400 && (await R('PUT', 'england', 'mlc-2027', '', { players: [keys[0], keys[0]] }, cEng)).status === 400 && (await R('POST', 'england', 'mlc-2027', 'submit', { players: [] }, cEng)).status === 400);
+        check('a draft can be saved and changed; nothing reaches the administrator until it is sent', (await R('PUT', 'england', 'mlc-2027', '', { players: keys.slice(0, 2) }, cEng)).body.registration.status === 'draft' && (await R('PUT', 'england', 'mlc-2027', '', { players: keys }, cEng)).body.registration.players.length === 3 && (await sCall('GET', 'admin/franchise', { cookie: cAdm })).body.leagues[0].submittedBoards === 0);
+        const sent = await R('POST', 'england', 'mlc-2027', 'submit', { players: keys }, cEng);
+        const adm = (await sCall('GET', 'admin/franchise', { cookie: cAdm })).body;
+        const mlc = adm.leagues.find((l) => l.id === 'mlc-2027');
+        check('sending the list puts it in the administrator\'s Franchise League Details: board, players, who sent it and when', sent.status === 200 && sent.body.registration.status === 'submitted' && mlc.submittedBoards === 1 && mlc.totalPlayers === 3 && mlc.boards[0].name === 'England' && mlc.boards[0].players.length === 3 && mlc.boards[0].submittedBy && mlc.boards[0].submittedAt && adm.leagues.find((l) => l.id === 'eel-2027').submittedBoards === 0 && !mlc.notSent.some((x) => x.slug === 'england') && mlc.notSent.length === adm.totalBoards - 1);
+        check('a sent list is locked for the board; only the administrator can reopen it', (await R('PUT', 'england', 'mlc-2027', '', { players: keys.slice(0, 1) }, cEng)).status === 409 && (await R('POST', 'england', 'mlc-2027', 'submit', { players: keys }, cEng)).status === 409 && (await sCall('POST', 'admin/franchise/mlc-2027/england/reopen', { cookie: cEng })).status === 403 && (await sCall('GET', 'admin/franchise', { cookie: cEng })).status === 403 && (await sCall('POST', 'admin/franchise/mlc-2027/england/reopen', { cookie: cAdm })).status === 200 && (await R('PUT', 'england', 'mlc-2027', '', { players: keys.slice(0, 1) }, cEng)).status === 200);
+        check('the two leagues are separate lists, and the dashboard badge counts the lists sent', (await R('POST', 'england', 'eel-2027', 'submit', { players: keys.slice(0, 2) }, cEng)).status === 200 && (await sCall('GET', 'admin/franchise', { cookie: cAdm })).body.leagues.find((l) => l.id === 'eel-2027').totalPlayers === 2 && (await sCall('GET', 'admin/overview', { cookie: cAdm })).body.franchiseListsSent === 1);
       }
       check('removing the upload goes back to the bundled statistics', (await sCall('DELETE', 'admin/series-stats/tour-world-test-championship', { cookie: cAdm })).status === 200 && Object.keys((await sCall('GET', 'public/tournament-stats')).body.tournaments).length === 0);
     }

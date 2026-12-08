@@ -54,6 +54,7 @@ import { pendingOf, ledger, settleSeries, validateAdjustment } from './credits.m
 import { mirrorConfigured, runMirror } from '../mirror/mirror.mjs';
 import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
 import { handleAuction } from './auctionRoutes.mjs';
+import { franchiseAttention, handleFranchise } from './franchiseRoutes.mjs';
 const MLC_HOST = 'usa';
 import { leadersProblem, squadEntries, squadLimits, squadProblem } from '../../src/data/commandCenter/squads.mjs';
 import { MAX_PENDING, STADIUM_COST, STADIUM_LEVEL, countryOf, newRequest, noticeFor, stadiumLists, takenNames, toApi as stadiumToApi, validateRequest } from './stadiums.mjs';
@@ -117,6 +118,8 @@ const ACTIONS = {
   psp_review_started: 'Salary request review started',
   psp_request_approved: 'Salary request approved and credited',
   psp_request_declined: 'Salary request declined',
+  franchise_list_submitted: 'Franchise league player list sent',
+  franchise_list_reopened: 'Franchise league player list reopened',
   auction_status: 'Auction status changed',
   auction_franchise_added: 'Auction franchise added',
   auction_franchise_edited: 'Auction franchise edited',
@@ -395,6 +398,12 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
         if (out) return out;
       }
 
+      // All Franchise League Updates: boards send their player list for MLC 2027 / EEL 2027; the administrator sees them (server/command/franchiseRoutes.mjs)
+      if ((a === 'admin' && b === 'franchise') || (a === 'boards' && b && c === 'franchise')) {
+        const out = await handleFranchise({ req, who, store, BOARDS, loadDataset, json, fail, audit, now, moduleOn: async (slug) => (await enabledModules(slug)).includes('franchise-updates') });
+        if (out) return out;
+      }
+
       // IOCF 2.0: the Player Salary Program (server/command/pspRoutes.mjs)
       if ((a === 'admin' && b === 'psp') || (a === 'boards' && b && c === 'psp')) {
         const out = await handlePsp({ req, who, store, BOARDS, loadDataset, json, fail, audit, now });
@@ -642,6 +651,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
             availableModules: MODULES.filter((m) => m.status === 'active' && !m.boards).length, // (the modules every board has; the MLC auction is the USA Board's alone)
             mirrorConfigured: mirrorConfigured(env),
             pendingSalaryRequests: await pspAttention(store),
+            franchiseListsSent: await franchiseAttention(store),
             pendingStadiumRequests: await store.stadiumList().then((rows) => rows.filter((x) => x.status === 'pending').length, () => 0),
             recentActivity: recent.map((r) => ({ at: r.at, action: r.action, label: actionLabel(r.action), actor: r.actor, target: r.target })),
           });
