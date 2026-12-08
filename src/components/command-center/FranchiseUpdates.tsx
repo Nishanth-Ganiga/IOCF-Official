@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type FranchiseBoardView } from '../../data/commandApi';
 import MlcTeams from './MlcTeams';
+import { HostDirect, IncomingRequests } from './DirectSigning';
 import { FRANCHISE_LEAGUES, isHostBoard, registrationNotice, registrationProblem, registrationState } from '../../data/commandCenter/franchiseLeagues.mjs';
 import { paletteOf, type BoardTheme } from '../../data/commandCenter/boardConfig';
 import { Badge, Note, Panel, btn, btnGhost, btnGold, errText, field, stamp } from './Iocf2Ui';
@@ -15,6 +16,7 @@ export default function FranchiseUpdates({ theme, sub, go }: { theme: BoardTheme
   if (!league) {
     return (
       <div>
+        <div className="mb-5"><IncomingRequests theme={theme} /></div>
         <p className="mb-4 text-sm text-mist">Choose a franchise league to register your players for.</p>
         <ul className="grid gap-4 sm:grid-cols-2">
           {FRANCHISE_LEAGUES.map((l) => (
@@ -44,13 +46,15 @@ export default function FranchiseUpdates({ theme, sub, go }: { theme: BoardTheme
 
 function HostLeague({ theme, league, leagueName, back }: { theme: BoardTheme; league: string; leagueName: string; back: () => void }) {
   const pal = paletteOf(theme);
-  const [open, setOpen] = useState<'' | 'teams' | 'reg'>('');
+  const [open, setOpen] = useState<'' | 'teams' | 'reg' | 'direct'>('');
   return (
     <div>
       <button type="button" onClick={open ? () => setOpen('') : back} className="text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← {open ? leagueName.toUpperCase() : 'ALL FRANCHISE LEAGUE UPDATES'}</button>
-      <h2 className="mt-3 font-display text-3xl tracking-wide text-bone">{(open === 'teams' ? 'Teams details update' : open === 'reg' ? 'Registration' : leagueName).toUpperCase()}</h2>
+      <h2 className="mt-3 font-display text-3xl tracking-wide text-bone">{(open === 'teams' ? 'Teams details update' : open === 'reg' ? 'Registration' : open === 'direct' ? 'Direct Signing' : leagueName).toUpperCase()}</h2>
       {open === 'teams' ? (
         <MlcTeams theme={theme} league={league} leagueName={leagueName} />
+      ) : open === 'direct' ? (
+        <HostDirect theme={theme} league={league} leagueName={leagueName} />
       ) : open === 'reg' ? (
         <>
           <p className="mt-2 max-w-2xl text-sm text-mist">After the teams are updated, register the {theme.name} players who are left (everyone except the 8 teams&apos; Captains and Marquee Players) for the auction.</p>
@@ -73,6 +77,14 @@ function HostLeague({ theme, league, leagueName, back }: { theme: BoardTheme; le
                 <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: pal.highlight }}>AUCTION</span>
                 <span className="font-display text-2xl tracking-wide text-bone">REGISTRATION</span>
                 <span className="text-sm text-mist">Register the players left after the Captains and Marquee Players for the auction. {registrationState(Date.now()) === 'open' ? '' : `🔒 ${registrationNotice(registrationState(Date.now()))}`}</span>
+                <span className="mt-2 text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: pal.highlight }}>OPEN →</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" onClick={() => setOpen('direct')} className="group flex h-full w-full flex-col items-start gap-2 rounded-2xl border border-white/10 bg-black/50 p-6 text-left backdrop-blur-sm transition hover:-translate-y-0.5">
+                <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: pal.highlight }}>TEAMS</span>
+                <span className="font-display text-2xl tracking-wide text-bone">DIRECT SIGNING</span>
+                <span className="text-sm text-mist">Each team signs one player from any other board: choose the team, the board and the player, and that board accepts or rejects.</span>
                 <span className="mt-2 text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: pal.highlight }}>OPEN →</span>
               </button>
             </li>

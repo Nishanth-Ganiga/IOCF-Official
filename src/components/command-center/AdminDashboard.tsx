@@ -118,7 +118,7 @@ export default function AdminDashboard({ user, nav, onSignOut }: { user: CcUser;
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#c9a24b] text-[#c9a24b]">
                   <ModuleIcon icon="register" className="h-7 w-7" />
                 </span>
-                <span className="rounded-full border border-[#c9a24b] px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.18em] text-[#c9a24b]">{overview?.franchiseListsSent ? `${overview.franchiseListsSent} LIST${overview.franchiseListsSent === 1 ? '' : 'S'} SENT` : 'ADMIN'}</span>
+                <span className="rounded-full border border-[#c9a24b] px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.18em] text-[#c9a24b]">{overview?.directSigningsWaiting ? `${overview.directSigningsWaiting} SIGNING${overview.directSigningsWaiting === 1 ? '' : 'S'} WAITING` : overview?.franchiseListsSent ? `${overview.franchiseListsSent} LIST${overview.franchiseListsSent === 1 ? '' : 'S'} SENT` : 'ADMIN'}</span>
               </span>
               <span className="mt-4 block font-display text-2xl tracking-wide text-bone">FRANCHISE LEAGUE DETAILS</span>
               <span className="mt-1.5 block text-sm leading-relaxed text-mist">Major League Cricket 2027 and Emirates Elite League 2027: the player lists boards have sent, board by board.</span>

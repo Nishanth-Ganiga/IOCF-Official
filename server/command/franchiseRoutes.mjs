@@ -12,18 +12,8 @@
 // command_auction table (auction.sql) as rows `registration-<league>-<board>` { key, kind: 'registration', data, updated_at, updated_by }.
 import { FRANCHISE_LEAGUES, HOST_LEAGUES, hostOf, leagueOf, overlapProblem, registrationNotice, registrationProblem, registrationState, teamProblem } from '../../src/data/commandCenter/franchiseLeagues.mjs';
 import { rosterOf } from './pspRoutes.mjs';
-
-/**
- * The teams of a host league as the host board filled them in. Major League Cricket 2027 keeps its rows as `team-<slot>` (kind 'mlc-team');
- * Emirates Elite League 2027 as `team-eel-2027-<slot>` (kind 'team-eel-2027').
- */
-const teamKind = (league) => (league === 'mlc-2027' ? 'mlc-team' : `team-${league}`);
-const teamKey = (league, slot) => (league === 'mlc-2027' ? `team-${slot}` : `team-${league}-${slot}`);
-const teamsOf = (rows, league) =>
-  rows
-    .filter((r) => r.kind === teamKind(league))
-    .map((r) => ({ slot: r.data.slot, name: r.data.name, logo: r.data.logo ?? null, captain: r.data.captain ?? null, captainName: r.data.captainName ?? null, marquee: r.data.marquee ?? null, marqueeName: r.data.marqueeName ?? null, updatedAt: r.updated_at ?? null, updatedBy: r.updated_by ?? null }))
-    .sort((a, b) => a.slot - b.slot);
+import { teamKey, teamKind, teamsOf } from './franchiseTeams.mjs';
+import { directList, handleDirect } from './directRoutes.mjs';
 
 const keyOf = (league, board) => `registration-${league}-${board}`;
 const publicRow = (r) => (r ? { status: r.data.status, players: r.data.players ?? [], submittedAt: r.data.submittedAt ?? null, submittedBy: r.data.submittedBy ?? null, updatedAt: r.updated_at ?? null, reopenedAt: r.data.reopenedAt ?? null } : null);
@@ -38,6 +28,9 @@ export async function franchiseAttention(store) {
 }
 
 export async function handleFranchise({ req, who, store, BOARDS, loadDataset, json, fail, audit, now, moduleOn }) {
+  // Direct Signing (a host board's request for a player of another board, and that board's answer)
+  const dr = await handleDirect({ req, who, store, BOARDS, loadDataset, json, fail, audit, now, moduleOn });
+  if (dr) return dr;
   const [a, b, c, d, e, f] = req.path;
   const method = req.method;
 
@@ -59,6 +52,7 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
             id: l.id, name: l.name, short: l.short,
             hostBoard: host ? { slug: host, name: BOARDS.find((x) => x.slug === host)?.name ?? host } : null,
             teams: host ? teamsOf(rows0, l.id) : null,
+            direct: host ? directList(rows0, BOARDS).filter((x) => x.league === l.id) : null,
             boards,
             submittedBoards: sent.length,
             totalPlayers: sent.reduce((n, x) => n + x.players.length, 0),
@@ -115,6 +109,7 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
     }
     if (method === 'DELETE') {
       if (!cur) return fail(404, 'not_found', 'This team has not been filled in.');
+      if (all.some((r) => r.kind === 'direct-signing' && r.key === `dsign-${d}-${slot}` && (r.data.status === 'pending' || r.data.status === 'accepted'))) return fail(409, 'in_use', 'This team has a Direct Signing request or signing: ask the IOCF administrator to reset it first.');
       await store.auctionDelete(key);
       await audit('mlc_team_removed', who, key, req, { league: d, name: cur.name });
       return json(200, view(all.filter((r) => r.key !== key)));
@@ -143,6 +138,8 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
       for (const p of r.data.players ?? []) taken.set(p.key, `in your ${leagueOf(r.data.league)?.name ?? r.data.league} list`);
     }
     // the host board's team Captains and Marquee Players are already placed in Major League Cricket 2027: not offered for the auction list, nor for the other league
+    // players with a Direct Signing request waiting or accepted are placed too
+    for (const r of all) if (r.kind === 'direct-signing' && r.data.playerBoard === board.slug && (r.data.status === 'pending' || r.data.status === 'accepted')) taken.set(r.data.playerKey, `${r.data.status === 'accepted' ? 'signed' : 'requested'} as a Direct Signing for ${r.data.teamName}`);
     for (const tm of hostTeams) for (const [k, role] of [[tm.captain, 'Captain'], [tm.marquee, 'Marquee Player']]) if (k) taken.set(k, `${role} of ${tm.name}`);
     const locked = cur?.data.status === 'submitted';
     // registration is open from 28 to 31 December 2026: outside it only the administrator can add, save or send (the page shows it disabled)

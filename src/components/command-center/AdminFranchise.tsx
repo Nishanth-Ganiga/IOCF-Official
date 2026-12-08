@@ -12,6 +12,7 @@ export default function AdminFranchise({ nav, league }: { nav: Nav; league?: str
   const [open, setOpen] = useState('');
   const [reopen, setReopen] = useState('');
   const [remove, setRemove] = useState('');
+  const [resetKey, setResetKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -72,6 +73,37 @@ export default function AdminFranchise({ nav, league }: { nav: Nav; league?: str
                   </ul>
                 )}
                 <p className="mt-2 text-xs text-smoke">{current.teams.length} of 8 teams added.</p>
+              </Panel>
+            )}
+            {current.direct && (
+              <Panel title={`DIRECT SIGNINGS · ${current.name.toUpperCase()}`} accent={GOLD}>
+                <p className="mb-3 text-sm text-mist">Each team can sign one player from another board. The request goes to that player&apos;s board, which must accept before the signing is approved. Every request and answer is listed here.</p>
+                {!current.direct.length ? <p className="text-sm text-mist">No direct signing request has been made yet.</p> : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full">
+                      <thead><tr><th className="px-3 py-2 text-left text-[10px] font-semibold tracking-[0.14em] text-smoke">TEAM</th><th className="px-3 py-2 text-left text-[10px] font-semibold tracking-[0.14em] text-smoke">PLAYER</th><th className="px-3 py-2 text-left text-[10px] font-semibold tracking-[0.14em] text-smoke">FROM → TO</th><th className="px-3 py-2 text-left text-[10px] font-semibold tracking-[0.14em] text-smoke">STATUS</th><th className="px-3 py-2" /></tr></thead>
+                      <tbody className="divide-y divide-white/5">
+                        {current.direct.map((r) => (
+                          <tr key={r.slot} className="align-top">
+                            <td className="px-3 py-2.5 text-sm text-bone">{r.slot}. {r.teamName}</td>
+                            <td className="px-3 py-2.5 text-sm text-bone">{r.playerName}</td>
+                            <td className="px-3 py-2.5 text-sm text-mist">{r.hostBoardName} → {r.playerBoardName}<span className="block text-[11px] text-smoke">Asked {stamp(r.requestedAt)} by {r.requestedBy}</span></td>
+                            <td className="px-3 py-2.5 text-sm"><Badge status={r.status === 'accepted' ? 'approved' : r.status === 'rejected' ? 'rejected' : r.status === 'pending' ? 'submitted' : 'draft'} label={r.status === 'accepted' ? 'Signed' : r.status === 'pending' ? 'Waiting' : r.status === 'rejected' ? 'Rejected' : 'Withdrawn'} />{r.decidedAt ? <span className="mt-1 block text-[11px] text-smoke">{stamp(r.decidedAt)} · {r.decidedBy}{r.reason ? ` · “${r.reason}”` : ''}</span> : null}</td>
+                            <td className="px-3 py-2.5 text-right"><button type="button" onClick={() => setResetKey(`${current.id}/${r.slot}`)} className="text-xs font-semibold tracking-[0.14em] text-mist hover:text-[#d9534f]">RESET</button></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {resetKey.startsWith(`${current.id}/`) && (
+                  <Confirm danger text="Reset this team's direct signing? The request is removed and the team can ask again." yes="RESET" busy={busy} onNo={() => setResetKey('')} onYes={async () => {
+                    setBusy(true);
+                    try { await api.adminDirectReset(current.id, Number(resetKey.split('/')[1])); await load(); setFlash({ ok: true, text: 'The direct signing was reset.' }); } catch (e) { setFlash({ ok: false, text: errText(e) }); }
+                    setResetKey('');
+                    setBusy(false);
+                  }} />
+                )}
               </Panel>
             )}
             <Panel title={`${current.name.toUpperCase()} · LISTS RECEIVED`} accent={GOLD}>

@@ -55,6 +55,7 @@ import { mirrorConfigured, runMirror } from '../mirror/mirror.mjs';
 import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
 import { handleAuction } from './auctionRoutes.mjs';
 import { franchiseAttention, handleFranchise } from './franchiseRoutes.mjs';
+import { directIncoming, directPendingAll } from './directRoutes.mjs';
 const MLC_HOST = 'usa';
 import { leadersProblem, squadEntries, squadLimits, squadProblem } from '../../src/data/commandCenter/squads.mjs';
 import { MAX_PENDING, STADIUM_COST, STADIUM_LEVEL, countryOf, newRequest, noticeFor, stadiumLists, takenNames, toApi as stadiumToApi, validateRequest } from './stadiums.mjs';
@@ -121,6 +122,11 @@ const ACTIONS = {
   franchise_list_submitted: 'Franchise league player list sent',
   franchise_list_reopened: 'Franchise league player list reopened',
   franchise_list_deleted: 'Franchise league player list deleted',
+  direct_signing_requested: 'Direct signing requested',
+  direct_signing_accepted: 'Direct signing accepted',
+  direct_signing_rejected: 'Direct signing rejected',
+  direct_signing_cancelled: 'Direct signing request withdrawn',
+  direct_signing_reset: 'Direct signing reset',
   mlc_team_added: 'MLC 2027 team added',
   mlc_team_edited: 'MLC 2027 team edited',
   mlc_team_removed: 'MLC 2027 team removed',
@@ -427,6 +433,8 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           modules: await enabledModules(board.slug),
           // IOCF 2.0: salary months waiting for this board's submission (a badge on the module)
           salaryActions: await pspAttention(store, { board: board.slug }),
+          // Direct Signing requests waiting for this board's answer (a badge on All Franchise League Updates)
+          franchiseRequests: await directIncoming(store, board.slug),
           // series invitations waiting for this board (shown as a badge); 0 if the series table is not set up yet
           invitations: await (async () => {
             try {
@@ -656,6 +664,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
             mirrorConfigured: mirrorConfigured(env),
             pendingSalaryRequests: await pspAttention(store),
             franchiseListsSent: await franchiseAttention(store),
+            directSigningsWaiting: await directPendingAll(store),
             pendingStadiumRequests: await store.stadiumList().then((rows) => rows.filter((x) => x.status === 'pending').length, () => 0),
             recentActivity: recent.map((r) => ({ at: r.at, action: r.action, label: actionLabel(r.action), actor: r.actor, target: r.target })),
           });

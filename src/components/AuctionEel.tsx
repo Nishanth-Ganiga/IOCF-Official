@@ -29,6 +29,7 @@ export default function AuctionEel() {
                 <span className="font-display text-xl tracking-wide text-bone">{t.name.toUpperCase()}</span>
                 <span className="text-xs text-mist">Captain: <b className="text-bone">{t.captain ?? '—'}</b></span>
                 <span className="text-xs text-mist">Marquee: <b className="text-bone">{t.marquee ?? '—'}</b></span>
+                <span className="text-xs text-mist">Direct signing: <b className="text-bone">{t.directSigning ? `${t.directSigning.name} (${t.directSigning.board})` : '—'}</b></span>
               </li>
             ))}
           </ul>

@@ -29,8 +29,15 @@ export async function readState(store) {
     announcements: of('announcement').sort((a, b) => (b.at ?? 0) - (a.at ?? 0)),
     // the 8 teams the USA Board filled in (Teams details update): name, logo, Captain and Marquee Player
     teams: of('mlc-team').sort((a, b) => a.slot - b.slot),
+    directs: rows.filter((r) => r.kind === 'direct-signing' && r.data.league === 'mlc-2027' && r.data.status === 'accepted').map((r) => r.data),
   };
 }
+
+/** The player a team signed directly from another board (accepted by that board), or null. */
+const directFor = (directs, slot, BOARDS) => {
+  const d = (directs ?? []).find((x) => x.slot === slot);
+  return d ? { name: d.playerName, board: boardName(BOARDS, d.playerBoard) } : null;
+};
 
 const boardName = (BOARDS, slug) => BOARDS.find((b) => b.slug === slug)?.name ?? slug;
 
@@ -51,7 +58,7 @@ function publicView(state, BOARDS) {
     })),
     players: approved.map(player),
     announcements: state.announcements.map((a) => ({ id: a.id, title: a.title, text: a.text, at: a.at })),
-    teams: (state.teams ?? []).map((t) => ({ slot: t.slot, name: t.name, logo: t.logo ?? null, captain: t.captainName ?? null, marquee: t.marqueeName ?? null })),
+    teams: (state.teams ?? []).map((t) => ({ slot: t.slot, name: t.name, logo: t.logo ?? null, captain: t.captainName ?? null, marquee: t.marqueeName ?? null, directSigning: directFor(state.directs, t.slot, BOARDS) })),
     totals: view.totals,
   };
 }
@@ -92,7 +99,7 @@ export async function handleAuction({ req, who, store, BOARDS, json, fail, audit
       if (err?.code === 'auction_missing') return json(200, { ready: false, teams: [] });
       throw err;
     }
-    const teams = rows.filter((r) => r.kind === 'team-eel-2027').map((r) => r.data).sort((x, y) => x.slot - y.slot).map((t) => ({ slot: t.slot, name: t.name, logo: t.logo ?? null, captain: t.captainName ?? null, marquee: t.marqueeName ?? null }));
+    const teams = rows.filter((r) => r.kind === 'team-eel-2027').map((r) => r.data).sort((x, y) => x.slot - y.slot).map((t) => ({ slot: t.slot, name: t.name, logo: t.logo ?? null, captain: t.captainName ?? null, marquee: t.marqueeName ?? null, directSigning: directFor(rows.filter((r) => r.kind === 'direct-signing' && r.data.league === 'eel-2027' && r.data.status === 'accepted').map((r) => r.data), t.slot, BOARDS) }));
     return json(200, { ready: true, teams }, { 'cache-control': 'public, max-age=20, s-maxage=20' });
   }
 

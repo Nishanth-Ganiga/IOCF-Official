@@ -53,7 +53,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T;
 }
 
-export type DashboardInfo = { board: string; preview: boolean; chairmanName: string | null; modules: string[]; /** Series invitations waiting for this board. */ invitations: number; /** IOCF 2.0 salary months waiting for this board to submit. */ salaryActions?: number };
+export type DashboardInfo = { board: string; preview: boolean; chairmanName: string | null; modules: string[]; /** Series invitations waiting for this board. */ invitations: number; /** IOCF 2.0 salary months waiting for this board to submit. */ salaryActions?: number; /** Direct Signing requests waiting for this board's answer. */ franchiseRequests?: number };
 
 /** One Build a Stadium request (the level and the cost are always the server's: level 3, ₹30,000). */
 export type StadiumRequest = {
@@ -132,6 +132,7 @@ export type Overview = {
   /** Build a Stadium requests waiting for a decision. */
   pendingStadiumRequests?: number;
   franchiseListsSent?: number;
+  directSigningsWaiting?: number;
   /** IOCF 2.0 salary requests waiting for a decision. */
   pendingSalaryRequests?: number;
   /** Is the private mirror sheet set up on the server? */
@@ -214,7 +215,7 @@ export type AuctionFranchiseView = {
   squad: { player: AuctionPlayerView; how: string; price: number }[];
   signedCount: number; pickCount: number; squadCount: number; signedCredits: number; spentAtAuction: number; auctionPurseLeft: number; purseLeft: number; placesLeft: number;
 };
-export type AuctionTeam = { slot: number; name: string; logo: string | null; captain: string | null; marquee: string | null };
+export type AuctionTeam = { slot: number; name: string; logo: string | null; captain: string | null; marquee: string | null; /** The player the team signed directly from another board (accepted by that board). */ directSigning?: { name: string; board: string } | null };
 export type AuctionPublic = { ready: boolean; teams: AuctionTeam[]; status: string; franchises: AuctionFranchiseView[]; players: AuctionPlayerView[]; announcements: { id: string; title: string; text: string; at: number }[]; totals: { signed: number; picked: number; squad: number } };
 export type AuctionManage = Omit<AuctionPublic, 'ready' | 'players'> & {
   canManage: boolean; actor: string;
@@ -226,11 +227,18 @@ export type AuctionManage = Omit<AuctionPublic, 'ready' | 'players'> & {
 /** All Franchise League Updates: a board's player list for MLC 2027 / EEL 2027, and the administrator's Franchise League Details. */
 export type FranchiseList = { status: 'draft' | 'submitted'; players: { key: string; name: string }[]; submittedAt: number | null; submittedBy: string | null; updatedAt: number | null; reopenedAt: number | null };
 export type FranchiseBoardView = { league: { id: string; name: string }; board: string; roster: { key: string; name: string }[]; registration: FranchiseList | null; /** Players already placed (in the other league's list, or a team Captain/Marquee): not offered here; `league` says where. */ unavailable: { key: string; league: string }[]; window: { state: 'before' | 'open' | 'closed'; notice: string }; /** False for a board outside the registration dates (the administrator can always edit). */ canEdit: boolean };
+/** A Direct Signing request: a host team asks another board for one of its players; that board accepts or rejects. */
+export type DirectSigning = {
+  league: string; leagueName: string; slot: number; teamName: string; hostBoard: string; hostBoardName: string; playerBoard: string; playerBoardName: string;
+  playerKey: string; playerName: string; status: 'pending' | 'accepted' | 'rejected' | 'cancelled'; requestedAt: number; requestedBy: string; decidedAt: number | null; decidedBy: string | null; reason: string | null;
+  history: { board: string; boardName: string; player: string; status: string; at: number | null; reason: string | null }[];
+};
+export type DirectView = { league: { id: string; name: string }; teams: { slot: number; name: string; logo: string | null; signing: DirectSigning | null }[]; boards: { slug: string; name: string }[] };
 export type MlcTeam = { slot: number; name: string; logo: string | null; captain: string | null; captainName: string | null; marquee: string | null; marqueeName: string | null; updatedAt: number | null; updatedBy: string | null };
 export type MlcTeamsView = { roster: { key: string; name: string }[]; slots: number; teams: MlcTeam[]; canEdit: boolean };
 export type FranchiseAdmin = {
   totalBoards: number;
-  leagues: { id: string; name: string; short: string; hostBoard: { slug: string; name: string } | null; teams: MlcTeam[] | null; submittedBoards: number; totalPlayers: number; boards: (FranchiseList & { slug: string; name: string })[]; notSent: { slug: string; name: string; draft: boolean }[] }[];
+  leagues: { id: string; name: string; short: string; direct: DirectSigning[] | null; hostBoard: { slug: string; name: string } | null; teams: MlcTeam[] | null; submittedBoards: number; totalPlayers: number; boards: (FranchiseList & { slug: string; name: string })[]; notSent: { slug: string; name: string; draft: boolean }[] }[];
 };
 
 export type SeriesOverview = { limit: number; active: number; canAct: boolean; stadiums: string[]; allStadiums: Record<string, string[]>; /** The board's registered players (for the squad announcement). */ roster: { key: string; name: string }[]; /** Players already in the squad of a series that is still on (with its dates), so they can be left out of a series on the same days. */ busy: { key: string; seriesId: string; seriesName: string; from: string | null; to: string | null }[]; completed: Series[]; announced: Series[]; invitations: Series[]; upcoming: Series[] };
@@ -375,6 +383,13 @@ export const api = {
   leagueTeams: (slug: string, league: string) => request<MlcTeamsView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/teams`),
   leagueTeamSave: (slug: string, league: string, n: number, team: { name: string; logo?: string | null; captain: string | null; marquee: string | null }) => request<MlcTeamsView>('PUT', `/boards/${encodeURIComponent(slug)}/franchise/${league}/teams/${n}`, team),
   leagueTeamRemove: (slug: string, league: string, n: number) => request<MlcTeamsView>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/teams/${n}`),
+  directView: (slug: string, league: string) => request<DirectView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/direct`),
+  directPlayers: (slug: string, league: string, board: string) => request<{ board: string; players: { key: string; name: string; reason: string | null }[] }>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/direct/players/${board}`),
+  directRequest: (slug: string, league: string, slot: number, board: string, player: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/direct/${slot}`, { board, player }),
+  directCancel: (slug: string, league: string, slot: number) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/direct/${slot}`),
+  directIncoming: (slug: string) => request<{ requests: DirectSigning[]; pending: number }>('GET', `/boards/${encodeURIComponent(slug)}/franchise/requests`),
+  directDecide: (slug: string, league: string, slot: number, action: 'accept' | 'reject', reason?: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/requests/${league}/${slot}/${action}`, { reason }),
+  adminDirectReset: (league: string, slot: number) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/direct/${slot}`),
   adminFranchise: () => request<FranchiseAdmin>('GET', '/admin/franchise'),
   franchiseDelete: (league: string, board: string) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/${board}`),
   franchiseReopen: (league: string, board: string) => request<{ ok: true }>('POST', `/admin/franchise/${league}/${board}/reopen`),

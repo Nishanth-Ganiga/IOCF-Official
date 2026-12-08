@@ -130,7 +130,7 @@ export function Dashboard({ theme, data, chairman, onOpen }: { theme: BoardTheme
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {modulesFor(theme.slug).map((m) => (
           <li key={m.id}>
-            <ModuleTile theme={theme} m={m} enabled={data.modules.includes(m.id)} waiting={m.id === 'series-announcement' ? data.invitations : m.id === 'iocf2' ? (data.salaryActions ?? 0) : 0} onOpen={() => onOpen(m.id)} />
+            <ModuleTile theme={theme} m={m} enabled={data.modules.includes(m.id)} waiting={m.id === 'series-announcement' ? data.invitations : m.id === 'iocf2' ? (data.salaryActions ?? 0) : m.id === 'franchise-updates' ? (data.franchiseRequests ?? 0) : 0} onOpen={() => onOpen(m.id)} />
           </li>
         ))}
       </ul>
