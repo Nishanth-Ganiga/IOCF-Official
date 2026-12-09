@@ -613,6 +613,22 @@ console.log('\n— Series Announcement —');
   })());
   const up = await view(cEng, 'england');
   check('an accepted series shows in every board\'s upcoming list', up.upcoming.some((x) => x.id === sid) && up.upcoming.find((x) => x.id === sid).stadiums.length === 3 && (await view(cMexico, 'mexico')).upcoming.some((x) => x.id === sid) && (await view(cAus, 'australia')).invitations.length === 0);
+  {
+    // match details entered on the website (umpire, Man of the Match, Best Batsman, Best Bowler), for the administrator only
+    const md = await sCall('GET', `admin/series/${sid}/matches`, { cookie: cAdm });
+    const fx = md.body.fixtures;
+    const ump = md.body.umpires[0].name;
+    const ind = md.body.players.india[0];
+    const aus = md.body.players.australia[0];
+    const val = (b, p) => `${b}|${p.key}`;
+    check('the administrator gets the matches of an accepted series, every IOCF umpire, and the players of the two boards; nobody else can', md.status === 200 && fx.length >= 1 && md.body.umpires.length > 10 && md.body.players.india.length > 3 && md.body.players.australia.length > 3 && Object.keys(md.body.players).sort().join() === 'australia,india' && (await sCall('GET', `admin/series/${sid}/matches`, { cookie: cIndia })).status === 403 && (await sCall('GET', `admin/series/${sid}/matches`)).status === 401);
+    const body = fx.map((f, n) => ({ no: f.no, umpire: ump, mom: val('india', ind), bat: val(n % 2 ? 'australia' : 'india', n % 2 ? aus : ind), bowl: val('australia', aus) }));
+    const sv = await sCall('PUT', `admin/series/${sid}/matches`, { cookie: cAdm, body: { matches: body } });
+    const back = (await sCall('GET', `admin/series/${sid}/matches`, { cookie: cAdm })).body.details;
+    check('the umpire, Man of the Match, Best Batsman and Best Bowler of every match are saved and come back', sv.status === 200 && back['1'].umpire.name === ump && back['1'].mom.board === 'india' && back['1'].mom.name === ind.name && back['1'].bowl.board === 'australia' && Object.keys(back).length === fx.length);
+    check('the choices are checked: not an umpire, a player of a board outside the match, a stranger, an unknown match, and only the administrator saves', (await sCall('PUT', `admin/series/${sid}/matches`, { cookie: cAdm, body: { matches: [{ no: 1, umpire: 'Nobody Special' }] } })).status === 400 && (await sCall('PUT', `admin/series/${sid}/matches`, { cookie: cAdm, body: { matches: [{ no: 1, mom: val('england', md.body.players.india[0]) }] } })).status === 400 && (await sCall('PUT', `admin/series/${sid}/matches`, { cookie: cAdm, body: { matches: [{ no: 1, bat: 'india|not-a-player' }] } })).status === 400 && (await sCall('PUT', `admin/series/${sid}/matches`, { cookie: cAdm, body: { matches: [{ no: 99 }] } })).status === 400 && (await sCall('PUT', `admin/series/${sid}/matches`, { cookie: cIndia, body: { matches: body } })).status === 403);
+    check('saving again replaces the details (an empty match is cleared)', (await sCall('PUT', `admin/series/${sid}/matches`, { cookie: cAdm, body: { matches: [{ no: 1, umpire: ump }] } })).status === 200 && Object.keys((await sCall('GET', `admin/series/${sid}/matches`, { cookie: cAdm })).body.details).join() === '1');
+  }
   check('after acceptance it can no longer be edited', (await sCall('PUT', `boards/india/series/${sid}`, { cookie: cIndia, body: good() })).status === 409);
   check('accepting twice is refused', (await sCall('POST', `boards/australia/series/${sid}/accept`, { cookie: cAus })).status === 409);
 

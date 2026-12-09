@@ -249,6 +249,15 @@ export type TradeBoardView = {
   roster: { key: string; name: string; reason: string | null }[]; boards: { slug: string; name: string }[]; requests: TradeRequest[]; incoming: number; limits: { min: number; max: number };
 };
 export type TradeAdminView = { window: TradeWindowInfo & { release: string }; requests: TradeRequest[]; counts: { signWaiting: number; releaseWaiting: number; tradesWaiting: number; tradesDone: number } };
+export type SeriesMatchDetails = Record<string, { umpire?: { name: string; board: string }; mom?: { key: string; name: string; board: string }; bat?: { key: string; name: string; board: string }; bowl?: { key: string; name: string; board: string } }>;
+export type SeriesMatchInput = { no: number; umpire?: string; mom?: string; bat?: string; bowl?: string };
+export type SeriesMatchesView = {
+  series: { id: string; name: string; type: string; boards: { slug: string; name: string; source: 'squad' | 'roster' }[] };
+  fixtures: { no: number; final: boolean; date: string | null; teams: { slug: string; name: string }[] | null }[];
+  umpires: { name: string; board: string; boardName: string }[];
+  players: Record<string, { key: string; name: string }[]>;
+  details: SeriesMatchDetails;
+};
 export type MlcTeam = { slot: number; name: string; logo: string | null; captain: string | null; captainName: string | null; marquee: string | null; marqueeName: string | null; updatedAt: number | null; updatedBy: string | null };
 export type MlcTeamsView = { roster: { key: string; name: string }[]; slots: number; teams: MlcTeam[]; canEdit: boolean };
 export type FranchiseAdmin = {
@@ -344,6 +353,9 @@ export const api = {
   announceSeries: (slug: string, input: SeriesInput) => request<{ series: Series }>('POST', `/boards/${encodeURIComponent(slug)}/series`, input),
   editSeries: (slug: string, id: string, input: SeriesInput) => request<{ series: Series }>('PUT', `/boards/${encodeURIComponent(slug)}/series/${encodeURIComponent(id)}`, input),
   acceptSeries: (slug: string, id: string, squad: string[], captain?: string, viceCaptain?: string) => request<{ series: Series }>('POST', `/boards/${encodeURIComponent(slug)}/series/${encodeURIComponent(id)}/accept`, { squad, captain, viceCaptain }),
+  /** Match details of a series (umpire, Man of the Match, Best Batsman, Best Bowler): the matches, what is saved and the dropdown choices. Administrator only. */
+  seriesMatches: (id: string) => request<SeriesMatchesView>('GET', `/admin/series/${encodeURIComponent(id)}/matches`),
+  saveSeriesMatches: (id: string, matches: SeriesMatchInput[]) => request<{ details: SeriesMatchDetails }>('PUT', `/admin/series/${encodeURIComponent(id)}/matches`, { matches }),
   adminSeries: () => request<{ series: Series[] }>('GET', '/admin/series').then((r) => r.series),
   deleteSeries: (id: string) => request<{ ok: true }>('DELETE', `/admin/series/${encodeURIComponent(id)}`),
   fixtures: (slug: string) => request<{ today: string; matches: CalendarMatch[] }>('GET', `/boards/${encodeURIComponent(slug)}/fixtures`),

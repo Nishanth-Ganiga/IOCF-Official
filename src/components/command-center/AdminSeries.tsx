@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, type Series, type SeriesStatsSummary } from '../../data/commandApi';
 import { RecordsManager, StatsControl, readFile } from './AdminStats';
 import { Facts } from './SeriesAnnouncement';
+import SeriesMatchDetails from './SeriesMatchDetails';
 
 type Nav = (...parts: string[]) => void;
 type Filter = 'active' | 'completed' | 'declined' | 'all' | 'records';
@@ -23,6 +24,7 @@ export default function AdminSeries({ nav }: { nav: Nav }) {
   const [filter, setFilter] = useState<Filter>('active');
   const [query, setQuery] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [detailsOpen, setDetailsOpen] = useState('');
   const [busy, setBusy] = useState('');
   const [editing, setEditing] = useState('');
   const [winner, setWinner] = useState('');
@@ -219,6 +221,14 @@ export default function AdminSeries({ nav }: { nav: Nav }) {
                       )}
                     </div>
                   )}
+                </div>
+              )}
+              {(s.status === 'accepted' || s.status === 'completed') && (
+                <div className="mt-4 rounded-lg border border-white/10 p-3">
+                  <button type="button" aria-expanded={detailsOpen === s.id} onClick={() => setDetailsOpen(detailsOpen === s.id ? '' : s.id)} className="text-xs font-bold tracking-[0.18em] text-[#c9a24b] hover:brightness-125">
+                    {detailsOpen === s.id ? 'HIDE MATCH DETAILS ▲' : 'MATCH DETAILS · UMPIRE, MAN OF THE MATCH, BEST BATSMAN, BEST BOWLER ▼'}
+                  </button>
+                  {detailsOpen === s.id && <SeriesMatchDetails id={s.id} />}
                 </div>
               )}
               {(s.status === 'accepted' || s.status === 'completed') && <StatsControl statsKey={`site-${s.id}`} name={s.name} summary={extras.stats.find((x) => x.key === `site-${s.id}`)} onChanged={loadExtras} />}

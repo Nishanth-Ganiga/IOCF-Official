@@ -56,6 +56,7 @@ import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
 import { handleAuction } from './auctionRoutes.mjs';
 import { franchiseAttention, handleFranchise } from './franchiseRoutes.mjs';
 import { directIncoming, directPendingAll } from './directRoutes.mjs';
+import { handleSeriesMatches, smKey } from './seriesMatches.mjs';
 import { handleTrade, tradeAdminWaiting, tradeIncoming } from './tradeRoutes.mjs';
 const MLC_HOST = 'usa';
 import { leadersProblem, squadEntries, squadLimits, squadProblem } from '../../src/data/commandCenter/squads.mjs';
@@ -129,6 +130,7 @@ const ACTIONS = {
   trade_approved: 'Trade window request approved',
   trade_cancelled: 'Trade window request withdrawn',
   trade_removed: 'Trade window request removed',
+  series_match_details: 'Series match details saved',
   direct_signing_requested: 'Direct signing requested',
   direct_signing_accepted: 'Direct signing accepted',
   direct_signing_rejected: 'Direct signing rejected',
@@ -791,6 +793,14 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           return json(200, { ok: true });
         }
 
+        // match details of a series (umpire, Man of the Match, Best Batsman, Best Bowler), entered here instead of in the sheet
+        if (b === 'series' && c && d === 'matches' && (method === 'GET' || method === 'PUT')) {
+          const cur = await store.seriesGet(c);
+          if (!cur) return fail(404, 'not_found', 'Series not found.');
+          if (cur.status !== 'accepted') return fail(409, 'not_confirmed', 'Match details can be added once the series has been accepted.');
+          return handleSeriesMatches({ req, series: cur, store, BOARDS, loadDataset, json, fail, audit, now, who });
+        }
+
         if (b === 'series' && c && d === 'result' && (method === 'PUT' || method === 'DELETE')) {
           const cur = await store.seriesGet(c);
           if (!cur) return fail(404, 'not_found', 'Series not found.');
@@ -812,6 +822,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           const cur = await store.seriesGet(c);
           if (!cur) return fail(404, 'not_found', 'Series not found.');
           await store.seriesDelete(cur.id);
+          await store.auctionDelete(smKey(cur.id)).catch(() => undefined); // its match details go with it
           await audit('series_deleted', who, cur.id, req, { name: cur.name, host: cur.host });
           return json(200, { ok: true });
         }
