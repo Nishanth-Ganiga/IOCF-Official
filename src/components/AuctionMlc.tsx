@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, type AuctionFranchiseView, type AuctionPublic } from '../data/commandApi';
+import { api, type AuctionPublic } from '../data/commandApi';
 import { MLC, PLAYER_ROLES, SIGNINGS, TOTALS, credits, statusLabel } from '../data/commandCenter/auction.mjs';
 
 const GOLD = '#c9a24b';
@@ -15,8 +15,6 @@ const SECTIONS = [
   { id: 'purse', label: 'Franchise Purse' },
   { id: 'rules', label: 'Auction Rules' },
   { id: 'status', label: 'Status & Announcements' },
-  { id: 'franchises', label: 'Franchises & Squads' },
-  { id: 'preauction', label: 'Pre-Auction Signings' },
   { id: 'results', label: 'Auction Results' },
   { id: 'players', label: 'Registered Players' },
 ];
@@ -121,7 +119,6 @@ function Fixed() {
 }
 
 function Live({ data }: { data: AuctionPublic }) {
-  const [open, setOpen] = useState('');
   const [q, setQ] = useState('');
   const [board, setBoard] = useState('');
   const boards = useMemo(() => [...new Map(data.players.map((p) => [p.board, p.boardName])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [data.players]);
@@ -158,25 +155,6 @@ function Live({ data }: { data: AuctionPublic }) {
         </section>
       )}
 
-      <section id="mlc-franchises" className="scroll-mt-24">
-        <h2 className={h2} style={{ color: GOLD }}>PARTICIPATING FRANCHISES ({data.franchises.length} OF {MLC.franchises}) · SQUADS & PURSES</h2>
-        {!data.franchises.length ? <p className={`${card} text-sm text-mist`}>The franchises will be announced here.</p> : (
-          <ul className="grid gap-4 md:grid-cols-2">
-            {data.franchises.map((f) => <FranchiseCard key={f.id} f={f} open={open === f.id} toggle={() => setOpen(open === f.id ? '' : f.id)} />)}
-          </ul>
-        )}
-      </section>
-
-      <section id="mlc-preauction" className={`${card} scroll-mt-24`}>
-        <h2 className={h2} style={{ color: GOLD }}>PRE-AUCTION SIGNINGS</h2>
-        {!data.franchises.length ? <p className="text-sm text-mist">No franchise yet.</p> : (
-          <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className={th}>FRANCHISE</th>{SIGNINGS.map((s) => <th key={s.id} className={th}>{s.label.toUpperCase()} · {credits(s.credits)}</th>)}</tr></thead>
-            <tbody className="divide-y divide-white/5">{data.franchises.map((f) => (
-              <tr key={f.id}><td className={td}>{f.name}</td>{f.signings.map((s) => <td key={s.category} className={td}>{s.player ? <>{s.player.name} <span className="text-smoke">({s.player.boardName})</span></> : <span className="text-smoke">—</span>}</td>)}</tr>
-            ))}</tbody></table></div>
-        )}
-      </section>
-
       <section id="mlc-results" className={`${card} scroll-mt-24`}>
         <h2 className={h2} style={{ color: GOLD }}>AUCTION RESULTS</h2>
         {!sold.length ? <p className="text-sm text-mist">No player has been selected at the auction yet.</p> : (
@@ -200,23 +178,5 @@ function Live({ data }: { data: AuctionPublic }) {
         )}
       </section>
     </>
-  );
-}
-
-function FranchiseCard({ f, open, toggle }: { f: AuctionFranchiseView; open: boolean; toggle: () => void }) {
-  return (
-    <li className={card} style={{ borderTop: `3px solid ${f.color ?? GOLD}` }}>
-      <p className="font-display text-2xl tracking-wide text-bone">{f.name.toUpperCase()}</p>
-      <p className="text-xs text-smoke">Home board: {f.homeBoardName}</p>
-      <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
-        <div><dt className="text-[10px] tracking-[0.14em] text-smoke">SQUAD</dt><dd className="text-bone">{f.squadCount} / {MLC.squadSize}</dd></div>
-        <div><dt className="text-[10px] tracking-[0.14em] text-smoke">PURSE LEFT</dt><dd className="text-bone">{credits(f.purseLeft)}</dd></div>
-        <div><dt className="text-[10px] tracking-[0.14em] text-smoke">AUCTION PURSE LEFT</dt><dd className="text-bone">{credits(f.auctionPurseLeft)}</dd></div>
-      </dl>
-      <button type="button" aria-expanded={open} onClick={toggle} className="mt-3 text-xs font-semibold tracking-[0.18em]" style={{ color: GOLD }}>{open ? 'HIDE SQUAD ▲' : 'VIEW SQUAD ▼'}</button>
-      {open && (!f.squad.length ? <p className="mt-2 text-sm text-mist">No player yet.</p> : (
-        <ol className="mt-2 space-y-1 text-sm text-bone">{f.squad.map((x, i) => <li key={x.player.id}><span className="mr-2 text-smoke">{i + 1}.</span>{x.player.name} <span className="text-smoke">· {x.player.boardName} · {x.how} · {credits(x.price)}</span></li>)}</ol>
-      ))}
-    </li>
   );
 }
