@@ -302,8 +302,15 @@ function parseChampionsLeague(book) {
       if (!away && !cell(r, 'stadium')) continue;
       const M = {};
       const date = cell(r, 'date');
+      // once the teams of a play-off are known the Home cell reads "Eliminator: Sydney Sixers vs Rajasthan Royals" (and the stadium and country are real)
+      const named = /^(.+?)\s*:\s*(.+?)\s+vs\.?\s+(.+)$/i.exec(home);
       // (the stage name is a merged cell over Home and Away, so Away reads as empty)
-      if (!away || norm(home) === norm(away)) {
+      if (named && (!away || norm(home) === norm(away))) {
+        M.teams = [resolve(named[2]) ?? named[2].trim(), resolve(named[3]) ?? named[3].trim()];
+        M.stage = named[1].trim();
+        const venue = [cell(r, 'stadium'), cell(r, 'country')].filter(Boolean).join(', ');
+        if (venue) M.venue = venue;
+      } else if (!away || norm(home) === norm(away)) {
         M.teams = [cell(r, 'stadium') ?? home, cell(r, 'country') ?? home];
         M.stage = home;
       } else {
@@ -312,6 +319,15 @@ function parseChampionsLeague(book) {
         if (venue) M.venue = venue;
       }
       if (date) M.date = date;
+      // the result columns the sheet now has: Winner, Umpire, Man of the Match, Best Batsman, Best Bowler
+      const umpire = cell(r, 'umpire');
+      if (umpire) M.umpire = umpire;
+      const win = cell(r, 'winner');
+      if (win) M.winner = resolve(win) ?? win;
+      for (const [key, head] of [['mom', 'manofthematch'], ['bat', 'bestbatsman'], ['bowl', 'bestbowler']]) {
+        const v = cell(r, head);
+        if (v) M[key] = v;
+      }
       CL.matches.push(M);
     }
   }
@@ -322,6 +338,32 @@ function parseChampionsLeague(book) {
     const today = new Date();
     const t = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
     CL.status = t < Math.min(...days) ? 'Upcoming' : t > Math.max(...days) ? 'Completed' : 'Ongoing';
+  }
+  // the Grand Final has a winner: the league is over
+  if (CL.matches.some((m) => /grand final/i.test(m.stage ?? '') && m.winner)) CL.status = 'Completed';
+  // the awards block in the first column ("IOCF Champions League T20 2026 AWARDS": Award Name | Award Winner | Franchise Team | National Board | Award Credits)
+  let awards = 0;
+  for (let r = 1; r <= ws.maxRow; r++) {
+    const v = (s(ws.get(r, 1)) ?? '').toLowerCase();
+    if (v.startsWith('iocf') && v.includes('awards')) {
+      awards = r;
+      break;
+    }
+  }
+  if (awards) {
+    for (let r = awards + 2; r <= ws.maxRow; r++) {
+      const a = s(ws.get(r, 1));
+      if (!a) continue;
+      if (a.toLowerCase().startsWith('match awards')) break; // the per-match award list below is not a tournament award
+      const [B, C, D] = [2, 3, 4].map((c) => s(ws.get(r, c)));
+      const cred = ws.get(r, 5);
+      const A = { award: a };
+      if (B) A.winner = B;
+      if (C) A.team = C;
+      if (D) A.board = D;
+      if (isNum(cred)) A.credits = Math.trunc(cred);
+      CL.awards.push(A);
+    }
   }
   return CL;
 }
