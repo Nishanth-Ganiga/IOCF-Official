@@ -249,8 +249,8 @@ export type TradeBoardView = {
   roster: { key: string; name: string; reason: string | null }[]; boards: { slug: string; name: string }[]; requests: TradeRequest[]; incoming: number; limits: { min: number; max: number };
 };
 export type TradeAdminView = { window: TradeWindowInfo & { release: string }; requests: TradeRequest[]; counts: { signWaiting: number; releaseWaiting: number; tradesWaiting: number; tradesDone: number } };
-export type SeriesMatchDetails = Record<string, { umpire?: { name: string; board: string }; mom?: { key: string; name: string; board: string }; bat?: { key: string; name: string; board: string }; bowl?: { key: string; name: string; board: string } }>;
-export type SeriesMatchInput = { no: number; umpire?: string; mom?: string; bat?: string; bowl?: string };
+export type SeriesMatchDetails = Record<string, { winner?: { board?: string; draw?: boolean; name: string }; umpire?: { name: string; board: string }; mom?: { key: string; name: string; board: string }; bat?: { key: string; name: string; board: string }; bowl?: { key: string; name: string; board: string } }>;
+export type SeriesMatchInput = { no: number; winner?: string; umpire?: string; mom?: string; bat?: string; bowl?: string };
 export type SeriesMatchesView = {
   series: { id: string; name: string; type: string; boards: { slug: string; name: string; source: 'squad' | 'roster' }[] };
   fixtures: { no: number; final: boolean; date: string | null; teams: { slug: string; name: string }[] | null }[];

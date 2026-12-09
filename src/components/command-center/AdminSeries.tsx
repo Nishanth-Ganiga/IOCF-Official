@@ -258,7 +258,7 @@ export default function AdminSeries({ nav }: { nav: Nav }) {
               {(s.status === 'accepted' || s.status === 'completed') && (
                 <div className="mt-4 rounded-lg border border-white/10 p-3">
                   <button type="button" aria-expanded={detailsOpen === s.id} onClick={() => setDetailsOpen(detailsOpen === s.id ? '' : s.id)} className="text-xs font-bold tracking-[0.18em] text-[#c9a24b] hover:brightness-125">
-                    {detailsOpen === s.id ? 'HIDE MATCH DETAILS ▲' : 'MATCH DETAILS · UMPIRE, MAN OF THE MATCH, BEST BATSMAN, BEST BOWLER ▼'}
+                    {detailsOpen === s.id ? 'HIDE MATCH DETAILS ▲' : 'MATCH DETAILS · WINNER, UMPIRE, MAN OF THE MATCH, BEST BATSMAN, BEST BOWLER ▼'}
                   </button>
                   {detailsOpen === s.id && <SeriesMatchDetails id={s.id} />}
                 </div>

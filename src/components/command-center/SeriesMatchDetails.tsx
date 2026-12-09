@@ -4,7 +4,7 @@ import { errText } from './Iocf2Ui';
 
 const sel = 'mt-1 w-full rounded-lg border border-white/15 bg-ink px-2.5 py-2 text-sm text-bone outline-none focus:border-[#c9a24b]';
 const lab = 'block text-[10px] font-semibold tracking-[0.16em] text-smoke';
-type Row = { umpire: string; mom: string; bat: string; bowl: string };
+type Row = { winner: string; umpire: string; mom: string; bat: string; bowl: string };
 const day = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }) : '');
 
 /**
@@ -24,7 +24,7 @@ export default function SeriesMatchDetails({ id }: { id: string }) {
       setRows(Object.fromEntries(v.fixtures.map((f) => {
         const d = v.details[String(f.no)] ?? {};
         const p = (x?: { board: string; key: string }) => (x ? `${x.board}|${x.key}` : '');
-        return [f.no, { umpire: d.umpire?.name ?? '', mom: p(d.mom), bat: p(d.bat), bowl: p(d.bowl) }];
+        return [f.no, { winner: d.winner ? (d.winner.draw ? 'draw' : (d.winner.board ?? '')) : '', umpire: d.umpire?.name ?? '', mom: p(d.mom), bat: p(d.bat), bowl: p(d.bowl) }];
       })));
     }, (e) => setError(errText(e)));
   }, [id]);
@@ -51,13 +51,20 @@ export default function SeriesMatchDetails({ id }: { id: string }) {
 
   return (
     <div className="mt-3 space-y-3">
-      <p className="text-xs text-smoke">Choose the umpire and the three awards for each match, before or after it is played. The player lists show only the players of the boards in that match (the announced squad where there is one).</p>
+      <p className="text-xs text-smoke">Choose who won, the umpire and the three awards for each match, before or after it is played. The player lists show only the players of the boards in that match (the announced squad where there is one).</p>
       {view.fixtures.map((f) => (
         <div key={f.no} className="rounded-lg border border-white/10 bg-black/30 p-3">
           <p className="text-sm text-bone">
             <b>Match {f.no}</b>{f.final ? ' · Final' : ''} <span className="text-mist">{f.teams ? f.teams.map((t) => t.name).join(' vs ') : 'teams decided after the league matches'}{f.date ? ` · ${day(f.date)}` : ''}</span>
           </p>
-          <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <label className={lab}>WHO WON
+              <select value={rows[f.no]?.winner ?? ''} onChange={(e) => set(f.no, 'winner', e.target.value)} className={sel}>
+                <option value="">—</option>
+                {(f.teams ?? view.series.boards).map((b) => <option key={b.slug} value={b.slug}>{b.name}</option>)}
+                <option value="draw">Drawn / no result</option>
+              </select>
+            </label>
             <label className={lab}>UMPIRE
               <select value={rows[f.no]?.umpire ?? ''} onChange={(e) => set(f.no, 'umpire', e.target.value)} className={sel}>
                 <option value="">—</option>

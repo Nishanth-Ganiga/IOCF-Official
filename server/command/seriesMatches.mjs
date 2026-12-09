@@ -1,8 +1,9 @@
 // Match details of an announced series, entered by the IOCF administrator on the website (they used to be typed into the sheet's
-// "Series Squads & Matches Details" page): for every match the Umpire, Man of the Match, Best Batsman and Best Bowler.
+// "Series Squads & Matches Details" page): for every match the Winner, Umpire, Man of the Match, Best Batsman and Best Bowler.
 //
 //   GET /admin/series/:id/matches   the matches, what is saved, and the dropdown choices (umpires; the players of the boards in each match)
-//   PUT /admin/series/:id/matches   { matches: [{ no, umpire, mom, bat, bowl }] } — saved for the whole series at once
+//   PUT /admin/series/:id/matches   { matches: [{ no, winner, umpire, mom, bat, bowl }] } — saved for the whole series at once
+//                                   (`winner` is one of the two teams of the match, or 'draw' for a drawn / no-result match)
 //
 // The choices are checked here: an umpire must be an IOCF umpire; Man of the Match, Best Batsman and Best Bowler must be players of the
 // boards playing that match (the squad that board announced for the series if it announced one, otherwise its registered players). The
@@ -54,6 +55,11 @@ export async function handleSeriesMatches({ req, series, store, BOARDS, loadData
     if (!f) return fail(400, 'invalid', `Match ${m?.no} is not part of this series.`);
     const boards = f.teams ?? slugs; // the final has no fixed teams yet
     const entry = {};
+    if (m.winner) {
+      if (m.winner === 'draw') entry.winner = { draw: true, name: 'Drawn / no result' };
+      else if (boards.includes(m.winner)) entry.winner = { board: m.winner, name: nameOf(m.winner) };
+      else return fail(400, 'invalid', `Match ${f.no}: the winner must be ${f.teams ? f.teams.map(nameOf).join(' or ') : 'a board of this series'}, or drawn.`);
+    }
     if (m.umpire) {
       const u = umpires.find((x) => x.name === m.umpire);
       if (!u) return fail(400, 'invalid', `Match ${f.no}: ${m.umpire} is not an IOCF umpire.`);
