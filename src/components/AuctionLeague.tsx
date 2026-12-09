@@ -19,26 +19,30 @@ const SECTIONS = [
   { id: 'players', label: 'Registered Players' },
 ];
 
-/** The public Major League Cricket 2027 auction page: read only, nothing here edits anything (management is in the Command Center). */
-export default function AuctionMlc() {
+/**
+ * The public page of a franchise league auction (Major League Cricket 2027, Emirates Elite League 2027: the same format): read only, nothing
+ * here edits anything (the host board and the administrator manage it in the Command Center).
+ */
+export default function AuctionLeague({ name, hostName, route }: { name: string; hostName: string; route: string }) {
   const [data, setData] = useState<AuctionPublic | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    api.auctionPublic().then(setData, () => setFailed(true));
-  }, []);
+    setData(null);
+    (route.endsWith('emirates-elite-league-2027') ? api.auctionEelPublic() : api.auctionPublic()).then(setData, () => setFailed(true));
+  }, [route]);
 
   return (
     <div className="gutter pb-20">
       <nav aria-label="On this page" className="mb-6 flex flex-wrap gap-2">
         {SECTIONS.map((s) => (
-          <a key={s.id} href={`#/auction/major-league-cricket-2027`} onClick={(e) => { e.preventDefault(); document.getElementById(`mlc-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="rounded-full border border-white/15 px-4 py-1.5 text-xs font-semibold tracking-[0.12em] text-mist transition hover:border-[#c9a24b] hover:text-[#c9a24b]">
+          <a key={s.id} href={`#/auction/${route}`} onClick={(e) => { e.preventDefault(); document.getElementById(`mlc-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="rounded-full border border-white/15 px-4 py-1.5 text-xs font-semibold tracking-[0.12em] text-mist transition hover:border-[#c9a24b] hover:text-[#c9a24b]">
             {s.label.toUpperCase()}
           </a>
         ))}
       </nav>
 
       <div className="space-y-8">
-        <Fixed />
+        <Fixed name={name} hostName={hostName} />
         {failed && <p role="alert" className={`${card} text-sm text-crimson-2`}>The live auction details could not be loaded. Please refresh the page to try again.</p>}
         {!failed && !data && <p className="text-sm text-smoke" aria-busy="true">Loading the auction…</p>}
         {data && !data.ready && <p className={`${card} text-sm text-mist`}>The auction details will appear here once the auction has been set up.</p>}
@@ -49,14 +53,14 @@ export default function AuctionMlc() {
 }
 
 /** The fixed league facts, from the structure itself (never typed twice). */
-function Fixed() {
+function Fixed({ name, hostName }: { name: string; hostName: string }) {
   return (
     <>
       <section id="mlc-overview" className={`${card} scroll-mt-24`}>
         <h2 className={h2} style={{ color: GOLD }}>LEAGUE OVERVIEW</h2>
         <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
           {[
-            ['League', MLC.name], ['Hosted by', MLC.hostName], ['Format', `${MLC.format} Franchise League`],
+            ['League', name], ['Hosted by', hostName], ['Format', `${MLC.format} Franchise League`],
             ['Participating franchises', String(MLC.franchises)], ['Players per franchise', String(MLC.squadSize)], ['Total player capacity', `${TOTALS.squadPlaces} players`],
           ].map(([k, v]) => (
             <div key={k}><dt className="text-[10px] font-semibold tracking-[0.18em] text-smoke">{k.toUpperCase()}</dt><dd className="mt-1 font-display text-2xl text-bone">{v}</dd></div>

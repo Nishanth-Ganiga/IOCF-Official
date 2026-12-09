@@ -3,8 +3,7 @@ import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import { IocfHeader } from './IocfHome';
 import { BackButton } from './IocfPlayers';
-import AuctionEel from './AuctionEel';
-import AuctionMlc from './AuctionMlc';
+import AuctionLeague from './AuctionLeague';
 import SiteFooter from './SiteFooter';
 
 const GOLD = '#c9a24b';
@@ -59,13 +58,9 @@ export default function IocfAuction({ profileId, onSwitch }: { profileId: Profil
 
         {route ? (
           route.id === 'major-league-cricket-2027' ? (
-            <AuctionMlc />
-          ) : route.id === 'emirates-elite-league-2027' ? (
-            <AuctionEel />
+            <AuctionLeague name={route.title} hostName="USA Board" route={route.id} />
           ) : (
-            <section aria-label={route.title} className="gutter pb-20">
-              <p className="rounded-2xl border border-white/10 bg-ink-2 p-6 text-sm text-mist">Nothing has been added here yet.</p>
-            </section>
+            <AuctionLeague name={route.title} hostName="UAE Board" route={route.id} />
           )
         ) : (
           <section aria-label="Auction" className="gutter pb-20">

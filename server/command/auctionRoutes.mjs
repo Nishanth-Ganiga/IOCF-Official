@@ -96,11 +96,12 @@ export async function handleAuction({ req, who, store, BOARDS, json, fail, audit
     try {
       rows = await store.auctionList();
     } catch (err) {
-      if (err?.code === 'auction_missing') return json(200, { ready: false, teams: [] });
+      if (err?.code === 'auction_missing') return json(200, { ready: false, teams: [], franchises: [], players: [], announcements: [], status: 'not-started', totals: { signed: 0, picked: 0, squad: 0 } });
       throw err;
     }
     const teams = rows.filter((r) => r.kind === 'team-eel-2027').map((r) => r.data).sort((x, y) => x.slot - y.slot).map((t) => ({ slot: t.slot, name: t.name, logo: t.logo ?? null, captain: t.captainName ?? null, marquee: t.marqueeName ?? null, directSigning: directFor(rows.filter((r) => r.kind === 'direct-signing' && r.data.league === 'eel-2027' && r.data.status === 'accepted').map((r) => r.data), t.slot, BOARDS) }));
-    return json(200, { ready: true, teams }, { 'cache-control': 'public, max-age=20, s-maxage=20' });
+    // the same shape as Major League Cricket 2027's page (its franchises, players and results are filled in as the auction goes on)
+    return json(200, { ready: true, status: 'not-started', teams, franchises: [], players: [], announcements: [], totals: { signed: 0, picked: 0, squad: 0 } }, { 'cache-control': 'public, max-age=20, s-maxage=20' });
   }
 
   if (a !== 'auction' || b !== MLC.id) return null;

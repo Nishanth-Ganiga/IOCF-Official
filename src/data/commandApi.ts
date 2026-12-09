@@ -420,7 +420,7 @@ export const api = {
   franchiseDelete: (league: string, board: string) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/${board}`),
   franchiseReopen: (league: string, board: string) => request<{ ok: true }>('POST', `/admin/franchise/${league}/${board}/reopen`),
   /** Emirates Elite League 2027: the teams the UAE Board filled in. No sign-in needed. */
-  auctionEelPublic: () => request<{ ready: boolean; teams: AuctionTeam[] }>('GET', '/public/auction/eel-2027'),
+  auctionEelPublic: () => request<AuctionPublic>('GET', '/public/auction/eel-2027'),
   /** Major League Cricket 2027 – the public page's data. No sign-in needed. */
   auctionPublic: () => request<AuctionPublic>('GET', '/public/auction/mlc-2027'),
   /** The management view and its changes: the IOCF administrator and the USA Board only (the server refuses everyone else). */
