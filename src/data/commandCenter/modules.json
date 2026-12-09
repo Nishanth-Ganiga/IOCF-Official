@@ -49,6 +49,13 @@
   "icon": "credits"
  },
  {
+  "id": "trade-window",
+  "title": "Trade Window",
+  "description": "The IOCF 2.0 Trade Window, 15 to 20 December 2026: sign a new player, trade with another board, release a player.",
+  "status": "active",
+  "icon": "credits"
+ },
+ {
   "id": "franchise-updates",
   "title": "All Franchise League Updates",
   "description": "Franchise league updates for your board: register and send your players for Major League Cricket 2027 and Emirates Elite League 2027.",

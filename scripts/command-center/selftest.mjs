@@ -138,7 +138,7 @@ check('a wrong password on an inactive account does NOT reveal it is inactive', 
 check('the administrator account cannot be deactivated', (await call('PATCH', `admin/accounts/${admin.accountId}`, { cookie: adm.cookie, body: { status: 'inactive' } })).status === 400);
 check('admin reactivates India', (await call('PATCH', `admin/accounts/${cred('India').accountId}`, { cookie: adm.cookie, body: { status: 'active' } })).status === 200 && (await login('board', cred('India'))).r.status === 200);
 const ov = (await call('GET', 'admin/overview', { cookie: adm.cookie })).body;
-check('overview counts are right', ov.totalBoards === 25 && ov.totalAccounts === 26 && ov.activeBoardAccounts === 25 && ov.inactiveBoardAccounts === 0 && ov.availableModules === 6);
+check('overview counts are right', ov.totalBoards === 25 && ov.totalAccounts === 26 && ov.activeBoardAccounts === 25 && ov.inactiveBoardAccounts === 0 && ov.availableModules === 7);
 await call('PATCH', `admin/accounts/${cred('Spain').accountId}`, { cookie: adm.cookie, body: { status: 'inactive' } });
 check('overview counts inactive boards', (await call('GET', 'admin/overview', { cookie: adm.cookie })).body.inactiveBoardAccounts === 1);
 const list = (await call('GET', 'admin/accounts', { cookie: adm.cookie })).body;
@@ -188,10 +188,10 @@ check('the account list now shows Japan as active and the others as having no lo
 console.log('\n— 7/8. modules —');
 const nz2 = await login('board', cred('New Zealand'));
 const dash = await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie });
-check('Series Announcement, Fixtures & Scheduling, Board Credits, Build a Stadium and IOCF 2.0 are the active modules', MODULES.filter((m) => m.status === 'active' && !m.boards).map((m) => m.id).join() === 'series-announcement,fixtures,credits,stadiums,iocf2,franchise-updates' && dash.body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2,franchise-updates');
+check('Series Announcement, Fixtures & Scheduling, Board Credits, Build a Stadium and IOCF 2.0 are the active modules', MODULES.filter((m) => m.status === 'active' && !m.boards).map((m) => m.id).join() === 'series-announcement,fixtures,credits,stadiums,iocf2,trade-window,franchise-updates' && dash.body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2,trade-window,franchise-updates');
 check('coming-soon modules cannot be switched on', (await call('PUT', 'admin/boards/new-zealand/modules', { cookie: adm.cookie, body: { moduleId: 'squads', enabled: true } })).status === 400);
 await call('PUT', 'admin/boards/new-zealand/modules', { cookie: adm.cookie, body: { moduleId: 'series-announcement', enabled: false } });
-check('admin can switch a module off for one board only', (await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie })).body.modules.join() === 'fixtures,credits,stadiums,iocf2,franchise-updates' && (await call('GET', 'boards/india/dashboard', { cookie: (await login('board', cred('India'))).cookie })).body.modules.length === 6);
+check('admin can switch a module off for one board only', (await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie })).body.modules.join() === 'fixtures,credits,stadiums,iocf2,trade-window,franchise-updates' && (await call('GET', 'boards/india/dashboard', { cookie: (await login('board', cred('India'))).cookie })).body.modules.length === 7);
 
 console.log('\n— 10. password reset —');
 const before = cred('Pakistan');
@@ -458,7 +458,7 @@ check('the admin overview works on the single table', ot_ov.totalBoards === 25 &
 const ot_setT = await ot_tcall('PUT', 'admin/boards/portugal/account', { cookie: ot_adm4.cookie, body: { username: 'portugal.boss', password: 'Admin-Set-1' } });
 check('Board Accounts (admin tile) can set a login in the table', ot_setT.status === 200 && (await ot_tlogin('board', 'portugal.boss', 'Admin-Set-1')).r.status === 200);
 check('module switches say they need the full setup instead of failing silently', (await ot_tcall('PUT', 'admin/boards/portugal/modules', { cookie: ot_adm4.cookie, body: { moduleId: 'series-announcement', enabled: false } })).status === 501);
-check('board dashboards still load their modules', (await ot_tcall('GET', 'boards/portugal/dashboard', { cookie: ot_adm4.cookie })).body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2,franchise-updates');
+check('board dashboards still load their modules', (await ot_tcall('GET', 'boards/portugal/dashboard', { cookie: ot_adm4.cookie })).body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2,trade-window,franchise-updates');
 
 // nothing configured
 const ot_empty = ot_makeSupabase({});
@@ -1104,6 +1104,54 @@ console.log('\n— Series Announcement —');
           check('the administrator sees every request and its outcome, the waiting count, and can reset one; boards cannot', aDir.direct.length === 2 && aDir.direct.find((x) => x.slot === 1).status === 'accepted' && aDir.direct.find((x) => x.slot === 2).status === 'pending' && aDir.direct.find((x) => x.slot === 2).history.length === 2 && (await sCall('GET', 'admin/overview', { cookie: cAdm })).body.directSigningsWaiting === 1 && (await sCall('DELETE', 'admin/franchise/mlc-2027/direct/1', { cookie: cUs3 })).status === 403 && (await sCall('DELETE', 'admin/franchise/mlc-2027/direct/1', { cookie: cAdm })).status === 200 && (await D('GET', '', undefined, cUs3)).body.teams.find((t) => t.slot === 1).signing === null);
           const eT = await D('POST', '1', { board: 'england', player: free[1] }, cUae3, 'uae', 'eel-2027');
           check('the same works for Emirates Elite League 2027 and the UAE Board', eT.status === 201 && (await sCall('GET', 'boards/england/franchise/requests', { cookie: cEng })).body.requests.some((x) => x.league === 'eel-2027'));
+        }
+        // IOCF 2.0 Trade Window (15–20 December 2026): new players, trades between boards, releases
+        {
+          const at = async (iso) => { t0 = Date.parse(iso); return { eng: await sLogin('board', sc('England')), ind: await sLogin('board', sc('India')), pak: await sLogin('board', sc('Pakistan')), adm: await sLogin('admin', sCreds.find((c) => c.username === 'iocf.admin')) }; };
+          const TW = (m, tail, body, cookie, board = 'england') => sCall(m, `boards/${board}/trade${tail ? `/${tail}` : ''}`, { body, cookie });
+          const IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+          let k = await at('2026-12-14T08:00:00Z');
+          const before = (await TW('GET', '', undefined, k.eng)).body;
+          check('before 15 December the Trade Window is disabled for boards (the page says so) and the server refuses every action', before.canEdit === false && before.window.state === 'before' && /15 December 2026/.test(before.window.notice) && (await TW('POST', 'sign', { name: 'New Guy', photo: IMG, thumb: IMG }, k.eng)).body.error.code === 'trade_closed' && (await TW('POST', 'release', { player: before.roster[0].key }, k.eng)).status === 403 && (await TW('POST', 'from', { board: 'india', player: 'x', credits: 5000 }, k.eng)).status === 403);
+          k = await at('2026-12-16T08:00:00Z');
+          const w = (await TW('GET', '', undefined, k.eng)).body;
+          const mine = w.roster.map((p) => p.key);
+          const theirs = (await TW('GET', 'players/india', undefined, k.eng)).body.players.map((p) => p.key);
+          check('inside the window a board sees the four options\' data: its players, the other boards (not itself), the credit limits', w.canEdit === true && w.window.state === 'open' && w.boards.length === 24 && !w.boards.some((b) => b.slug === 'england') && w.limits.min === 1000 && w.limits.max === 200000 && mine.length > 3 && theirs.length > 3 && (await TW('GET', 'players/england', undefined, k.eng)).status === 400);
+          // 1. Sign New Player
+          check('Sign New Player needs a name and a picture (an image of a sensible size); it goes to the administrator; a name cannot be sent twice', (await TW('POST', 'sign', { name: 'N', photo: IMG, thumb: IMG }, k.eng)).status === 400 && (await TW('POST', 'sign', { name: 'New Guy', photo: 'http://x/y.png', thumb: IMG }, k.eng)).status === 400 && (await TW('POST', 'sign', { name: 'New Guy', thumb: IMG }, k.eng)).status === 400 && (await TW('POST', 'sign', { name: 'New Guy', photo: IMG, thumb: IMG }, k.eng)).status === 201 && (await TW('POST', 'sign', { name: 'new guy', photo: IMG, thumb: IMG }, k.eng)).status === 409);
+          const adm1 = (await sCall('GET', 'admin/trade', { cookie: k.adm })).body;
+          const sg = adm1.requests.find((r) => r.type === 'sign');
+          check('the administrator sees it (with the small picture, the full one on request), counts it, and only the administrator can approve', sg.playerName === 'New Guy' && sg.boardName === 'England' && sg.status === 'pending' && sg.thumb === IMG && adm1.counts.signWaiting === 1 && (await sCall('GET', `admin/trade/${sg.id}/photo`, { cookie: k.adm })).body.photo === IMG && (await sCall('GET', 'admin/trade', { cookie: k.eng })).status === 403 && (await sCall('POST', `admin/trade/${sg.id}/approve`, { cookie: k.eng })).status === 403 && (await sCall('GET', 'admin/overview', { cookie: k.adm })).body.tradeWaiting === 1 && (await sCall('POST', `admin/trade/${sg.id}/approve`, { cookie: k.adm })).status === 200 && (await sCall('POST', `admin/trade/${sg.id}/approve`, { cookie: k.adm })).status === 409 && (await TW('GET', '', undefined, k.eng)).body.requests.find((r) => r.id === sg.id).status === 'approved');
+          // 2. Trade from Another Board
+          const askF = (credits, player = theirs[0], cookie = k.eng) => TW('POST', 'from', { board: 'india', player, credits }, cookie);
+          check('Trade from Another Board: the credits must be 1,000 to 200,000, the player must be that board\'s, and not your own board', (await askF(999)).status === 400 && (await askF(200001)).status === 400 && (await askF(2500.5)).status === 400 && (await askF(5000, mine[0])).status === 400 && (await TW('POST', 'from', { board: 'england', player: mine[0], credits: 5000 }, k.eng)).status === 400 && (await TW('POST', 'from', { board: 'nowhere', player: theirs[0], credits: 5000 }, k.eng)).status === 400);
+          check('the request goes to the other board, which sees it with a badge; nobody else can answer it; the requester cannot accept its own request', (await askF(1000)).status === 201 && (await sCall('GET', 'boards/india/dashboard', { cookie: k.ind })).body.tradeRequests === 1 && (await TW('GET', '', undefined, k.ind, 'india')).body.incoming === 1 && (await TW('GET', '', undefined, k.pak, 'india')).status === 403);
+          const rq = (await TW('GET', '', undefined, k.ind, 'india')).body.requests.find((r) => r.type === 'from');
+          check('Trade from: the other board accepts and the trade is successful; a request cannot be answered twice; the player is then not available again', rq.buyer === 'england' && rq.seller === 'india' && rq.credits === 1000 && (await TW('POST', `${rq.id}/accept`, undefined, k.eng)).status === 404 && (await TW('POST', `${rq.id}/accept`, undefined, k.pak, 'india')).status === 403 && (await TW('POST', `${rq.id}/accept`, undefined, k.ind, 'india')).status === 200 && (await TW('POST', `${rq.id}/reject`, undefined, k.ind, 'india')).status === 409 && (await askF(5000)).status === 400 && (await TW('GET', '', undefined, k.eng)).body.requests.find((r) => r.id === rq.id).status === 'accepted');
+          // 3. Trade to Another Board
+          const askT = (credits, player = mine[0], cookie = k.eng) => TW('POST', 'to', { board: 'india', player, credits }, cookie);
+          check('Trade to Another Board: the player must be one of your own, and the credits 1,000 to 200,000', (await askT(500)).status === 400 && (await askT(3000, theirs[1])).status === 400 && (await askT(3000)).status === 201);
+          const rt = (await TW('GET', '', undefined, k.ind, 'india')).body.requests.find((r) => r.type === 'to');
+          check('Trade to: the buyer is the other board, who pays the credits; it can reject with a reason; the requester can see the outcome, and withdraw a waiting request', rt.buyer === 'india' && rt.seller === 'england' && (await TW('POST', `${rt.id}/reject`, { reason: 'No room' }, k.ind, 'india')).status === 200 && (await TW('GET', '', undefined, k.eng)).body.requests.find((r) => r.id === rt.id).reason === 'No room' && (await askT(4000)).status === 201 && await (async () => { const r2 = (await TW('GET', '', undefined, k.eng)).body.requests.find((r) => r.type === 'to' && r.status === 'pending'); return (await TW('DELETE', r2.id, undefined, k.ind, 'india')).status === 404 && (await TW('DELETE', r2.id, undefined, k.eng)).status === 200 && (await TW('POST', `${r2.id}/accept`, undefined, k.ind, 'india')).status === 409; })());
+          // 4. Release Player
+          check('Release Player: one of your own players goes to the administrator; a player in a trade cannot be released', (await TW('POST', 'release', { player: theirs[2] }, k.eng)).status === 400 && (await TW('POST', 'release', { player: 'not-a-player' }, k.eng)).status === 400 && (await TW('POST', 'release', { player: mine[1] }, k.eng)).status === 201);
+          const rl = (await sCall('GET', 'admin/trade', { cookie: k.adm })).body.requests.find((r) => r.type === 'release');
+          check('the administrator approves or rejects a release; a trade between boards is not the administrator\'s to approve', rl.playerName && (await sCall('POST', `admin/trade/${rl.id}/reject`, { cookie: k.adm, body: { reason: 'Keep him' } })).status === 200 && (await TW('GET', '', undefined, k.eng)).body.requests.find((r) => r.id === rl.id).reason === 'Keep him' && (await sCall('POST', `admin/trade/${rq.id}/approve`, { cookie: k.adm })).status === 400);
+          const adm2 = (await sCall('GET', 'admin/trade', { cookie: k.adm })).body;
+          check('the administrator sees every request: the trade with its credits and both boards, the rejected trade and release', adm2.requests.length >= 5 && adm2.counts.tradesDone === 1 && adm2.requests.find((r) => r.id === rq.id).sellerName === 'India' && adm2.requests.find((r) => r.id === rq.id).buyerName === 'England' && adm2.requests.find((r) => r.id === rq.id).credits === 1000);
+          // the release deadline: before 19 December; trades go on until the 20th
+          k = await at('2026-12-18T18:00:00Z'); // 18 Dec 23:30 India time: still before the 19th
+          check('a release is still accepted late on 18 December (India time)', (await TW('POST', 'release', { player: mine[2] }, k.eng)).status === 201);
+          k = await at('2026-12-18T18:45:00Z'); // 19 Dec 00:15 India time
+          const lateRel = await TW('POST', 'release', { player: mine[3] }, k.eng);
+          check('from 19 December a release is refused (the page says why), but trades are still open until the 20th, and the administrator is not blocked', lateRel.status === 403 && lateRel.body.error.code === 'release_closed' && (await TW('GET', '', undefined, k.eng)).body.window.release.open === false && (await TW('POST', 'to', { board: 'pakistan', player: mine[3], credits: 1500 }, k.eng)).status === 201 && (await TW('POST', 'release', { player: mine[4] }, k.adm)).status === 201);
+          k = await at('2026-12-20T18:29:00Z'); // 20 Dec 23:59 India time
+          check('the window is still open at the end of 20 December', (await TW('GET', '', undefined, k.eng)).body.canEdit === true);
+          k = await at('2026-12-20T18:31:00Z'); // 21 Dec 00:01 India time
+          const pk = (await TW('GET', '', undefined, k.pak, 'pakistan')).body.requests.find((r) => r.type === 'to' && r.status === 'pending');
+          check('after 20 December everything is closed for boards: no new request, no answer to a waiting one; the administrator still can', (await TW('GET', '', undefined, k.eng)).body.canEdit === false && (await TW('POST', 'sign', { name: 'Late Guy', photo: IMG, thumb: IMG }, k.eng)).status === 403 && (await TW('POST', `${pk.id}/accept`, undefined, k.pak, 'pakistan')).status === 403 && (await TW('POST', 'sign', { name: 'Late Guy', photo: IMG, thumb: IMG }, k.adm)).status === 201);
+          check('the administrator can remove a request', (await sCall('DELETE', `admin/trade/${pk.id}`, { cookie: k.adm })).status === 200 && (await sCall('DELETE', `admin/trade/${pk.id}`, { cookie: k.adm })).status === 404 && (await sCall('DELETE', `admin/trade/${rq.id}`, { cookie: k.eng })).status === 403);
         }
         t0 = savedClock;
       }

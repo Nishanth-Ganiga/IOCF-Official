@@ -56,6 +56,7 @@ import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
 import { handleAuction } from './auctionRoutes.mjs';
 import { franchiseAttention, handleFranchise } from './franchiseRoutes.mjs';
 import { directIncoming, directPendingAll } from './directRoutes.mjs';
+import { handleTrade, tradeAdminWaiting, tradeIncoming } from './tradeRoutes.mjs';
 const MLC_HOST = 'usa';
 import { leadersProblem, squadEntries, squadLimits, squadProblem } from '../../src/data/commandCenter/squads.mjs';
 import { MAX_PENDING, STADIUM_COST, STADIUM_LEVEL, countryOf, newRequest, noticeFor, stadiumLists, takenNames, toApi as stadiumToApi, validateRequest } from './stadiums.mjs';
@@ -122,6 +123,12 @@ const ACTIONS = {
   franchise_list_submitted: 'Franchise league player list sent',
   franchise_list_reopened: 'Franchise league player list reopened',
   franchise_list_deleted: 'Franchise league player list deleted',
+  trade_requested: 'Trade window request sent',
+  trade_accepted: 'Trade accepted',
+  trade_rejected: 'Trade window request rejected',
+  trade_approved: 'Trade window request approved',
+  trade_cancelled: 'Trade window request withdrawn',
+  trade_removed: 'Trade window request removed',
   direct_signing_requested: 'Direct signing requested',
   direct_signing_accepted: 'Direct signing accepted',
   direct_signing_rejected: 'Direct signing rejected',
@@ -402,6 +409,12 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
         return json(200, { key: entry.key, name: entry.name, title: entry.title, uploadedAt: entry.uploaded_at, players: decodeStats(entry, BOARDS) });
       }
 
+      // IOCF 2.0 Trade Window (15–20 December 2026): new players, trades between boards, releases (server/command/tradeRoutes.mjs)
+      if ((a === 'admin' && b === 'trade') || (a === 'boards' && b && c === 'trade')) {
+        const out = await handleTrade({ req, who, store, BOARDS, loadDataset, json, fail, audit, now, moduleOn: async (slug) => (await enabledModules(slug)).includes('trade-window') });
+        if (out) return out;
+      }
+
       // Major League Cricket 2027 auction management: the IOCF administrator and the USA Board only (server/command/auctionRoutes.mjs)
       if (a === 'auction') {
         const out = await handleAuction({ req, who, store, BOARDS, json, fail, audit, now, hostModuleOn: async () => (await enabledModules(MLC_HOST)).includes('mlc-auction') });
@@ -435,6 +448,8 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           salaryActions: await pspAttention(store, { board: board.slug }),
           // Direct Signing requests waiting for this board's answer (a badge on All Franchise League Updates)
           franchiseRequests: await directIncoming(store, board.slug),
+          // Trade Window requests waiting for this board's answer
+          tradeRequests: await tradeIncoming(store, board.slug),
           // series invitations waiting for this board (shown as a badge); 0 if the series table is not set up yet
           invitations: await (async () => {
             try {
@@ -665,6 +680,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
             pendingSalaryRequests: await pspAttention(store),
             franchiseListsSent: await franchiseAttention(store),
             directSigningsWaiting: await directPendingAll(store),
+            tradeWaiting: await tradeAdminWaiting(store),
             pendingStadiumRequests: await store.stadiumList().then((rows) => rows.filter((x) => x.status === 'pending').length, () => 0),
             recentActivity: recent.map((r) => ({ at: r.at, action: r.action, label: actionLabel(r.action), actor: r.actor, target: r.target })),
           });

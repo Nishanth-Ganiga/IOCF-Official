@@ -113,6 +113,19 @@ export default function AdminDashboard({ user, nav, onSignOut }: { user: CcUser;
             </button>
           </li>
           <li>
+            <button type="button" onClick={() => nav('trade')} className="group block h-full w-full rounded-2xl border border-[#c9a24b]/60 bg-ink-2 p-5 text-left transition-[transform,border-color] duration-300 hover:-translate-y-0.5 hover:border-[#c9a24b]">
+              <span className="flex items-start justify-between gap-3">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#c9a24b] text-[#c9a24b]">
+                  <ModuleIcon icon="credits" className="h-7 w-7" />
+                </span>
+                <span className="rounded-full border border-[#c9a24b] px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.18em] text-[#c9a24b]">{overview?.tradeWaiting ? `${overview.tradeWaiting} WAITING` : 'ADMIN'}</span>
+              </span>
+              <span className="mt-4 block font-display text-2xl tracking-wide text-bone">TRADE WINDOW</span>
+              <span className="mt-1.5 block text-sm leading-relaxed text-mist">15 to 20 December 2026: new players and releases to approve, and every trade between boards, with its credits and outcome.</span>
+              <span className="mt-4 block text-xs font-semibold tracking-[0.2em] text-[#c9a24b] transition group-hover:translate-x-1">OPEN →</span>
+            </button>
+          </li>
+          <li>
             <button type="button" onClick={() => nav('franchise')} className="group block h-full w-full rounded-2xl border border-[#c9a24b]/60 bg-ink-2 p-5 text-left transition-[transform,border-color] duration-300 hover:-translate-y-0.5 hover:border-[#c9a24b]">
               <span className="flex items-start justify-between gap-3">
                 <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#c9a24b] text-[#c9a24b]">

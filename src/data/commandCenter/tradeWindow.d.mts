@@ -1,0 +1,10 @@
+export const TRADE: { opens: string; closes: string; releaseBefore: string; opensLabel: string; closesLabel: string; releaseLabel: string; minCredits: number; maxCredits: number };
+export function tradeState(t: number): 'before' | 'open' | 'closed';
+export const releaseOpen: (t: number) => boolean;
+export const tradeNotice: (state: string) => string;
+export const releaseNotice: (t: number) => string;
+export function creditsProblem(n: number): string | null;
+export const TYPES: { id: 'sign' | 'from' | 'to' | 'release'; label: string }[];
+export const typeLabel: (id: string) => string;
+export const MAX_PHOTO_CHARS: number;
+export const MAX_THUMB_CHARS: number;
