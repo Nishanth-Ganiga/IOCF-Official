@@ -38,7 +38,10 @@ export function leadersProblem(keys, captain, viceCaptain) {
 
 /** The squad as stored: [{ key, name }] with role 'captain' / 'vice-captain' on the leaders. */
 export function squadEntries(keys, names, captain, viceCaptain) {
-  return (Array.isArray(keys) ? keys : []).map((key) => ({ key, name: names.get(key), ...(key === captain ? { role: 'captain' } : key === viceCaptain ? { role: 'vice-captain' } : {}) }));
+  // (kept in alphabetical order, so a squad is easy to read wherever it is shown)
+  return (Array.isArray(keys) ? keys : [])
+    .map((key) => ({ key, name: names.get(key), ...(key === captain ? { role: 'captain' } : key === viceCaptain ? { role: 'vice-captain' } : {}) }))
+    .sort((a, b) => String(a.name ?? a.key).localeCompare(String(b.name ?? b.key), 'en', { sensitivity: 'base' }));
 }
 
 /**

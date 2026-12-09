@@ -133,7 +133,7 @@ export function Facts({ s, you, full }: { s: Series; you: string; full?: boolean
     [s.opponents.length > 1 ? 'Opponents' : 'Opponent', s.opponents.map((o) => (s.status !== 'accepted' && s.opponents.length > 1 ? `${o.name}${o.accepted ? ' ✓' : ''}` : o.name)).join(', ')],
     ['Matches', String(s.matches)],
     ...(s.perDay === 2 ? ([['Matches per day', '2 (a pair of matches each day)']] as [string, string][]) : []),
-    ...Object.entries(s.squads ?? {}).map(([slug, list]): [string, string] => [`Squad · ${slug === s.host.slug ? s.host.name : (s.opponents.find((o) => o.slug === slug)?.name ?? slug)}`, `${list.length} players: ${list.map((p) => p.name + (p.role === 'captain' ? ' (C)' : p.role === 'vice-captain' ? ' (VC)' : '')).join(', ')}`]),
+    ...Object.entries(s.squads ?? {}).map(([slug, list]): [string, string] => [`Squad · ${slug === s.host.slug ? s.host.name : (s.opponents.find((o) => o.slug === slug)?.name ?? slug)}`, `${list.length} players: ${[...list].sort((x, y) => x.name.localeCompare(y.name, 'en', { sensitivity: 'base' })).map((p) => p.name + (p.role === 'captain' ? ' (C)' : p.role === 'vice-captain' ? ' (VC)' : '')).join(', ')}`]),
     ['Bet amount', money(s.bet)],
     ['Format', formatLabel(s)],
     ...(s.result ? ([['Result', `${s.result.winner ? `${s.result.winner.name} won the series` : 'Series drawn'}${s.result.note ? ` · ${s.result.note}` : ''}`]] as [string, string][]) : []),
@@ -373,7 +373,7 @@ export function SquadPicker({ hl, roster, busy = [], value, captain, vice, onCha
       {value.length > 0 && <p className="mt-2 text-xs text-smoke">Press <b>C</b> beside a player to make him captain and <b>VC</b> for vice-captain (optional). Captain: <b className="text-bone">{captain ? byKey.get(captain) : 'not chosen'}</b> · Vice-captain: <b className="text-bone">{vice ? byKey.get(vice) : 'not chosen'}</b></p>}
       {value.length > 0 && (
         <ol className="mt-3 grid gap-2 sm:grid-cols-2">
-          {value.map((k, i) => (
+          {[...value].sort((x, y) => (byKey.get(x) ?? x).localeCompare(byKey.get(y) ?? y, 'en', { sensitivity: 'base' })).map((k, i) => (
             <li key={k} className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm text-bone">
               <span>
                 <span className="mr-2 text-smoke">{i + 1}.</span>
