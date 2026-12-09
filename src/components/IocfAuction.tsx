@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { COMMAND_CENTER_ENABLED } from '../data/features';
 import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import { IocfHeader } from './IocfHome';
@@ -29,11 +28,10 @@ const navigate = (id?: string) => {
 
 const tile = 'group flex h-full w-full flex-col items-start gap-3 rounded-2xl border border-white/10 bg-ink-2 p-6 text-left transition duration-300 hover:-translate-y-0.5 hover:border-[#c9a24b]/60';
 
-/** The Auction profile: Major League Cricket 2027, Emirates Elite League 2027 and the IOCF Admin login. */
+/** The Auction profile: Major League Cricket 2027 and Emirates Elite League 2027. */
 export default function IocfAuction({ profileId, onSwitch }: { profileId: ProfileId; onSwitch: (id: ProfileId) => void }) {
   const { scrollTo } = useSmoothScroll();
   const [route, setRoute] = useState(readRoute);
-  const [note, setNote] = useState('');
   useEffect(() => {
     const on = () => setRoute(readRoute());
     window.addEventListener('hashchange', on);
@@ -43,11 +41,6 @@ export default function IocfAuction({ profileId, onSwitch }: { profileId: Profil
     scrollTo(0, { offset: 0 });
   }, [route, scrollTo]);
   const links = [{ id: 'top', label: 'Auction' }];
-  const adminLogin = () => {
-    // staff sign in through the Command Center; a public build has no sign-in form at all (see data/features.ts)
-    if (COMMAND_CENTER_ENABLED) onSwitch('command-center');
-    else setNote('IOCF Admin sign-in is not available on this website. Staff sign in at the IOCF admin website.');
-  };
 
   return (
     <>
@@ -87,16 +80,7 @@ export default function IocfAuction({ profileId, onSwitch }: { profileId: Profil
                   </button>
                 </li>
               ))}
-              <li>
-                <button type="button" onClick={adminLogin} className={tile}>
-                  <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>ADMINISTRATORS</span>
-                  <span className="font-display text-2xl tracking-wide text-bone">IOCF ADMIN LOGIN</span>
-                  <span className="text-sm leading-relaxed text-mist">Sign in as an IOCF administrator.</span>
-                  <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>SIGN IN →</span>
-                </button>
-              </li>
             </ul>
-            {note && <p role="status" className="mt-4 rounded-xl border border-[#c9a24b]/50 bg-[#c9a24b]/10 px-4 py-3 text-sm text-bone">{note}</p>}
           </section>
         )}
         <SiteFooter />
