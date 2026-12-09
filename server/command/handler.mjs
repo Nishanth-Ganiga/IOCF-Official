@@ -57,6 +57,7 @@ import { handleAuction } from './auctionRoutes.mjs';
 import { franchiseAttention, handleFranchise } from './franchiseRoutes.mjs';
 import { directIncoming, directPendingAll } from './directRoutes.mjs';
 import { handleSeriesMatches, smKey } from './seriesMatches.mjs';
+import { istDay as istDayOf, matchesOn, validDate } from './todayMatches.mjs';
 import { handleTrade, tradeAdminWaiting, tradeIncoming } from './tradeRoutes.mjs';
 const MLC_HOST = 'usa';
 import { leadersProblem, squadEntries, squadLimits, squadProblem } from '../../src/data/commandCenter/squads.mjs';
@@ -667,6 +668,17 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       if (a === 'admin') {
         if (who.role !== 'admin') return fail(403, 'forbidden', 'Administrator access is required.');
 
+        // Today's Matches: every match scheduled on a day (default today, India time), with its boards, stadium, format and details
+        if (b === 'today' && !d && method === 'GET') {
+          if (c && !validDate(c)) return fail(400, 'invalid', 'Choose a valid date.');
+          const date = c ?? istDayOf(now());
+          const rows = await store.auctionList().catch(() => []);
+          const smatch = new Map(rows.filter((r) => r.kind === 'series-match').map((r) => [r.data.seriesId, r.data.matches]));
+          const dataset = await loadDataset().catch(() => null);
+          const found = matchesOn(date, { series: await store.seriesList(), smatch, dataset, BOARDS });
+          return json(200, { date, today: istDayOf(now()), ...found });
+        }
+
         if (b === 'overview' && method === 'GET') {
           const accounts = await store.list();
           const boardAccounts = accounts.filter((x) => x.role === 'board');
@@ -683,6 +695,14 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
             franchiseListsSent: await franchiseAttention(store),
             directSigningsWaiting: await directPendingAll(store),
             tradeWaiting: await tradeAdminWaiting(store),
+            matchesToday: await (async () => {
+              try {
+                const found = matchesOn(istDayOf(now()), { series: await store.seriesList(), dataset: await loadDataset().catch(() => null), BOARDS });
+                return found.series.length + found.leagues.length;
+              } catch {
+                return 0;
+              }
+            })(),
             pendingStadiumRequests: await store.stadiumList().then((rows) => rows.filter((x) => x.status === 'pending').length, () => 0),
             recentActivity: recent.map((r) => ({ at: r.at, action: r.action, label: actionLabel(r.action), actor: r.actor, target: r.target })),
           });

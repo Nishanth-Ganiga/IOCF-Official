@@ -132,6 +132,7 @@ export type Overview = {
   /** Build a Stadium requests waiting for a decision. */
   pendingStadiumRequests?: number;
   franchiseListsSent?: number;
+  matchesToday?: number;
   tradeWaiting?: number;
   directSigningsWaiting?: number;
   /** IOCF 2.0 salary requests waiting for a decision. */
@@ -258,6 +259,11 @@ export type SeriesMatchesView = {
   players: Record<string, { key: string; name: string }[]>;
   details: SeriesMatchDetails;
 };
+export type TodayMatches = {
+  date: string; today: string;
+  series: { seriesId: string; series: string; type: string; no: number; of: number; home: { slug: string; name: string; squad: number }; away: { slug: string; name: string; squad: number }; hostBoard: string; stadium: string | null; format: string; bet: number; perDay: number; seriesDates: string[]; resultRecorded: boolean; umpire: string | null; winner: string | null }[];
+  leagues: { league: string; short: string | null; leagueStatus: string; no: number; of: number; stage: string | null; teams: string[]; venue: string | null; umpire: string | null; winner: string | null; played: boolean }[];
+};
 export type MlcTeam = { slot: number; name: string; logo: string | null; captain: string | null; captainName: string | null; marquee: string | null; marqueeName: string | null; updatedAt: number | null; updatedBy: string | null };
 export type MlcTeamsView = { roster: { key: string; name: string }[]; slots: number; teams: MlcTeam[]; canEdit: boolean };
 export type FranchiseAdmin = {
@@ -356,6 +362,8 @@ export const api = {
   /** Match details of a series (umpire, Man of the Match, Best Batsman, Best Bowler): the matches, what is saved and the dropdown choices. Administrator only. */
   seriesMatches: (id: string) => request<SeriesMatchesView>('GET', `/admin/series/${encodeURIComponent(id)}/matches`),
   saveSeriesMatches: (id: string, matches: SeriesMatchInput[]) => request<{ details: SeriesMatchDetails }>('PUT', `/admin/series/${encodeURIComponent(id)}/matches`, { matches }),
+  /** Today's Matches (or the matches of another date, YYYY-MM-DD): every match scheduled that day. Administrator only. */
+  adminToday: (date?: string) => request<TodayMatches>('GET', `/admin/today${date ? `/${date}` : ''}`),
   adminSeries: () => request<{ series: Series[] }>('GET', '/admin/series').then((r) => r.series),
   deleteSeries: (id: string) => request<{ ok: true }>('DELETE', `/admin/series/${encodeURIComponent(id)}`),
   fixtures: (slug: string) => request<{ today: string; matches: CalendarMatch[] }>('GET', `/boards/${encodeURIComponent(slug)}/fixtures`),

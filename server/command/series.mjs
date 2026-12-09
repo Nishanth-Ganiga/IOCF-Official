@@ -86,7 +86,7 @@ export function busyOn(all, slug, t, range, exceptId) {
 const clean = (v) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** Checks the form a chairman sent. Returns { value } (the series fields) or { error }. */
-const istDay = (t) => new Date(t + IST_MS).toISOString().slice(0, 10);
+export const istDay = (t) => new Date(t + IST_MS).toISOString().slice(0, 10);
 const validDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
 
 /**
