@@ -17,6 +17,35 @@ const BADGE: Record<Series['status'], { text: string; color: string }> = {
 /** The Active view holds series still waiting or accepted; a series moves to Completed when its result is recorded. */
 const inFilter = (s: Series, f: Filter) => (f === 'all' || f === 'records' ? true : f === 'active' ? s.status === 'pending' || s.status === 'accepted' : s.status === f);
 
+const todayIst = () => new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
+const lastDate = (s: Series) => (s.dates ?? []).filter(Boolean).sort().slice(-1)[0] ?? '';
+const firstDate = (s: Series) => (s.dates ?? []).filter(Boolean).sort()[0] ?? '';
+/**
+ * Dates order for the administrator: running and waiting series first, the one that finishes soonest on top (a series finished but still
+ * without a result, then one finishing today, then tomorrow and so on); then completed series, the latest finished first; then declined ones.
+ */
+const byDates = (a: Series, b: Series) => {
+  const group = (s: Series) => (s.status === 'pending' || s.status === 'accepted' ? 0 : s.status === 'completed' ? 1 : 2);
+  if (group(a) !== group(b)) return group(a) - group(b);
+  const [la, lb] = [lastDate(a), lastDate(b)];
+  if (group(a) === 0) {
+    if (la !== lb) return !la ? 1 : !lb ? -1 : la < lb ? -1 : 1; // series without dates last
+    return firstDate(a) < firstDate(b) ? -1 : firstDate(a) > firstDate(b) ? 1 : b.createdAt - a.createdAt;
+  }
+  if (group(a) === 1) return la !== lb ? (la < lb ? 1 : -1) : b.createdAt - a.createdAt;
+  return b.createdAt - a.createdAt;
+};
+/** A small tag that helps the administrator see what needs attention. */
+function dateTag(s: Series): { text: string; hot: boolean } | null {
+  if (s.status !== 'accepted' && s.status !== 'pending') return null;
+  const [first, last, today] = [firstDate(s), lastDate(s), todayIst()];
+  if (!last) return null;
+  if (s.status === 'accepted' && last < today) return { text: 'FINISHED · RESULT NEEDED', hot: true };
+  if (last === today) return { text: 'FINISHES TODAY', hot: true };
+  if (first <= today) return { text: 'IN PROGRESS', hot: false };
+  return null;
+}
+
 /** Administrator: every series of every board, with all details, and the power to delete any of them. */
 export default function AdminSeries({ nav }: { nav: Nav }) {
   const [list, setList] = useState<Series[] | null>(null);
@@ -112,7 +141,7 @@ export default function AdminSeries({ nav }: { nav: Nav }) {
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (list ?? []).filter((s) => inFilter(s, filter) && (!q || s.name.toLowerCase().includes(q) || s.host.name.toLowerCase().includes(q) || s.opponents.some((o) => o.name.toLowerCase().includes(q))));
+    return (list ?? []).filter((s) => inFilter(s, filter) && (!q || s.name.toLowerCase().includes(q) || s.host.name.toLowerCase().includes(q) || s.opponents.some((o) => o.name.toLowerCase().includes(q)))).sort(byDates);
   }, [list, filter, query]);
   const count = (f: Filter) => (list ?? []).filter((s) => inFilter(s, f)).length;
 
@@ -124,7 +153,7 @@ export default function AdminSeries({ nav }: { nav: Nav }) {
       <header className="mt-6">
         <p className="text-[11px] font-semibold tracking-[0.3em] text-[#c9a24b]">MASTER ADMINISTRATOR</p>
         <h1 className="mt-1 font-display text-[clamp(2.2rem,6vw,4.5rem)] leading-[0.9] tracking-wide text-bone">ANNOUNCED SERIES</h1>
-        <p className="mt-3 max-w-2xl text-sm text-mist">Series that are waiting or accepted are under Active. When you record a result, the series moves to Completed, so this list stays short. Every series announced by any board, with its full details. Deleting a series removes it for good for every board, and cannot be undone.</p>
+        <p className="mt-3 max-w-2xl text-sm text-mist">Series are listed in dates order: the one finishing soonest is on top (a finished series still waiting for its result first, then those finishing today). Series that are waiting or accepted are under Active. When you record a result, the series moves to Completed, so this list stays short. Every series announced by any board, with its full details. Deleting a series removes it for good for every board, and cannot be undone.</p>
       </header>
 
       {error && (
@@ -162,7 +191,10 @@ export default function AdminSeries({ nav }: { nav: Nav }) {
           {rows.map((s) => (
             <li key={s.id} className="rounded-2xl border border-white/10 bg-ink-2 p-5">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-display text-2xl tracking-wide text-bone">{s.name.toUpperCase()}</p>
+                <div>
+                  <p className="font-display text-2xl tracking-wide text-bone">{s.name.toUpperCase()}</p>
+                  {dateTag(s) && <span className="mt-1 inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.16em]" style={dateTag(s)!.hot ? { borderColor: '#d99a2b', color: '#d99a2b', background: 'rgba(217,154,43,0.12)' } : { borderColor: 'rgba(255,255,255,0.25)', color: '#a8a8b3' }}>{dateTag(s)!.text}</span>}
+                </div>
                 <span className="shrink-0 rounded-full border px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.16em]" style={{ borderColor: BADGE[s.status].color, color: BADGE[s.status].color }}>
                   {s.status === 'declined' ? (s.declinedBy ? `DECLINED BY ${s.declinedBy.name.toUpperCase()}` : 'DECLINED (DEADLINE PASSED)') : BADGE[s.status].text}
                 </span>
