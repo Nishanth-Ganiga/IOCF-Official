@@ -6,7 +6,8 @@
    {
     "name": "Mohammad Noor",
     "boards": [
-     "australia"
+     "australia",
+     "west-indies"
     ]
    }
   ]
@@ -2290,6 +2291,12 @@
     "boards": [
      "west-indies"
     ]
+   },
+   {
+    "name": "Shibil",
+    "boards": [
+     "west-indies"
+    ]
    }
   ]
  },
@@ -2415,6 +2422,42 @@
     "name": "Hafiz Salman",
     "boards": [
      "spain"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Midhun Manilal",
+  "board": "west-indies",
+  "aliases": [
+   {
+    "name": "Midhun Manial",
+    "boards": [
+     "west-indies"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Anandha",
+  "board": "west-indies",
+  "aliases": [
+   {
+    "name": "Anandhan",
+    "boards": [
+     "west-indies"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rukks",
+  "board": "west-indies",
+  "aliases": [
+   {
+    "name": "Rukkiya",
+    "boards": [
+     "west-indies"
     ]
    }
   ]

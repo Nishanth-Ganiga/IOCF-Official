@@ -5,6 +5,10 @@
 // To bring one back, delete his line. A name that is only a spelling variant of a current player must NOT be here: give it an alias instead
 // (playerAliases.json). The sheet's placeholder rows ("Non Striker", "Dummy") are not handled here.
 export const REMOVED_PLAYERS = [
+  // West Indies' squad is exactly its tab's 41 players + Chairman and CEO: these are not on it
+  ['Vipin Rajashekaran', 'west-indies'],
+  ['Niyaz Mohammad', 'west-indies'],
+  ['Ameen', 'west-indies'],
   // USA's squad is exactly its tab's 20 players + Chairman and CEO: Marami (was moved to it from the Netherlands, but is not on its list now) and Bijoy D S are not on it
   ['Marami', 'usa'],
   ['Bijoy D S', 'usa'],

@@ -1,9 +1,12 @@
 // Parses the board sheets and federation-wide sheets of the IOCF workbook into boards, players, umpires and info.
 import { isHiddenBoard } from '../../src/data/hiddenBoards.mjs';
-import { MERGES, SQUAD_ONLY_BOARDS, TRANSFERS, UMPIRE_BOARDS } from './transfers.mjs';
+import { MERGES, NAME_FIXES, SQUAD_ONLY_BOARDS, TRANSFERS, UMPIRE_BOARDS } from './transfers.mjs';
 import { BOARD_SHEETS, boardName, cleanName, fmtn, isNum, norm, s, slug, stripEmoji, titleCase, trimChars } from './helpers.mjs';
 
 /* ---------------- extraction (raw rows) ---------------- */
+
+/** Applies NAME_FIXES to a chairman / CEO cell ("A & B" cells are fixed name by name). */
+const fixNames = (cell) => Object.entries(NAME_FIXES).reduce((c, [wrong, right]) => c.replace(new RegExp(wrong.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), right), cell);
 
 function extractBoard(book, sheetName, name) {
   const ws = book.sheet(sheetName);
@@ -12,10 +15,10 @@ function extractBoard(book, sheetName, name) {
     const v = s(ws.get(r, 1)) ?? '';
     if (/^chairman\s*:/i.test(v)) {
       const parts = v.split('|').map((p) => p.trim());
-      b.chairman = parts[0].replace(/^chairman\s*:\s*/i, '').trim();
+      b.chairman = fixNames(parts[0].replace(/^chairman\s*:\s*/i, '').trim());
       for (const p of parts.slice(1)) {
         const m = /^ceo\s*:\s*(.*)$/i.exec(p);
-        if (m && trimChars(m[1], ' -').length) b.ceo = m[1].trim();
+        if (m && trimChars(m[1], ' -').length) b.ceo = fixNames(m[1].trim());
       }
     }
     const sp = /^([a-z ]*sponsors?)\s*:\s*(.+)$/i.exec(v);
