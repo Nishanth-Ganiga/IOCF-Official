@@ -7,6 +7,7 @@ import { buildLeagues } from './leagues.mjs';
 import { buildLedger } from './ledger.mjs';
 import { buildSeriesRecords } from './series.mjs';
 import { buildMajorTournaments } from './tournaments.mjs';
+import { SQUAD_ONLY_BOARDS } from './transfers.mjs';
 import { isHiddenBoard, mentionsHiddenBoard } from '../../src/data/hiddenBoards.mjs';
 
 export async function readWorkbook(source) {
@@ -45,7 +46,7 @@ export function buildDataset(book, meta = {}) {
   } catch {
     /* no link file: nothing to check */
   }
-  return { dataset, report: { staleAliases, boards: dataset.boards.length, players: dataset.players.length, umpires: dataset.umpires.length, leagues: leagues.length, majorTournaments: dataset.majorTournaments.length, seriesRecords: dataset.seriesRecords ? `${dataset.seriesRecords.completed.length} completed, ${dataset.seriesRecords.upcoming.length} upcoming` : 'no Series Matches tab', tournamentsWithoutATab: missingTournaments.join(', ') || 'none', leaguePlayers: leagues.reduce((n, l) => n + l.teams.reduce((m, t) => m + t.players.length, 0), 0), matches: leagues.reduce((n, l) => n + l.matches.length, 0), unmatchedNames: ledger.unmatched + unmatched } };
+  return { dataset, report: { staleAliases, boards: dataset.boards.length, players: dataset.players.length, umpires: dataset.umpires.length, leagues: leagues.length, majorTournaments: dataset.majorTournaments.length, seriesRecords: dataset.seriesRecords ? `${dataset.seriesRecords.completed.length} completed, ${dataset.seriesRecords.upcoming.length} upcoming` : 'no Series Matches tab', tournamentsWithoutATab: missingTournaments.join(', ') || 'none', leaguePlayers: leagues.reduce((n, l) => n + l.teams.reduce((m, t) => m + t.players.length, 0), 0), matches: leagues.reduce((n, l) => n + l.matches.length, 0), unmatchedNames: ledger.unmatched + unmatched, ...(ledger.notOnSquad.filter(([b]) => !SQUAD_ONLY_BOARDS.includes(b)).length ? { namesOnlyInAwardLists: ledger.notOnSquad.filter(([b]) => !SQUAD_ONLY_BOARDS.includes(b)).map(([b, n]) => `${n} (${b})`).join(', ') } : {}) } };
 }
 
 /**

@@ -5,6 +5,11 @@
 // To bring one back, delete his line. A name that is only a spelling variant of a current player must NOT be here: give it an alias instead
 // (playerAliases.json). The sheet's placeholder rows ("Non Striker", "Dummy") are not handled here.
 export const REMOVED_PLAYERS = [
+  // England's squad is exactly the 21 names of its tab (incl. Chairman and CEO): these four were only in award lists
+  ['Aneesh', 'england'],
+  ['Rejith Mohan', 'england'],
+  ['Shajahan', 'england'],
+  ['Sneha Jyothish', 'england'],
   ['Adil Rahman', 'australia'],
   ['Ajay Joseph', 'australia'],
   ['K Srinidhi', 'australia'],

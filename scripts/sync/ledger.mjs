@@ -1,6 +1,6 @@
 // Parses the board sheets and federation-wide sheets of the IOCF workbook into boards, players, umpires and info.
 import { isHiddenBoard } from '../../src/data/hiddenBoards.mjs';
-import { MERGES, TRANSFERS, UMPIRE_BOARDS } from './transfers.mjs';
+import { MERGES, SQUAD_ONLY_BOARDS, TRANSFERS, UMPIRE_BOARDS } from './transfers.mjs';
 import { BOARD_SHEETS, boardName, cleanName, fmtn, isNum, norm, s, slug, stripEmoji, titleCase, trimChars } from './helpers.mjs';
 
 /* ---------------- extraction (raw rows) ---------------- */
@@ -255,6 +255,11 @@ export function buildLedger(book) {
   const players = {};
   const index = {};
   const unmatched = [];
+  // Entries made only because a name turned up in an award, hall-of-fame or record list without being on the board's own player list (column A of
+  // its tab). They are not part of the squad: unless he is the board's chairman or CEO, or a player moved here (transfers.mjs), such a name is
+  // dropped before the result is written, so a board shows exactly the players its own list names.
+  const fromAwards = new Set();
+  const notOnSquad = [];
   const addPlayer = (board, name) => {
     const p = { name, ach: [], tour: new Map(), hl: [], formats: {} };
     (players[board] ??= []).push(p);
@@ -292,6 +297,7 @@ export function buildLedger(book) {
     }
     if (create) {
       const p = addPlayer(board, name);
+      fromAwards.add(p);
       unmatched.push([board, name]);
       return p;
     }
@@ -420,6 +426,7 @@ export function buildLedger(book) {
     if (!src) continue;
     const target = t.into ?? t.name;
     const dst = (players[t.to] ?? []).find((p) => norm(p.name) === norm(target)) ?? match(t.to, target, false) ?? addPlayer(t.to, target);
+    fromAwards.delete(dst); // a player moved here belongs to the board
     fold(src, dst, t.from);
   }
 
@@ -512,6 +519,14 @@ export function buildLedger(book) {
     const ob = { name: board, chairman: ch, ceo: b.ceo, sponsors: b.sponsors, facts, rankings: rks, achievements: ach };
     outBoards.push(Object.fromEntries(Object.entries(ob).filter(([, v]) => v !== undefined && v !== null)));
   }
+  // (the board's chairman and CEO are players; everyone else who only appeared in an award list is not on the squad)
+  for (const [board, pl] of Object.entries(players)) {
+    players[board] = pl.filter((p) => {
+      if (!fromAwards.has(p) || p.official?.length) return true;
+      notOnSquad.push([board, p.name]);
+      return !SQUAD_ONLY_BOARDS.includes(board); // (only the boards in SQUAD_ONLY_BOARDS drop them; the others are reported)
+    });
+  }
   const outPlayers = [];
   for (const [board, pl] of Object.entries(players)) {
     pl.forEach((p, i) => {
@@ -540,5 +555,5 @@ export function buildLedger(book) {
     .sort((a, b) => b.performance.points - a.performance.points || (b.career?.total ?? 0) - (a.career?.total ?? 0) || a.name.localeCompare(b.name))
     .map((u) => u.id);
 
-  return { boards: outBoards, players: outPlayers, umpires: outUmps, umpireOrder: ranked, fed, unmatched: unmatched.length };
+  return { boards: outBoards, players: outPlayers, umpires: outUmps, umpireOrder: ranked, fed, unmatched: unmatched.length, unmatchedList: unmatched, notOnSquad };
 }
