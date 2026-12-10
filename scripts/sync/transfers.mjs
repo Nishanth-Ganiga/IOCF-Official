@@ -82,7 +82,7 @@ export const MERGES = [
   { board: "Italy", keep: "Renjini", drop: ["Rejini"] },
   { board: "New Zealand", keep: "Hrushikesh Dinkar", drop: ["Hrushikesh HD"] }, // (award-list spellings of two squad players)
   { board: "New Zealand", keep: "Aseem Abd", drop: ["Azeem"] },
-  { board: "Netherlands", keep: "Deepak Das", drop: ["Dipak Das"] }, // (the board's list spells him "Deepak Das")
+  { board: "Netherlands", keep: "Dipak Das", drop: ["Deepak Das"] }, // (the board's list spells him "Dipak Das")
   { board: "Qatar", keep: "Muhammad Ahmed Mughal", drop: ["Ahmed Mughal"] }, // (an award-list spelling)
   { board: "Pakistan", keep: "Muhammad Ahmad", drop: ["Muhammad Ahmed"] }, // (an award-list spelling)
   { board: "Pakistan", keep: "Rima Naskar Sona", drop: ["Rima Roy"] },

@@ -17,8 +17,7 @@ export const REMOVED_PLAYERS = [
   ['Vipin Rajashekaran', 'west-indies'],
   ['Niyaz Mohammad', 'west-indies'],
   ['Ameen', 'west-indies'],
-  // USA's squad is exactly its tab's 20 players + Chairman and CEO: Marami (was moved to it from the Netherlands, but is not on its list now) and Bijoy D S are not on it
-  ['Marami', 'usa'],
+  // USA's squad is exactly its tab's 20 players + Chairman and CEO: Bijoy D S is not on it
   ['Bijoy D S', 'usa'],
   // South Africa's squad is exactly its tab's 22 players + its two Chairmen: Debajit (stats under South Africa) is not on it
   ['Debajit', 'south-africa'],
@@ -38,8 +37,11 @@ export const REMOVED_PLAYERS = [
   // New Zealand's squad is exactly its tab's 24 players + Chairman and CEO: Vijeth Devadiga and Manish Poojary are not on it (Karthik Devadiga and Nithin Poojari are different players)
   ['Vijeth Devadiga', 'new-zealand'],
   ['Manish Poojary', 'new-zealand'],
-  // Netherlands' squad is exactly its tab's 29 players + Chairman and CEO: Biki is not on it
-  ['Biki', 'netherlands'],
+  // Netherlands' final squad is its tab's 28 players + Chairman and CEO: these are not on it (Marami Ahmed's lines are under the Netherlands and South Africa)
+  ['Jack Dipu', 'netherlands'],
+  ['Biki Basistha', 'netherlands'],
+  ['Marami Ahmed', 'netherlands'],
+  ['Marami Ahmed', 'south-africa'],
   // Italy's squad is exactly its tab's 35 players + Chairman and CEO: Muhammed Ali is not on it
   ['Muhammed Ali', 'italy'],
   // Ireland's squad is exactly its tab's 19 players + Chairman and CEO: Bishwajit Dutta is not on it
