@@ -1226,15 +1226,6 @@
   ]
  },
  {
-  "name": "Akshay Vernam",
-  "board": "portugal",
-  "aliases": [
-   {
-    "name": "Akshay Varnam"
-   }
-  ]
- },
- {
   "name": "Rashid",
   "board": "portugal",
   "aliases": []
@@ -2089,6 +2080,18 @@
   "aliases": [
    {
     "name": "Spider",
+    "boards": [
+     "portugal"
+    ]
+   },
+   {
+    "name": "Akshay Vernam",
+    "boards": [
+     "portugal"
+    ]
+   },
+   {
+    "name": "Akshay Varnam",
     "boards": [
      "portugal"
     ]
