@@ -1717,11 +1717,11 @@
   ]
  },
  {
-  "name": "Nasrullah Kapri",
+  "name": "Nasrullah",
   "board": "pakistan",
   "aliases": [
    {
-    "name": "Nasrullah",
+    "name": "Nasrullah Kapri",
     "boards": [
      "pakistan"
     ]
@@ -2349,6 +2349,18 @@
     "name": "Debajit",
     "boards": [
      "netherlands"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Muhammad Ahmad",
+  "board": "pakistan",
+  "aliases": [
+   {
+    "name": "Muhammad Ahmed",
+    "boards": [
+     "pakistan"
     ]
    }
   ]
