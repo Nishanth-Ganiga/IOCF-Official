@@ -1,6 +1,7 @@
 // The Rankings profile: how players, boards and series are ranked. Plain code with no imports other than the shared helpers, so it
 // is tested by the self-test. Everything is computed from the live data each time, so the rankings are always current.
 import { resolveAlias } from './commandCenter/aliases.mjs';
+import { isRemoved } from './commandCenter/removedPlayers.mjs';
 import { formatKey, norm, sumLines } from './careerStats.mjs';
 
 const words = (s) => (String(s ?? '').toLowerCase().match(/[a-z0-9]+/g) ?? []).length;
@@ -10,6 +11,7 @@ const words = (s) => (String(s ?? '').toLowerCase().match(/[a-z0-9]+/g) ?? []).l
  * name only on its own board; a known alias ("Mohammad Noor") goes to the roster name. `rosterBoard(name)` gives the board of a
  * player's roster entry, which becomes his board (`boardNameOf(slug)` names it when none of his statistics were played for it, e.g. after a
  * transfer); otherwise the board he played most matches for.
+ * A player who has been removed from his board's squad (removedPlayers.mjs) is left out altogether.
  * lines: [{ name, boardSlug, boardName, line, ... }]. Returns [{ key, name, boardSlug, boardName, lines }].
  */
 export function groupPlayers(lines, { aliases, rosterBoard, boardNameOf } = {}) {
@@ -18,6 +20,7 @@ export function groupPlayers(lines, { aliases, rosterBoard, boardNameOf } = {}) 
     const hit = aliases ? resolveAlias(aliases, l.name, l.boardSlug) : null;
     const name = hit ? hit.name : l.name;
     const board = hit ? hit.board : l.boardSlug;
+    if (isRemoved(l.name, l.boardSlug) || isRemoved(name, board)) continue;
     // a single name is only ever one person per board ("Akshay" of Ireland and "Akshay" of Japan are two players, even when both are known by aliases)
     const key = words(name) >= 2 ? norm(name) : `${norm(name)}|${board}`;
     if (!people.has(key)) people.set(key, { key, name, lines: [], boards: new Map(), fixedBoard: hit ? hit.board : null });

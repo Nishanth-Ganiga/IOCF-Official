@@ -1405,6 +1405,13 @@ console.log('\n— Rankings profile: how players and boards are ranked —');
   const aliases = buildAliasIndex([{ name: 'Muhammad Noor', board: 'australia', aliases: [{ name: 'Mohammad Noor', boards: ['australia'] }] }]);
   const people = groupPlayers(lines, { aliases, rosterBoard: (n) => (n === 'Ans Sheikh' ? 'qatar' : undefined) });
   check('players are grouped: a full name is one person across boards (on his roster board), an alias joins his roster name, a single name stays on its board', people.length === 6 && people.find((p) => p.name === 'Ans Sheikh').boardSlug === 'qatar' && people.find((p) => p.name === 'Ans Sheikh').lines.length === 2 && people.find((p) => p.name === 'Muhammad Noor').lines.length === 2 && people.filter((p) => p.name === 'Abhishek').length === 2);
+  {
+    // a player taken off his board's squad (removedPlayers.mjs) is left out of the rankings and player lists; a same-named player of another board is not
+    const { REMOVED_PLAYERS, isRemoved } = await import('../../src/data/commandCenter/removedPlayers.mjs');
+    const mk = (name, boardSlug) => ({ name, boardSlug, boardName: boardSlug, source: 'series', format: 'T20', line: { name, matches: 3, runs: 50 } });
+    const gone = groupPlayers([mk('Sunny', 'ireland'), mk('Sunny', 'india'), mk('Kranthi Smith', 'ireland'), mk('Current Player', 'ireland')], {});
+    check('a player removed from his board\'s squad no longer appears (Sunny of Ireland, Kranthi Smith); Sunny of another board and current players stay', REMOVED_PLAYERS.length > 50 && isRemoved('Sunny', 'ireland') && isRemoved('kranthi  smith', 'ireland') && !isRemoved('Sunny', 'india') && gone.map((p) => `${p.name}|${p.boardSlug}`).sort().join() === 'Current Player|ireland,Sunny|india');
+  }
   const runs = rankPlayers(people, CATEGORIES.batting[0]);
   check('the runs ranking adds a player up over every board and format', runs[0].name === 'Ans Sheikh' && runs[0].value === 160 && runs[1].name === 'Muhammad Noor' && runs[1].value === 80 && runs.map((r) => r.rank).join() === '1,2,3,4,5,5');
   check('a format filter ranks only that format', rankPlayers(people, CATEGORIES.batting[0], 't20').length === 1 && rankPlayers(people, CATEGORIES.batting[0], 'odi')[0].value === 100);
