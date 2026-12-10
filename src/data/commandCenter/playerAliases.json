@@ -1276,11 +1276,11 @@
   ]
  },
  {
-  "name": "Shajahan",
+  "name": "Shajahan66",
   "board": "south-africa",
   "aliases": [
    {
-    "name": "Shajahan66",
+    "name": "Shajahan",
     "boards": [
      "south-africa",
      "england"
@@ -1482,11 +1482,17 @@
   ]
  },
  {
-  "name": "Donald Baghwar",
+  "name": "Donald Baghwar Dkhar",
   "board": "south-africa",
   "aliases": [
    {
     "name": "Donald Baghwar Dhkar"
+   },
+   {
+    "name": "Donald Baghwar",
+    "boards": [
+     "south-africa"
+    ]
    }
   ]
  },
@@ -2361,6 +2367,42 @@
     "name": "Muhammad Ahmed",
     "boards": [
      "pakistan"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Rahul Mohapatra",
+  "board": "south-africa",
+  "aliases": [
+   {
+    "name": "Rahul Mahapatra",
+    "boards": [
+     "south-africa"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Kaushik Jagadesan",
+  "board": "south-africa",
+  "aliases": [
+   {
+    "name": "Kaushik",
+    "boards": [
+     "south-africa"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Saketh Balne",
+  "board": "south-africa",
+  "aliases": [
+   {
+    "name": "Saketh",
+    "boards": [
+     "south-africa"
     ]
    }
   ]

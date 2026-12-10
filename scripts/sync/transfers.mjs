@@ -63,7 +63,7 @@ export const TRANSFERS = [
 // Boards whose squad is EXACTLY the player list in their own tab (plus their chairman and CEO, and players moved to them above): a name that
 // only turns up in the tab's award or record lists is not added as a player. (Other boards still list such names, because stats links
 // (playerAliases.json) were made to them; they are added here one board at a time once those links have been checked.)
-export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Nepal', 'Netherlands', 'New Zealand', 'Pakistan', 'Papua New Guinea', 'Portugal', 'Qatar', 'Scotland'];
+export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Nepal', 'Netherlands', 'New Zealand', 'Pakistan', 'Papua New Guinea', 'Portugal', 'Qatar', 'Scotland', 'South Africa'];
 
 // The same person listed twice on one board under different spellings: the entries are merged into `keep` (with their awards).
 export const MERGES = [
@@ -87,9 +87,10 @@ export const MERGES = [
   { board: "Portugal", keep: "Mubashir", drop: ["Mubhashir"] },
   { board: "Scotland", keep: "Thebseer", drop: ["Thesbeer"] },
   { board: "Scotland", keep: "Abhinand", drop: ["Abhi"] },
-  { board: "South Africa", keep: "Rahul Mahapatra", drop: ["Rahul Mohapatra"] },
-  { board: "South Africa", keep: "Saketh balne", drop: ["Saketh B"] },
-  { board: "South Africa", keep: "Shajahan", drop: ["Shahjahan"] },
+  { board: "South Africa", keep: "Rahul Mohapatra", drop: ["Rahul Mahapatra"] }, // (the board's list spells him "Mohapatra")
+  { board: "South Africa", keep: "Saketh Balne", drop: ["Saketh balne", "Saketh B", "Saketh"] },
+  { board: "South Africa", keep: "Kaushik Jagadesan", drop: ["Kaushik"] },
+  { board: "South Africa", keep: "Shajahan66", drop: ["Shajahan", "Shahjahan"] },
   { board: "Zimbabwe", keep: "Jyothishman Das", drop: ["Jyotishman Das"] },
   { board: "Zimbabwe", keep: "Mriganka Marle", drop: ["Mriganka Marley"] },
 ];
