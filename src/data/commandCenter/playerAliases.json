@@ -2280,5 +2280,23 @@
     ]
    }
   ]
+ },
+ {
+  "name": "Faran Arfi",
+  "board": "afghanistan",
+  "aliases": [
+   {
+    "name": "Farhan Ari",
+    "boards": [
+     "afghanistan"
+    ]
+   },
+   {
+    "name": "Farhan Arfi",
+    "boards": [
+     "afghanistan"
+    ]
+   }
+  ]
  }
 ]
