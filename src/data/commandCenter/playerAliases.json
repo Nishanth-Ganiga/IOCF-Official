@@ -21,17 +21,23 @@
   ]
  },
  {
-  "name": "Princhi Bora",
+  "name": "Ppb",
   "board": "bangladesh",
   "aliases": [
    {
-    "name": "Ppb",
+    "name": "Princhi Bora",
     "boards": [
      "bangladesh"
     ]
    },
    {
     "name": "Princhi Pratim Bora"
+   },
+   {
+    "name": "Princhi",
+    "boards": [
+     "bangladesh"
+    ]
    }
   ]
  },
@@ -1465,11 +1471,11 @@
   ]
  },
  {
-  "name": "Sai Naveen",
+  "name": "Sai Naveen Chowdary",
   "board": "bangladesh",
   "aliases": [
    {
-    "name": "Sai Naveen Chowdary",
+    "name": "Sai Naveen",
     "boards": [
      "bangladesh",
      "australia"

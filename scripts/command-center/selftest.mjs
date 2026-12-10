@@ -944,7 +944,7 @@ console.log('\n— Series Announcement —');
     check('statistics can be added to an earlier series from the IOCF records (it needs a name)', (await up(recKey, { csv: a2, name: 'Pointing Cup' })).status === 200 && (await up(recKey, { csv: a2 })).status === 200 === false);
     const pub = (await sCall('GET', 'public/series-stats')).body;
     const rs = pub.players.find((p) => p.name === 'Rahul Seenu' && p.board === 'india');
-    const sn = pub.players.find((p) => p.name === 'Sai Naveen');
+    const sn = pub.players.find((p) => p.name === 'Sai Naveen Chowdary'); // (the roster name; "Sai Naveen" is an alias of him)
     check('the public totals add a player up over every series (no sign-in needed)', pub.series === 2 && rs.series === 2 && rs.runs === 150 && rs.matches === 5 && rs.wickets === 3 && rs.runsConceded === 60 && rs.best === '2-15' && rs.hs === 71 && rs.avg === 50 && rs.economy === 10 && sn.runs === 200 && sn.hs === 100 && sn.avg === 40);
     const fm = (key, body, cookie = cAdm) => sCall('PUT', `admin/series-meta/${key}`, { cookie, body });
     const lines = (await sCall('GET', 'public/series-stats/lines')).body.series;
@@ -962,7 +962,7 @@ console.log('\n— Series Announcement —');
     })());
     check('players with similar names are separate people (exact name + board only)', pub.players.some((p) => p.name === 'Rahul Sinu') && pub.players.filter((p) => p.name.startsWith('Rahul S')).length === 2);
     check('a player\'s totals are by board: players of unknown teams are kept without a board', pub.players.find((p) => p.name === 'Mystery Man').board === null);
-    check('a new upload for the same series replaces the old one instead of adding to it', (await up(`site-${sid}`, { csv: a2 })).status === 200 && (await sCall('GET', 'public/series-stats')).body.players.find((p) => p.name === 'Sai Naveen').runs === 280 && (await sCall('GET', 'series-stats', { cookie: cEng })).body.stats.length === 2);
+    check('a new upload for the same series replaces the old one instead of adding to it', (await up(`site-${sid}`, { csv: a2 })).status === 200 && (await sCall('GET', 'public/series-stats')).body.players.find((p) => p.name === 'Sai Naveen Chowdary').runs === 280 && (await sCall('GET', 'series-stats', { cookie: cEng })).body.stats.length === 2);
     check('statistics can be removed, and the totals follow', (await sCall('DELETE', `admin/series-stats/${recKey}`, { cookie: cAdm })).status === 200 && (await sCall('DELETE', `admin/series-stats/${recKey}`, { cookie: cAdm })).status === 404 && (await sCall('GET', 'public/series-stats')).body.series === 1);
     // a Major Tournament's statistics replaced by the administrator (the World Test Championship, updated as it is played)
     {

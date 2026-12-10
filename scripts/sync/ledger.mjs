@@ -266,7 +266,8 @@ export function buildLedger(book) {
     (index[board] ??= new Map()).set(norm(name), p);
     return p;
   };
-  for (const [board, b] of Object.entries(B)) for (const n of b.roster) addPlayer(board, n);
+  const onList = new Set(); // the players named on a board's own list (column A)
+  for (const [board, b] of Object.entries(B)) for (const n of b.roster) onList.add(addPlayer(board, n));
 
   // a one- or two-letter typo ("Midhun Manial" for "Midhun Manilal")
   const closeSpelling = (a, b) => {
@@ -491,6 +492,12 @@ export function buildLedger(book) {
     for (const [role, cell] of [['Chairman', b.chairman], ['CEO', b.ceo]]) {
       for (const name of String(cell ?? '').split(/\s*(?:&|\band\b|,)\s*/).map((x) => x.trim()).filter(Boolean)) {
         const p = match(board, name, false, true) ?? addPlayer(board, name);
+        // on a squad-only board the chairman / CEO is listed under the name his board's cell gives (an award list may spell it shorter)
+        if (SQUAD_ONLY_BOARDS.includes(board) && !onList.has(p) && norm(p.name) !== norm(name)) {
+          index[board]?.delete(norm(p.name));
+          p.name = name;
+          index[board]?.set(norm(name), p);
+        }
         (p.official ??= []).includes(role) || p.official.push(role);
       }
     }

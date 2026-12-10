@@ -63,7 +63,7 @@ export const TRANSFERS = [
 // Boards whose squad is EXACTLY the player list in their own tab (plus their chairman and CEO, and players moved to them above): a name that
 // only turns up in the tab's award or record lists is not added as a player. (Other boards still list such names, because stats links
 // (playerAliases.json) were made to them; they are added here one board at a time once those links have been checked.)
-export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia'];
+export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh'];
 
 // The same person listed twice on one board under different spellings: the entries are merged into `keep` (with their awards).
 export const MERGES = [
@@ -71,7 +71,7 @@ export const MERGES = [
   { board: "Australia", keep: "Anand Ajikumar", drop: ["Anandan Ajikumar"] },
   { board: "Australia", keep: "Muhammad Noor", drop: ["Mohammaed Noor"] },
   { board: "Bangladesh", keep: "Tanusri Dutta", drop: ["Tansuri Dutta"] },
-  { board: "Bangladesh", keep: "Princhi Bora", drop: ["Princhi Pratim Bora", "Princhi", "Ppb"] },
+  { board: "Bangladesh", keep: "Ppb", drop: ["Princhi Bora", "Princhi Pratim Bora", "Princhi"] }, // (his squad name is "Ppb"; the others are award-list spellings)
   { board: "South Africa", keep: "Aditya Mahajan", drop: ["Adithya Mahajan"] },
   { board: "Canada", keep: "Shahnawaz Ms", drop: ["Sahnavaz"] },
   { board: "India", keep: "Farhan", drop: ["Farhaan"] },
