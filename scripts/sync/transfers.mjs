@@ -63,7 +63,7 @@ export const TRANSFERS = [
 // Boards whose squad is EXACTLY the player list in their own tab (plus their chairman and CEO, and players moved to them above): a name that
 // only turns up in the tab's award or record lists is not added as a player. (Other boards still list such names, because stats links
 // (playerAliases.json) were made to them; they are added here one board at a time once those links have been checked.)
-export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Nepal'];
+export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Nepal', 'Netherlands', 'New Zealand'];
 
 // The same person listed twice on one board under different spellings: the entries are merged into `keep` (with their awards).
 export const MERGES = [
@@ -78,7 +78,9 @@ export const MERGES = [
   { board: "India", keep: "Farhaan", drop: ["Farhan"] }, // (the board's list spells him "Farhaan")
   { board: "Italy", keep: "Subaida Subi", drop: ["Subi"] },
   { board: "Italy", keep: "Renjini", drop: ["Rejini"] },
-  { board: "Netherlands", keep: "Dipak Das", drop: ["Deepak Das"] },
+  { board: "New Zealand", keep: "Hrushikesh Dinkar", drop: ["Hrushikesh HD"] }, // (award-list spellings of two squad players)
+  { board: "New Zealand", keep: "Aseem Abd", drop: ["Azeem"] },
+  { board: "Netherlands", keep: "Deepak Das", drop: ["Dipak Das"] }, // (the board's list spells him "Deepak Das")
   { board: "Pakistan", keep: "Rima Naskar Sona", drop: ["Rima Roy"] },
   { board: "Portugal", keep: "Mubashir", drop: ["Mubhashir"] },
   { board: "Scotland", keep: "Thebseer", drop: ["Thesbeer"] },

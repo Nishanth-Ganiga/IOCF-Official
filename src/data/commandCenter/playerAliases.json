@@ -253,11 +253,11 @@
   ]
  },
  {
-  "name": "Azeem",
+  "name": "Aseem Abd",
   "board": "new-zealand",
   "aliases": [
    {
-    "name": "Aseem Abd",
+    "name": "Azeem",
     "boards": [
      "new-zealand"
     ]
@@ -274,11 +274,11 @@
   ]
  },
  {
-  "name": "Hrushikesh HD",
+  "name": "Hrushikesh Dinkar",
   "board": "new-zealand",
   "aliases": [
    {
-    "name": "Hrushikesh Dinkar",
+    "name": "Hrushikesh HD",
     "boards": [
      "new-zealand"
     ]
@@ -1659,13 +1659,15 @@
   ]
  },
  {
-  "name": "Nirmal Baishya",
+  "name": "Nirmal",
   "board": "netherlands",
   "aliases": [
    {
+    "name": "Nirmal Baishya"
+   },
+   {
     "name": "Nirmal",
     "boards": [
-     "netherlands",
      "south-africa"
     ]
    }
@@ -2323,6 +2325,30 @@
     "name": "Mohammed Ali",
     "boards": [
      "japan"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Deepak Das",
+  "board": "netherlands",
+  "aliases": [
+   {
+    "name": "Dipak Das",
+    "boards": [
+     "netherlands"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Debajit Borthakur",
+  "board": "netherlands",
+  "aliases": [
+   {
+    "name": "Debajit",
+    "boards": [
+     "netherlands"
     ]
    }
   ]
