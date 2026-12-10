@@ -63,7 +63,7 @@ export const TRANSFERS = [
 // Boards whose squad is EXACTLY the player list in their own tab (plus their chairman and CEO, and players moved to them above): a name that
 // only turns up in the tab's award or record lists is not added as a player. (Other boards still list such names, because stats links
 // (playerAliases.json) were made to them; they are added here one board at a time once those links have been checked.)
-export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Nepal', 'Netherlands', 'New Zealand', 'Pakistan', 'Papua New Guinea', 'Portugal', 'Qatar', 'Scotland', 'South Africa', 'Spain', 'Sri Lanka'];
+export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Nepal', 'Netherlands', 'New Zealand', 'Pakistan', 'Papua New Guinea', 'Portugal', 'Qatar', 'Scotland', 'South Africa', 'Spain', 'Sri Lanka', 'UAE'];
 
 // The same person listed twice on one board under different spellings: the entries are merged into `keep` (with their awards).
 export const MERGES = [
