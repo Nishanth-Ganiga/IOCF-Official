@@ -50,8 +50,7 @@ export const TRANSFERS = [
   { name: 'Saubhagya Gupta', from: 'Australia', to: 'South Africa' },
   { name: 'Anand Kumar', from: 'Australia', to: 'Mexico' },
   // (the two Abhijiths, on England and on the UAE, are two different people)
-  { name: 'Marami', from: 'Netherlands', to: 'USA' },
-  { name: 'Marami Ahmed', from: 'Netherlands', to: 'USA', into: 'Marami' },
+  // (Marami is not on the USA's squad list any more, so there is no transfer for him: he is on no board's squad)
   { name: 'Anas Asim', from: 'Qatar', to: 'Spain' }, // already on Spain's list; his Qatar entry is an earlier board
   // Waqas Mughal went Bangladesh → Nepal and came back ("Waqas to Bangladesh" in Nepal's trades): he is on Bangladesh's roster now
   { name: 'Waqas Mughal', from: 'Nepal', to: 'Bangladesh' },
@@ -63,7 +62,7 @@ export const TRANSFERS = [
 // Boards whose squad is EXACTLY the player list in their own tab (plus their chairman and CEO, and players moved to them above): a name that
 // only turns up in the tab's award or record lists is not added as a player. (Other boards still list such names, because stats links
 // (playerAliases.json) were made to them; they are added here one board at a time once those links have been checked.)
-export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Nepal', 'Netherlands', 'New Zealand', 'Pakistan', 'Papua New Guinea', 'Portugal', 'Qatar', 'Scotland', 'South Africa', 'Spain', 'Sri Lanka', 'UAE'];
+export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Nepal', 'Netherlands', 'New Zealand', 'Pakistan', 'Papua New Guinea', 'Portugal', 'Qatar', 'Scotland', 'South Africa', 'Spain', 'Sri Lanka', 'UAE', 'USA'];
 
 // The same person listed twice on one board under different spellings: the entries are merged into `keep` (with their awards).
 export const MERGES = [
