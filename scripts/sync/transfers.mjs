@@ -32,7 +32,7 @@ export const TRANSFERS = [
     { name: 'Sidd V Jain', from, to: 'Mexico', into: 'Siddharth V Jain' },
   ]),
   // Akshay played for Italy and is now on Japan's roster (his Japan entry is the one kept)
-  { name: 'Akshay', from: 'Italy', to: 'Japan' },
+  { name: 'Akshay', from: 'Italy', to: 'Japan', into: "Akshay'z" }, // (Japan's list spells him "Akshay'z")
   // moves the sheet records in the trade notes ("Hizbullah to Spain: Free", "Naveen to PNG", "Sujith to Portugal", "Kaushik to BD", "Suleman to USA", "Huzaifa to USA")
   { name: 'Hizbullah Sahito', from: 'Pakistan', to: 'Spain' },
   { name: 'Naveen Gupta', from: 'Canada', to: 'Papua New Guinea' },
@@ -63,7 +63,7 @@ export const TRANSFERS = [
 // Boards whose squad is EXACTLY the player list in their own tab (plus their chairman and CEO, and players moved to them above): a name that
 // only turns up in the tab's award or record lists is not added as a player. (Other boards still list such names, because stats links
 // (playerAliases.json) were made to them; they are added here one board at a time once those links have been checked.)
-export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy'];
+export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan'];
 
 // The same person listed twice on one board under different spellings: the entries are merged into `keep` (with their awards).
 export const MERGES = [

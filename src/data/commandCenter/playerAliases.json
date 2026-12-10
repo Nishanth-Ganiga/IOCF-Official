@@ -1000,16 +1000,14 @@
   ]
  },
  {
-  "name": "Akshay",
+  "name": "Akshay'z",
   "board": "japan",
   "aliases": [
    {
-    "name": "Akshay'z"
-   },
-   {
     "name": "Akshay",
     "boards": [
-     "italy"
+     "italy",
+     "japan"
     ]
    }
   ]
@@ -2313,6 +2311,18 @@
     "name": "Farh An",
     "boards": [
      "india"
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Mhd Ali",
+  "board": "japan",
+  "aliases": [
+   {
+    "name": "Mohammed Ali",
+    "boards": [
+     "japan"
     ]
    }
   ]
