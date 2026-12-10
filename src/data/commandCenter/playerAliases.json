@@ -2406,5 +2406,17 @@
     ]
    }
   ]
+ },
+ {
+  "name": "Salman Saeed",
+  "board": "spain",
+  "aliases": [
+   {
+    "name": "Hafiz Salman",
+    "boards": [
+     "spain"
+    ]
+   }
+  ]
  }
 ]
