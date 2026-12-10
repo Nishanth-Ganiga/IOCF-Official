@@ -62,7 +62,7 @@ export const TRANSFERS = [
 // Boards whose squad is EXACTLY the player list in their own tab (plus their chairman and CEO, and players moved to them above): a name that
 // only turns up in the tab's award or record lists is not added as a player. (Other boards still list such names, because stats links
 // (playerAliases.json) were made to them; they are added here one board at a time once those links have been checked.)
-export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Nepal', 'Netherlands', 'New Zealand', 'Pakistan', 'Papua New Guinea', 'Portugal', 'Qatar', 'Scotland', 'South Africa', 'Spain', 'Sri Lanka', 'UAE', 'USA', 'West Indies'];
+export const SQUAD_ONLY_BOARDS = ['England', 'Afghanistan', 'Australia', 'Bangladesh', 'Canada', 'India', 'Ireland', 'Italy', 'Japan', 'Mexico', 'Nepal', 'Netherlands', 'New Zealand', 'Pakistan', 'Papua New Guinea', 'Portugal', 'Qatar', 'Scotland', 'South Africa', 'Spain', 'Sri Lanka', 'UAE', 'USA', 'West Indies', 'Zimbabwe'];
 
 // A name the sheet's Chairman / CEO line spells wrongly: shown as the administrator wants it (until the sheet is corrected). { wrong: right }
 export const NAME_FIXES = { 'Midhun Manial': 'Midhun Manilal' };
