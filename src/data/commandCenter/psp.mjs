@@ -15,12 +15,16 @@ export const COUNCILS = [
   { id: 'origins', name: 'Council of Origins', short: 'Origins', ranks: 6, color: '#c9a24b' },
 ];
 
-/** The official monthly funding of each rank, in lakh IOCF credits (1 lakh = 1,00,000). Index 0 is rank 1. */
+/**
+ * The official monthly funding of each rank, in lakh IOCF credits (1 lakh = 1,00,000). Index 0 is rank 1. The tables do not overlap: the worst
+ * rank of a council earns at least as much as the best rank of the council below, so a promotion never cuts a board's pay and a relegation never
+ * raises it (Established rank 1 = Champions rank 7 = 6 lakh). The total is still 120 lakh a month (63.9 + 28.5 + 17.4 + 10.2).
+ */
 export const FUNDING_LAKH = {
-  champions: [12, 10, 8.5, 7, 6, 5, 4],
-  established: [8, 7, 6, 5, 4, 3],
-  challengers: [5, 4.5, 4, 3.5, 3, 2.5],
-  origins: [3, 2.5, 2, 1.8, 1.5, 1.2],
+  champions: [13.9, 11.5, 10, 8.5, 7.5, 6.5, 6],
+  established: [6, 5.5, 5, 4.5, 4, 3.5],
+  challengers: [3.4, 3.2, 3, 2.8, 2.6, 2.4],
+  origins: [2.2, 2, 1.8, 1.6, 1.4, 1.2],
 };
 
 /** Whole credits for a council and rank (rank from 1), or null when there is no such rank. */

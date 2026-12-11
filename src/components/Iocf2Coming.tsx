@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AnimatePresence, animate, motion, useInView } from 'framer-motion';
 import { useReducedMotionPref } from '../hooks/useMedia';
+import { FUNDING_LAKH } from '../data/commandCenter/psp.mjs';
 import { FORMAT_CHOICES, FORMAT_WEIGHTS, OPPONENT_CHOICES, OPPONENT_FACTORS, scoreBothSides, type Relation, type SeriesScore } from '../data/scoring.mjs';
 import { EASE } from './fx';
 
@@ -147,13 +148,9 @@ const COUNCILS = [
   { id: 'challengers', name: 'Council of Challengers', seats: 6, color: '#6b3fa0', blurb: 'Boards fighting to move up the ladder.' },
   { id: 'origins', name: 'Council of Origins', seats: 6, color: '#c9a24b', blurb: 'Where every climb can begin.' },
 ];
-/** The monthly funding of each rank, in lakh credits (1 lakh = 100,000). */
-const FUNDING: Record<string, number[]> = {
-  champions: [13.9, 11.5, 10, 8.5, 7.5, 6.5, 6],
-  established: [6, 5.5, 5, 4.5, 4, 3.5],
-  challengers: [3.4, 3.2, 3, 2.8, 2.6, 2.4],
-  origins: [2.2, 2, 1.8, 1.6, 1.4, 1.2],
-};
+/** The monthly funding of each rank, in lakh credits (1 lakh = 100,000): the same table the salary program uses, so the two can never differ. */
+const FUNDING: Record<string, number[]> = FUNDING_LAKH;
+const FUNDING_MAX = Math.max(...Object.values(FUNDING).flat());
 const FEES: (string | number)[][] = [
   ['Club series', '300'], ['Club tournament', '600'], ['T10 series', '600'], ['T10 tournament', '1,200'], ['T20 series', '1,000'], ['T20 tournament', '2,000'],
   ['100-ball series', '1,000'], ['100-ball tournament', '2,000'], ['L4I series', '1,200'], ['Test series', '1,500'], ['Test tournament', '3,000'],
@@ -245,7 +242,7 @@ function Overview({ reduced }: { reduced: boolean }) {
 }
 
 function Bars({ values, color, reduced }: { values: number[]; color: string; reduced: boolean }) {
-  const max = 13.9;
+  const max = FUNDING_MAX;
   return (
     <ol className="space-y-1.5">
       {values.map((v, i) => (
