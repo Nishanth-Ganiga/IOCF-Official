@@ -168,6 +168,10 @@ The rule that comes with it: **the 7 boards of the Council of Champions qualify 
 
 **Opening Credits Preview** (Admin dashboard → Opening Credits Preview, `GET /api/command/admin/opening-credits`): read only. For every board it shows the sheet's credits, the changes still pending, the closing balance, and what it would start 2.0 with (available and locked), plus a warning if series have no result yet or credit changes are not yet entered in the sheet. Nothing is applied.
 
+## "IOCF 2.0 is coming" (home page)
+
+`src/components/Iocf2Coming.tsx` is the public explainer on the IOCF Main page: a typed headline, animated counters, funding bars, a looping promotion-and-relegation diagram, a live score calculator (it uses `src/data/scoring.mjs`) and eight tabs holding the rules (overview, councils, promotion and relegation, the score, credits, umpires, leagues and packages, fair play). It is plain text written into the file: **nothing is read from live data and no board's balance or score is shown.** When a rule changes, change the text there too (the funding table, the package list and the umpire fee table are constants at the top). With "reduce motion" switched on, it shows as static text. Its start date reads "to be announced" until you edit it.
+
 ## Player statistics (CSV exports)
 
 Per-player statistics come from STUMPS scorer exports kept in `All Assests/`:

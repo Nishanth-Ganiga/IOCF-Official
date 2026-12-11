@@ -5,6 +5,7 @@ import { viewerProfiles, type ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import FoundersMessage from './FoundersMessage';
 import HowToPlay from './HowToPlay';
+import Iocf2Coming from './Iocf2Coming';
 import { ProfileAvatar } from './ProfileSelector';
 import { EASE } from './fx';
 
@@ -114,7 +115,7 @@ export default function IocfHome({ profileId, onSwitch }: { profileId: ProfileId
 
   return (
     <>
-      <IocfHeader profileId={profileId} onSwitch={onSwitch} go={go} links={[{ id: 'top', label: 'Home' }, { id: 'founder', label: 'Founder’s message' }, { id: 'how-to-play', label: 'How to play' }, ...SECTIONS.map((s) => ({ id: s.id as string, label: s.label as string })), { id: 'my', label: 'My IOCF' }]} />
+      <IocfHeader profileId={profileId} onSwitch={onSwitch} go={go} links={[{ id: 'top', label: 'Home' }, { id: 'founder', label: 'Founder’s message' }, { id: 'how-to-play', label: 'How to play' }, { id: 'iocf2', label: 'IOCF 2.0' }, ...SECTIONS.map((s) => ({ id: s.id as string, label: s.label as string })), { id: 'my', label: 'My IOCF' }]} />
       {mine ? (
         <main className="min-h-[100svh]">
           <MyIocf onSwitch={onSwitch} />
@@ -144,7 +145,15 @@ export default function IocfHome({ profileId, onSwitch }: { profileId: ProfileId
               <motion.p variants={item} className="mt-5 text-[10px] font-semibold uppercase tracking-[0.18em] text-mist sm:text-xs sm:tracking-[0.3em]">
                 GLOBAL GOVERNING BODY &nbsp;•&nbsp; INTERNATIONAL BOARDS &nbsp;•&nbsp; COMPETITIVE CRICKET
               </motion.p>
-              <motion.div variants={item} className="mt-7">
+              <motion.div variants={item} className="mt-7 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => go('iocf2')}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#c9a24b] px-5 py-2.5 text-xs font-bold tracking-[0.2em] text-ink transition hover:brightness-110"
+                >
+                  <span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-ink" />
+                  IOCF 2.0 IS COMING · SEE THE RULES →
+                </button>
                 <a
                   href={INSTAGRAM_URL}
                   target="_blank"
@@ -217,6 +226,8 @@ export default function IocfHome({ profileId, onSwitch }: { profileId: ProfileId
             ))}
           </ul>
         </section>
+
+        <Iocf2Coming />
 
         <RecentResults onSwitch={onSwitch} />
         <FoundersMessage />
