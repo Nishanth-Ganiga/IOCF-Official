@@ -562,7 +562,11 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
         if (!d && method === 'GET') {
           const all = await store.seriesList();
           const live = all.filter((x) => isLive(x, t));
+          // the match details the administrator entered (winner, umpire, Man of the Match, Best Batsman, Best Bowler) of the confirmed series shown below
+          const saved = new Map((await store.auctionList().catch(() => [])).filter((r) => r.kind === 'series-match').map((r) => [r.data.seriesId, r.data.matches]));
+          const matchDetails = Object.fromEntries(all.filter((x) => x.status === 'accepted' && saved.has(x.id)).map((x) => [x.id, saved.get(x.id)]));
           return json(200, {
+            matchDetails,
             limit: SERIES_CFG.maxSeriesPerBoard,
             active: activeCount(all, board.slug, t),
             canAct: own,

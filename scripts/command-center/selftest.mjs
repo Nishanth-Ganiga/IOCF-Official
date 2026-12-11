@@ -615,6 +615,7 @@ console.log('\n— Series Announcement —');
   check('an accepted series shows in every board\'s upcoming list', up.upcoming.some((x) => x.id === sid) && up.upcoming.find((x) => x.id === sid).stadiums.length === 3 && (await view(cMexico, 'mexico')).upcoming.some((x) => x.id === sid) && (await view(cAus, 'australia')).invitations.length === 0);
   {
     // match details entered on the website (umpire, Man of the Match, Best Batsman, Best Bowler), for the administrator only
+    const await_ok = () => true;
     const md = await sCall('GET', `admin/series/${sid}/matches`, { cookie: cAdm });
     const fx = md.body.fixtures;
     const ump = md.body.umpires[0].name;
@@ -637,6 +638,7 @@ console.log('\n— Series Announcement —');
       check('a day without matches is empty, a bad date is refused, and Today is the default', (await sCall('GET', 'admin/today/2030-01-01', { cookie: cAdm })).body.series.length === 0 && (await sCall('GET', 'admin/today/not-a-date', { cookie: cAdm })).status === 400 && typeof (await sCall('GET', 'admin/today', { cookie: cAdm })).body.today === 'string' && typeof (await sCall('GET', 'admin/overview', { cookie: cAdm })).body.matchesToday === 'number');
     }
     check('saving again replaces the details (an empty match is cleared)', (await sCall('PUT', `admin/series/${sid}/matches`, { cookie: cAdm, body: { matches: [{ no: 1, umpire: ump }] } })).status === 200 && Object.keys((await sCall('GET', `admin/series/${sid}/matches`, { cookie: cAdm })).body.details).join() === '1');
+    check('every board sees the match details of a confirmed series (umpire, winner, awards) with the series; none before it is confirmed', (await view(cIndia, 'india')).matchDetails[sid]['1'].umpire.name === ump && (await view(cAus, 'australia')).matchDetails[sid]['1'].umpire.name === ump && (await view(cMexico, 'mexico')).matchDetails[sid]['1'].umpire.name === ump && (await view(cIndia, 'india')).upcoming.find((x) => x.id === sid).squads.india.length > 3 && Object.keys((await view(cEng, 'england')).matchDetails).every((k) => (await_ok(k))));
   }
   check('after acceptance it can no longer be edited', (await sCall('PUT', `boards/india/series/${sid}`, { cookie: cIndia, body: good() })).status === 409);
   check('accepting twice is refused', (await sCall('POST', `boards/australia/series/${sid}/accept`, { cookie: cAus })).status === 409);

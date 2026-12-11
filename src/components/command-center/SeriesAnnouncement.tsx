@@ -3,6 +3,7 @@ import { api, ApiError, type Series, type SeriesInput, type SeriesOverview } fro
 import { BOARD_THEMES, paletteOf, type BoardTheme } from '../../data/commandCenter/boardConfig';
 import cfg from '../../data/commandCenter/series.json';
 import { buildFixtures, dateProblem, stadiumBoards } from '../../data/commandCenter/fixtures.mjs';
+import SeriesDetails from './SeriesDetailsView';
 import { limitsText, squadLimits, squadProblem } from '../../data/commandCenter/squads.mjs';
 import SeriesHistory, { ItemCard, NO_EXTRAS, SourceNote, recordItems, type Extras } from './SeriesHistory';
 import SeriesPlayerStats from './SeriesPlayerStats';
@@ -214,6 +215,7 @@ export function Upcoming({ theme, data, extras = NO_EXTRAS }: { theme: BoardThem
                 {[s.host.name, ...s.opponents.map((o) => o.name)].join(' vs ').toUpperCase()}
               </p>
               <Facts s={s} you="upcoming" />
+              <SeriesDetails s={s} details={data.matchDetails?.[s.id]} hl={pal.highlight} />
             </li>
           ))}
         </ul>
@@ -306,6 +308,7 @@ export function Accept({ theme, data, reload }: { theme: BoardTheme; data: Serie
                 ANNOUNCED BY {s.host.name.toUpperCase()}
               </p>
               <Facts s={s} you="invitation" />
+              <SeriesDetails s={s} details={data.matchDetails?.[s.id]} hl={pal.highlight} />
               {data.canAct && declining !== s.id && <SquadPicker hl={pal.highlight} roster={data.roster} busy={busyOn(data.busy, s.dates ?? [])} value={squads[s.id]?.keys ?? []} captain={squads[s.id]?.captain} vice={squads[s.id]?.vice} onChange={(keys, captain, vice) => setSquads({ ...squads, [s.id]: { keys, captain, vice } })} format={s.format} clubFormat={s.clubFormat ? cfg.clubFormats.find((c) => c.label === s.clubFormat)?.id : undefined} label={`SQUAD ANNOUNCEMENT · ${theme.name.toUpperCase()}`} />}
               {data.canAct && (
                 declining === s.id ? (
@@ -680,6 +683,7 @@ export function Announce({ theme, data, reload }: { theme: BoardTheme; data: Ser
                 </span>
               </div>
               <Facts s={s} you="announced" />
+              <SeriesDetails s={s} details={data.matchDetails?.[s.id]} hl={pal.highlight} />
               {data.canAct && s.status === 'declined' && (
                 <p className="mt-4 flex flex-wrap items-center gap-3">
                   <button type="button" onClick={() => startAgain(s)} className="rounded-lg border px-5 py-2 text-xs font-bold tracking-[0.2em] transition hover:brightness-125" style={{ borderColor: pal.highlight, color: pal.highlight }}>

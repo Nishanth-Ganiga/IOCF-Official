@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { api, ApiError, type Series, type SeriesOverview, type SeriesStatsDetail, type SeriesStatsSummary } from '../../data/commandApi';
+import { api, ApiError, type Series, type SeriesMatchDetails, type SeriesOverview, type SeriesStatsDetail, type SeriesStatsSummary } from '../../data/commandApi';
 import { paletteOf, type BoardTheme } from '../../data/commandCenter/boardConfig';
 import { boardLabel, boardsOf, isWarmup, keyOf, resultText, statsKeyOf, seriesRecords, withoutSiteDuplicates, type SeriesRecord } from '../../data/seriesRecords';
 import { withPresentBoard } from '../../data/presentBoard';
+import SeriesDetails from './SeriesDetailsView';
 import StatsTable from './StatsTable';
 
 const money = (n: number) => `₹${n.toLocaleString('en-IN')}`;
@@ -14,6 +15,8 @@ export type Extras = { meta: Record<string, string>; stats: SeriesStatsSummary[]
 export const NO_EXTRAS: Extras = { meta: {}, stats: [] };
 
 export type Item = {
+  /** The announced series itself (an item from the site), for the details view. */
+  series?: Series;
   key: string;
   /** Where its player statistics are stored. */
   statsKey: string;
@@ -42,6 +45,7 @@ export function fromSite(s: Series): Item {
   const dates = s.fixtures.filter((f) => f.date).map((f) => f.date!) .sort();
   const winner = s.result?.winner ?? null;
   return {
+    series: s,
     key: `site-${s.id}`,
     statsKey: `site-${s.id}`,
     source: 'site',
@@ -133,7 +137,7 @@ function SeriesStatsPanel({ statsKey, hl, combined = false }: { statsKey: string
   );
 }
 
-export function ItemCard({ it, hl, slug, hasStats = false }: { it: Item; hl: string; slug?: string; hasStats?: boolean }) {
+export function ItemCard({ it, hl, slug, hasStats = false, details }: { it: Item; hl: string; slug?: string; hasStats?: boolean; details?: SeriesMatchDetails }) {
   const mine = slug ? it.winner?.slug === slug : false;
   return (
     <li className="rounded-2xl border border-white/10 bg-black/60 p-5 backdrop-blur-sm">
@@ -178,6 +182,7 @@ export function ItemCard({ it, hl, slug, hasStats = false }: { it: Item; hl: str
         )}
       </dl>
       {hasStats && it.combinedStats && <p className="mt-3 text-xs text-smoke">The warm-up games were scored together, so their player statistics are one table for all the ODI World Cup warm-up matches.</p>}
+      {it.series && <SeriesDetails s={it.series} details={details} hl={hl} />}
       {hasStats && <SeriesStatsPanel statsKey={it.statsKey} hl={hl} combined={it.combinedStats} />}
     </li>
   );
@@ -233,7 +238,7 @@ export default function SeriesHistory({ theme, data, extras }: { theme: BoardThe
           </h3>
           <ul className="mt-3 grid gap-4 lg:grid-cols-2">
             {siteShown.map((it) => (
-              <ItemCard key={it.key} it={it} hl={pal.highlight} slug={theme.slug} hasStats={withStats.has(it.statsKey)} />
+              <ItemCard key={it.key} it={it} hl={pal.highlight} slug={theme.slug} hasStats={withStats.has(it.statsKey)} details={data.matchDetails?.[it.key.slice(5)]} />
             ))}
           </ul>
         </>
