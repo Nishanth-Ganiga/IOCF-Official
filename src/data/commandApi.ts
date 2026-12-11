@@ -50,6 +50,21 @@ export type CharterData = {
 export type CharterMeta = { id: string; name: string; when: string; directCouncil: string; directPlaces: number };
 export type PublicCharter = CharterData & { id: string; name: string; when: string; directPlaces: number; directBoards: string[]; updatedAt: number };
 
+/** The umpire ranking PREVIEW (read-only): points, the credits each board earns from its umpires, and the monthly duty, from the matches recorded on the site. */
+export type UmpireRankRow = { rank: number; id: string; name: string; board: string; boardName: string; matches: number; points: number; credits: number };
+export type UmpireBoardRow = { slug: string; name: string; registered: number; active: number; shortfall: number; fineIfFirstMonth: number; points: number; credits: number };
+export type UmpirePreview = {
+  preview: true;
+  note: string;
+  start: string;
+  monthShown: string;
+  months: string[];
+  season: UmpireRankRow[];
+  month: UmpireRankRow[];
+  boards: UmpireBoardRow[];
+  totals: { matches: number; umpires: number; boardsShort: number };
+};
+
 /** The opening credits PREVIEW (read-only): what each board would start IOCF 2.0 with, from today's balances. Nothing in it is saved or applied. */
 export type OpeningRow = { slug: string; name: string; sheet: number | null; pending: number; closing: number | null; available: number | null; locked: number | null; frozen: boolean; overdrawn: boolean };
 export type OpeningCredits = {
@@ -447,6 +462,7 @@ export const api = {
   withdrawStadium: (slug: string, id: string) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/stadiums/${encodeURIComponent(id)}`),
   dismissStadium: (slug: string, id: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/stadiums/${encodeURIComponent(id)}/dismiss`),
   mirrorNow: () => request<{ ok: true; tabs: number; rows: number; warnings: string[] }>('POST', '/admin/mirror'),
+  umpirePreview: (start: string, month?: string) => request<UmpirePreview>('GET', `/admin/umpire-preview?start=${encodeURIComponent(start)}${month ? `&month=${encodeURIComponent(month)}` : ''}`),
   openingCredits: () => request<OpeningCredits>('GET', '/admin/opening-credits'),
   councilPreview: (start: string, months: number) => request<CouncilPreview>('GET', `/admin/council-preview?start=${encodeURIComponent(start)}&months=${months}`),
   adminCharters: () => request<{ charters: (CharterMeta & { published: boolean; filled: boolean; updatedAt: number | null })[] }>('GET', '/admin/charters'),

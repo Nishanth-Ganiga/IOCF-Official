@@ -17,6 +17,8 @@ import { gunzipSync } from 'node:zlib';
 import { charterKey, validateCharter } from '../../server/command/charters.mjs';
 import { scoreBothSides, scoreSeries } from '../../src/data/scoring.mjs';
 import * as L from '../../src/data/commandCenter/ledger.mjs';
+import { buildUmpireRanking, hostedMatches } from '../../server/command/umpireRanking.mjs';
+import { UMPIRE_POINTS, matchPoints, missingPoints, rankUmpires, tally } from '../../src/data/commandCenter/umpirePoints.mjs';
 import { settleSeries as oldSettle } from '../../server/command/credits.mjs';
 import { councilMap, formatId, monthsFrom, recordEnd, recordSeries, runPreview, siteSeries } from '../../server/command/councilPreview.mjs';
 import { istMonth, monthScore, proposeReview, quarterScore, rankCouncil, relationOf, seriesPointsFor, tournamentPoints } from '../../src/data/commandCenter/councilScore.mjs';
@@ -2554,6 +2556,92 @@ console.log('\n— backup on dashboard open —');
   check('ensure: the backup is in the list as a daily one, and can be downloaded', list.body.backups[0].kind === 'daily' && (await ecall('GET', `admin/backups/${first.body.key}`, ea)).status === 200);
   check('ensure: the overview now reports a recent complete backup (so the dashboard does not ask again)', (await ecall('GET', 'admin/overview', ea)).body.backup.complete === true);
   fs.rmSync(eHome, { recursive: true, force: true });
+}
+
+// ---------- umpire points and the umpire ranking ----------
+console.log('\n— umpire points —');
+{
+  const at = (day, hour = 6) => Date.UTC(2027, 0, day, hour, 0); // a day of January 2027, India morning
+  check('points: a match is worth its format (Club 20, T10 40, T20 60, Test 80, ODI 100), as in IOCF 1.0', matchPoints({ type: 'club-series' }).points === 20 && matchPoints({ type: 't10-series' }).points === 40 && matchPoints({ type: 't20-series' }).points === 60 && matchPoints({ type: 'test-series' }).points === 80 && matchPoints({ type: 'odi-series' }).points === 100);
+  check('points: a tournament match is worth the same as a series match of that format, and the new formats are covered (100 balls 60, T10 tournament 40)', matchPoints({ type: 'odi-tournament' }).points === 100 && matchPoints({ type: 'test-tournament' }).points === 80 && matchPoints({ type: '100-series' }).points === 60 && matchPoints({ type: 't10-tournament' }).points === 40 && matchPoints({ type: 'franchise-league' }).points === 60 && matchPoints({ type: 'champions-league' }).points === 60);
+  check('points: every match type that has a fee also has points', missingPoints().length === 0 && Object.keys(UMPIRE_POINTS).length === Object.keys(L.UMPIRE_FEES).length);
+  check('points: the third match on the same day earns no points, an unknown type earns none', matchPoints({ type: 't20-series', matchesToday: 2 }).points === 0 && matchPoints({ type: 'nothing' }).points === 0 && matchPoints({ type: 't20-series', matchesToday: 1 }).points === 60);
+
+  const t = tally([{ at: at(3), type: 't20-series' }, { at: at(5), type: 't20-series' }, { at: at(8), type: 't20-series' }, { at: at(10), type: 't20-series' }, { at: at(12), type: 'test-series' }]);
+  check('points: four T20 matches and a Test match are 4 × 60 + 80 = 320 points, and 4 × 1,000 + 1,500 = 5,500 credits for his board', t.matches === 5 && t.points === 320 && t.credits === 5_500);
+  const many = tally(Array.from({ length: 14 }, (_, i) => ({ at: at(1 + i), type: 't20-series' })));
+  check('points: the 10,000-credit monthly cap limits the credits (14 T20 matches earn 10,000), but not the points (14 × 60 = 840) or the matches counted', many.matches === 14 && many.points === 840 && many.credits === 10_000);
+  const sameDay = tally([{ at: at(4, 1), type: 't20-series' }, { at: at(4, 5), type: 't20-series' }, { at: at(4, 9), type: 't20-series' }]);
+  check('points: three matches on one day count as two for points and credits, though all three are hosted', sameDay.matches === 3 && sameDay.points === 120 && sameDay.credits === 2_000);
+  const split = tally([{ at: Date.UTC(2027, 0, 31, 6), type: 'odi-series' }, { at: Date.UTC(2027, 1, 1, 6), type: 'odi-series' }]);
+  check('points: the totals are kept per month, and a new month has its own credit cap', split.byMonth['2027-01'].points === 100 && split.byMonth['2027-02'].points === 100 && Object.keys(split.byMonth).length === 2);
+  check('points: the order of the matches does not change the result', JSON.stringify(tally([{ at: at(12), type: 'test-series' }, { at: at(3), type: 't20-series' }])) === JSON.stringify(tally([{ at: at(3), type: 't20-series' }, { at: at(12), type: 'test-series' }])));
+  check('points: an umpire who hosted nothing has an empty tally', JSON.stringify(tally([])) === '{"matches":0,"points":0,"credits":0,"byMonth":{}}');
+
+  const rk = rankUmpires([
+    { id: 'a', name: 'Arif', board: 'x', matches: 5, points: 320, credits: 5_500 },
+    { id: 'b', name: 'Bilal', board: 'x', matches: 6, points: 320, credits: 6_000 },
+    { id: 'c', name: 'Chen', board: 'y', matches: 6, points: 320, credits: 6_000 },
+    { id: 'd', name: 'Dara', board: 'y', matches: 9, points: 500, credits: 9_000 },
+    { id: 'e', name: 'Eli', board: 'z', matches: 1, points: 20, credits: 300 },
+  ]);
+  check('ranking: most points first; equal points go to the umpire who hosted more matches, then to the name', rk.map((r) => r.id).join('') === 'dbcae');
+  check('ranking: umpires equal on points and matches share a rank (1, 2, 2, 4, 5)', rk.map((r) => r.rank).join() === '1,2,2,4,5');
+  check('ranking: nobody to rank gives an empty list', rankUmpires([]).length === 0);
+}
+
+// ---------- umpire ranking preview (read-only adapter and route) ----------
+console.log('\n— umpire ranking preview —');
+{
+  const win = (board) => ({ winner: { board } });
+  const um = (name, board) => ({ umpire: { name, board } });
+  const series = [
+    { id: 's1', status: 'accepted', host: 'india', opponents: ['qatar'], matches: 3, dates: ['2027-01-05', '2027-01-06', '2027-01-07'], format: 'T20', club_format: null, result_winner: 'india' },
+    { id: 's2', status: 'accepted', host: 'spain', opponents: ['italy'], matches: 2, dates: ['2027-02-02', '2027-02-03'], format: 'Test', club_format: null, result_winner: 'spain' },
+    { id: 's3', status: 'pending', host: 'india', opponents: ['qatar'], matches: 1, dates: ['2027-01-20'], format: 'T20', club_format: null, result_winner: null },
+  ];
+  const details = {
+    s1: { 1: { ...win('india'), ...um('Arif', 'nepal') }, 2: { ...win('qatar'), ...um('Arif', 'nepal') }, 3: { ...win('india'), ...um('Bilal', 'nepal') } },
+    s2: { 1: { ...win('spain'), ...um('Arif', 'nepal') }, 2: { ...um('Chen', 'japan') } /* no result yet */ },
+    s3: { 1: { ...win('india'), ...um('Dara', 'japan') } /* a series that is not accepted */ },
+  };
+  const hosted = hostedMatches({ series, matchDetails: details });
+  check('umpire preview: only matches with an umpire and a result in an accepted series count (4 of the 6 details)', hosted.length === 4 && !hosted.some((h) => h.umpire === 'Chen' || h.umpire === 'Dara'));
+  check('umpire preview: each match has its format, and its date from the series (the final takes the last date)', hosted.find((h) => h.series === 's2').type === 'test-series' && new Date(hosted.find((h) => h.series === 's1' && h.no === 3).at).toISOString().slice(0, 10) === '2027-01-07' && new Date(hosted.find((h) => h.series === 's2').at).toISOString().slice(0, 10) === '2027-02-02');
+  const boards = [{ slug: 'nepal', name: 'Nepal' }, { slug: 'japan', name: 'Japan' }];
+  const start = Date.UTC(2027, 0, 1) - 330 * 60 * 1000;
+  const r = buildUmpireRanking({ hosted, umpires: [{ id: 'n1', boardId: 'nepal', name: 'Arif' }, { id: 'n2', boardId: 'nepal', name: 'Bilal' }, { id: 'n3', boardId: 'nepal', name: 'Zed' }, { id: 'j1', boardId: 'japan', name: 'Chen' }], boards, start, month: '2027-01' });
+  check('umpire preview: the season ranking orders by points (Arif 60 + 60 + 80 = 200, Bilal 60)', r.season.map((x) => `${x.name}:${x.points}`).join() === 'Arif:200,Bilal:60' && r.season[0].rank === 1 && r.season[0].matches === 3);
+  check('umpire preview: the month view counts only that month (Arif 2 matches, 120 points, 2,000 credits for Nepal)', r.month[0].name === 'Arif' && r.month[0].matches === 2 && r.month[0].points === 120 && r.month[0].credits === 2_000);
+  const nepal = r.boards.find((b) => b.slug === 'nepal');
+  check('umpire preview: Nepal has 3 registered umpires and 2 active in January, so it meets the duty', nepal.registered === 3 && nepal.active === 2 && nepal.shortfall === 0 && nepal.fineIfFirstMonth === 0);
+  const japan = r.boards.find((b) => b.slug === 'japan');
+  check('umpire preview: Japan has no active umpire in January, so it is 2 short (a first-month fine of 10,000 would follow)', japan.active === 0 && japan.shortfall === 2 && japan.fineIfFirstMonth === 10_000 && r.totals.boardsShort === 1);
+  check('umpire preview: matches before the start date are ignored, and the months with matches are listed', buildUmpireRanking({ hosted, umpires: [], boards, start: Date.UTC(2027, 1, 1), month: '2027-02' }).totals.matches === 1 && r.months.join() === '2027-01,2027-02');
+  check('umpire preview: nothing recorded gives empty lists, not an error', buildUmpireRanking({ hosted: [], umpires: [], boards, start, month: '2027-01' }).season.length === 0);
+
+  const uHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-ur-'));
+  const uStore = new MemoryStore();
+  const uCreated = await provision({ store: uStore, home: uHome });
+  const uAdmin = uCreated.find((c) => c.username === 'iocf.admin');
+  const uBoard = uCreated.find((c) => c.board === 'India');
+  for (const row of series) await uStore.seriesInsert({ ...row, series_type: 'bilateral', name: row.id, accepted: [], stadiums: [], bet: 1000, created_at: 1, updated_at: 1, deadline_at: 1 });
+  await uStore.auctionPut({ key: 'smatch-s1', kind: 'series-match', data: { seriesId: 's1', matches: details.s1 }, updated_at: 1 });
+  await uStore.auctionPut({ key: 'smatch-s2', kind: 'series-match', data: { seriesId: 's2', matches: details.s2 }, updated_at: 1 });
+  const uh = createHandler({ store: uStore, env: { COMMAND_CENTER_SESSION_SECRET: 'test-secret-test-secret-test-secret-1234' }, now: () => Date.UTC(2027, 1, 15, 6), rankInput: async () => ({ dataset: { umpires: [{ id: 'n1', boardId: 'nepal', name: 'Arif' }], boards: [], seriesRecords: { completed: [] }, info: { councils: [] } } }) });
+  const ucall = (p, cookie, query) => uh({ method: 'GET', path: p.split('/').filter(Boolean), headers: { ...H, ...(cookie ? { cookie } : {}) }, body: null, query, ip: `10.4.0.${++ipCounter}` });
+  const ulog = async (role, c) => `iocf_cc=${cookieOf(await uh({ method: 'POST', path: ['login'], headers: H, body: { role, username: c.username, password: c.password }, ip: `10.4.1.${++ipCounter}` }))}`;
+  const ua = await ulog('admin', uAdmin);
+  const ub = await ulog('board', uBoard);
+  const prune = (v) => (Array.isArray(v) ? v.map(prune) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, prune(x)]).filter(([, x]) => !(Array.isArray(x) ? x.length === 0 : x && typeof x === 'object' && Object.keys(x).length === 0))) : v);
+  const before = JSON.stringify(prune(uStore.data));
+  const ok = await ucall('admin/umpire-preview', ua, { start: '2027-01-01', month: '2027-01' });
+  check('umpire preview route: a board account is refused (403) and nobody signed in gets 401', (await ucall('admin/umpire-preview', ub)).status === 403 && (await ucall('admin/umpire-preview')).status === 401);
+  check('umpire preview route: the administrator gets the ranking, marked as a preview, from the recorded matches', ok.status === 200 && ok.body.preview === true && /Preview only/.test(ok.body.note) && ok.body.season[0].name === 'Arif' && ok.body.season[0].points === 200 && ok.body.totals.matches === 4);
+  check('umpire preview route: with no month given it shows the current month (February 2027 here)', (await ucall('admin/umpire-preview', ua, { start: '2027-01-01' })).body.monthShown === '2027-02');
+  check('umpire preview route: a bad date or month is refused', (await ucall('admin/umpire-preview', ua, { start: 'soon' })).status === 400 && (await ucall('admin/umpire-preview', ua, { month: '2027-13' })).status === 400);
+  check('umpire preview route: it writes nothing', JSON.stringify(prune(uStore.data)) === before);
+  fs.rmSync(uHome, { recursive: true, force: true });
 }
 
 console.log(`\n${failures.length ? '✗' : '✓'} ${passed} passed, ${failures.length} failed`);

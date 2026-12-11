@@ -44,6 +44,7 @@
 //   POST /admin/backups/ensure          admin only   makes today's backup if there is none yet (the dashboard calls it once a day)
 //   GET  /admin/backups/:key?part=n     admin only   one part of a backup file to download (base64 of the gzip file)
 //   GET  /admin/council-preview?start=YYYY-MM-DD&months=3   admin only   READ-ONLY: the council scores and the review as if 2.0 had started on that date
+//   GET  /admin/umpire-preview?start=YYYY-MM-DD&month=YYYY-MM   admin only   READ-ONLY: umpire points, the credits each board earns from its umpires, and who meets the monthly duty
 //   GET  /admin/opening-credits         admin only   READ-ONLY: what each board would start IOCF 2.0 with (available / locked), from today's balances
 //   GET  /admin/charters[/:id]         admin only   the tournament charters (e.g. the Champions Trophy 2027) and one in full
 //   PUT  /admin/charters/:id            admin only   fills in / updates a charter (a draft until "published")
@@ -63,6 +64,7 @@ import { FORMAT_CHOICES, KEY_RE, LEAGUE_IDS, TOURNAMENT_IDS, aggregate, decodeSt
 import { pendingOf, ledger, settleSeries, validateAdjustment } from './credits.mjs';
 import { mirrorConfigured, runMirror } from '../mirror/mirror.mjs';
 import { councilMap, recordSeries, runPreview, siteSeries } from './councilPreview.mjs';
+import { buildUmpireRanking, hostedMatches } from './umpireRanking.mjs';
 import { OPENING_LIMIT, OVERDRAFT_LIMIT, openingSplit, standing } from '../../src/data/commandCenter/ledger.mjs';
 import { isHiddenBoard } from '../../src/data/hiddenBoards.mjs';
 import { CHARTERS, charterKey, charterOf, emptyCharter, validateCharter } from './charters.mjs';
@@ -996,6 +998,23 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           if (patch.username || patch.password_hash) await audit('credentials_set', who, existing.account_id, req, { username: Boolean(patch.username), password: Boolean(patch.password_hash) });
           if ('chairman_name' in patch) await audit('chairman_updated', who, existing.account_id, req);
           return json(200, { ok: true, accountId: row.account_id, username: row.username, status: row.status, created: false });
+        }
+
+        // umpire ranking preview: umpire points, the credits each board earns from its umpires, and the monthly duty (2 active umpires), from the real match
+        // details recorded on the site. Read-only: nothing is written or counted.
+        if (b === 'umpire-preview' && !c && method === 'GET') {
+          const q = req.query ?? {};
+          const startText = String(q.start ?? '2026-01-01');
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(startText) || Number.isNaN(Date.parse(`${startText}T00:00:00Z`))) return fail(400, 'invalid', 'Choose a valid start date.');
+          const thisMonth = new Date(now() + 330 * 60 * 1000).toISOString().slice(0, 7);
+          const month = String(q.month ?? thisMonth);
+          if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return fail(400, 'invalid', 'Choose a valid month.');
+          const dataset = await loadDataset();
+          const [siteRows, auctionRows] = await Promise.all([store.seriesList(), store.auctionList().catch(() => [])]);
+          const matchDetails = Object.fromEntries(auctionRows.filter((r) => r.kind === 'series-match').map((r) => [r.data.seriesId, r.data.matches]));
+          const boards = BOARDS.filter((bd) => !isHiddenBoard(bd.slug)).map((bd) => ({ slug: bd.slug, name: bd.name }));
+          const out = buildUmpireRanking({ hosted: hostedMatches({ series: siteRows, matchDetails }), umpires: dataset.umpires ?? [], boards, start: Date.parse(`${startText}T00:00:00Z`) - 330 * 60 * 1000, month });
+          return json(200, { preview: true, note: 'Preview only: nothing here is saved or counted. It uses the series matches recorded on the site (with an umpire and a result); tournament and league matches are not included yet.', start: startText, monthShown: month, ...out });
         }
 
         // opening credits preview: what each board would start IOCF 2.0 with, from today's balances (the sheet's credits plus the changes still pending).
