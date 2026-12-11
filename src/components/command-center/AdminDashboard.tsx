@@ -1,5 +1,5 @@
 import { isHiddenBoard } from '../../data/hiddenBoards.mjs';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, type AccountsInfo, type BoardAccount, type CcUser, type Overview } from '../../data/commandApi';
 import { modulesFor, themeOf } from '../../data/commandCenter/boardConfig';
 import { store } from '../../data/store';
@@ -37,6 +37,14 @@ export default function AdminDashboard({ user, nav, onSignOut }: { user: CcUser;
   useEffect(() => {
     void load();
   }, [load]);
+  // the day's backup is made the first time the dashboard is opened each day (no schedule or secret needed); shown at once, refreshed after
+  const backupAsked = useRef(false);
+  useEffect(() => {
+    const b = overview?.backup;
+    if (!b?.setUp || backupAsked.current || (b.lastAt && Date.now() - b.lastAt < 12 * 3600_000)) return;
+    backupAsked.current = true;
+    api.ensureBackup().then((r) => (r.created ? load() : undefined)).catch(() => undefined);
+  }, [overview, load]);
 
   const run = async (key: string, action: () => Promise<unknown>, done: string) => {
     setBusy(key);

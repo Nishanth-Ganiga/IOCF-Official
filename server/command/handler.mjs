@@ -41,6 +41,7 @@
 //   POST /admin/mirror                  admin only   writes everything on the site to the private mirror sheet now
 //   GET  /admin/backups                 admin only   the stored daily backups (newest first)
 //   POST /admin/backups                 admin only   makes a backup file now
+//   POST /admin/backups/ensure          admin only   makes today's backup if there is none yet (the dashboard calls it once a day)
 //   GET  /admin/backups/:key?part=n     admin only   one part of a backup file to download (base64 of the gzip file)
 //   GET  /admin/council-preview?start=YYYY-MM-DD&months=3   admin only   READ-ONLY: the council scores and the review as if 2.0 had started on that date
 //   GET  /admin/opening-credits         admin only   READ-ONLY: what each board would start IOCF 2.0 with (available / locked), from today's balances
@@ -1085,6 +1086,12 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
             const r = await createBackup({ store, now: now(), kind: 'manual', by: who.username, env });
             await audit('backup_created', who, r.key, req, { sizeBytes: r.sizeBytes, complete: r.complete });
             return json(201, { backup: r });
+          }
+          // the dashboard asks for this once a day: it makes the day's backup if there is none yet (no secret and no schedule needed)
+          if (c === 'ensure' && !d && method === 'POST') {
+            const r = await runDailyBackup({ store, now: now(), env });
+            if (r.created) await audit('backup_created', who, r.key, req, { sizeBytes: r.sizeBytes, complete: r.complete, automatic: true });
+            return json(200, r);
           }
           if (c && !d && method === 'GET') {
             const row = await store.backupsGet(c);

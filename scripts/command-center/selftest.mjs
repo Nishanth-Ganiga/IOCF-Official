@@ -2532,6 +2532,30 @@ console.log('\n— opening credits preview —');
   fs.rmSync(oHome, { recursive: true, force: true });
 }
 
+// ---------- the day's backup made when the dashboard is opened ----------
+console.log('\n— backup on dashboard open —');
+{
+  const eHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-en-'));
+  const eStore = new MemoryStore();
+  const eCreated = await provision({ store: eStore, home: eHome });
+  const eAdmin = eCreated.find((c) => c.username === 'iocf.admin');
+  const eBoard = eCreated.find((c) => c.board === 'India');
+  const eh = createHandler({ store: eStore, env: { COMMAND_CENTER_SESSION_SECRET: 'test-secret-test-secret-test-secret-1234' }, now: () => clock });
+  const ecall = (method, p, cookie, body) => eh({ method, path: p.split('/').filter(Boolean), headers: { ...H, ...(cookie ? { cookie } : {}) }, body: body ?? null, ip: `10.5.0.${++ipCounter}` });
+  const elog = async (role, c) => `iocf_cc=${cookieOf(await ecall('POST', 'login', undefined, { role, username: c.username, password: c.password }))}`;
+  const ea = await elog('admin', eAdmin);
+  const eb = await elog('board', eBoard);
+  check('ensure: a board account is refused (403) and nobody signed in gets 401', (await ecall('POST', 'admin/backups/ensure', eb)).status === 403 && (await ecall('POST', 'admin/backups/ensure')).status === 401);
+  const first = await ecall('POST', 'admin/backups/ensure', ea);
+  check('ensure: the first call of the day makes the day\'s backup (named for the India day) with no secret and no schedule', first.status === 200 && first.body.created === true && first.body.key === `daily-${istDay(clock)}` && first.body.complete === true);
+  const second = await ecall('POST', 'admin/backups/ensure', ea);
+  check('ensure: opening the dashboard again the same day makes nothing more', second.status === 200 && second.body.created === false && eStore.data.backups.length === 1);
+  const list = await ecall('GET', 'admin/backups', ea);
+  check('ensure: the backup is in the list as a daily one, and can be downloaded', list.body.backups[0].kind === 'daily' && (await ecall('GET', `admin/backups/${first.body.key}`, ea)).status === 200);
+  check('ensure: the overview now reports a recent complete backup (so the dashboard does not ask again)', (await ecall('GET', 'admin/overview', ea)).body.backup.complete === true);
+  fs.rmSync(eHome, { recursive: true, force: true });
+}
+
 console.log(`\n${failures.length ? '✗' : '✓'} ${passed} passed, ${failures.length} failed`);
 fs.rmSync(home, { recursive: true, force: true });
 if (failures.length) {

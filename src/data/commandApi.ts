@@ -454,6 +454,7 @@ export const api = {
   saveCharter: (id: string, data: unknown) => request<{ ok: true; data: CharterData; updatedAt: number }>('PUT', `/admin/charters/${encodeURIComponent(id)}`, data),
   publicCharter: (id: string) => request<PublicCharter>('GET', `/public/charters/${encodeURIComponent(id)}`),
   adminBackups: () => request<{ keep: number; backups: BackupSummary[]; latestDailyAt: number | null }>('GET', '/admin/backups'),
+  ensureBackup: () => request<{ created: boolean; key: string }>('POST', '/admin/backups/ensure'),
   makeBackup: () => request<{ backup: BackupSummary }>('POST', '/admin/backups'),
   backupPart: (key: string, part: number) => request<BackupPart>('GET', `/admin/backups/${encodeURIComponent(key)}?part=${part}`),
   pspMonths: (year?: number) => request<{ years: number[]; year: number; statuses: { id: string; label: string }[]; months: (PspMonth & { requests: number; credited: number })[] }>('GET', `/admin/psp/months${year ? `?year=${year}` : ''}`),

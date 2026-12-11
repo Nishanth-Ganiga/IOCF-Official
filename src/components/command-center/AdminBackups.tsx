@@ -87,14 +87,14 @@ export default function AdminBackups({ nav }: { nav: Nav }) {
         <p className="text-[11px] font-semibold tracking-[0.3em]" style={{ color: GOLD }}>MASTER ADMINISTRATOR</p>
         <h1 className="mt-1 font-display text-[clamp(2.2rem,6vw,4.5rem)] leading-[0.9] tracking-wide text-bone">DAILY BACKUPS</h1>
         <p className="mt-3 max-w-3xl text-sm leading-relaxed text-mist">
-          Every night the site saves one file with everything it keeps: series, credits, stadiums, trades, the salary program, the auction and the board accounts (without passwords). The last {data?.keep ?? 14} files are kept here.
+          Once a day the site saves one file with everything it keeps (made automatically the first time you open the admin dashboard each day, and on a schedule too when one is switched on): series, credits, stadiums, trades, the salary program, the auction and the board accounts (without passwords). The last {data?.keep ?? 14} files are kept here.
           <b className="text-bone"> Download one regularly (once a week at least) and keep it on your own computer or drive:</b> a copy stored only here is lost if the database is.
         </p>
       </header>
 
       <div className="mt-6 space-y-4">
         {error && <Note tone="error">{error}</Note>}
-        {data && stale && <Note tone="warn">{data.latestDailyAt ? `The last daily backup was made ${stamp(data.latestDailyAt)}, more than a day ago.` : 'No daily backup has been made yet.'} Press “Create backup now”, and check that the daily schedule is switched on (see the README: Daily backups).</Note>}
+        {data && stale && <Note tone="warn">{data.latestDailyAt ? `The last daily backup was made ${stamp(data.latestDailyAt)}, more than a day ago.` : 'No daily backup has been made yet.'} Press “Create backup now”. A backup is also made automatically when you open the admin dashboard.</Note>}
         {data && !stale && latest && !latest.complete && <Note tone="warn">The newest backup is incomplete: these tables could not be read: {latest.failed.join(', ')}.</Note>}
         {flash && <Note tone={flash.ok ? 'ok' : 'error'}>{flash.text}</Note>}
       </div>

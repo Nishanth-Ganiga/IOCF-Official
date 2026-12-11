@@ -133,8 +133,9 @@ Free Supabase projects have no managed backups, so the site makes its own: once 
 
 One-time setup:
 1. Run `server/command/backups.sql` once in the Supabase SQL Editor (it is also part of `schema.sql`).
-2. **Vercel:** add an environment variable `CRON_SECRET` (any long random text). `vercel.json` already schedules `/api/command/cron/backup` every day at 17:30 UTC (11 pm India time); Vercel sends the secret as a Bearer token and the endpoint refuses anything else. On Vercel's free (Hobby) plan a daily job may run up to an hour late.
-3. **Fly / `npm run start`:** nothing to set. The server checks every hour and makes the day's file after 10 pm India time (or when the last one is over 30 hours old, so a missed night is caught up).
+2. **Nothing else is needed for a daily file:** the first time the administrator opens the dashboard each day, the site makes that day's backup by itself (`POST /api/command/admin/backups/ensure`; if nobody opens the dashboard that day, there is no file for it).
+3. *Optional, so it runs even when nobody opens the dashboard.* **Vercel:** add an environment variable `CRON_SECRET` (any long random text). `vercel.json` already schedules `/api/command/cron/backup` every day at 17:30 UTC (11 pm India time); Vercel sends the secret as a Bearer token and the endpoint refuses anything else. On Vercel's free (Hobby) plan a daily job may run up to an hour late.
+4. **Fly / `npm run start`:** nothing to set. The server checks every hour and makes the day's file after 10 pm India time (or when the last one is over 30 hours old, so a missed night is caught up).
 
 How it behaves:
 - One file per India day (`daily-YYYY-MM-DD`); the cron and the server can both run, only the first makes it. **Create backup now** adds a `manual-…` file.
