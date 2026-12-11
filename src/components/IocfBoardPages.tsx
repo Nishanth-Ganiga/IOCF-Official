@@ -7,6 +7,7 @@ import { rankingRules } from '../data/iocfInfo';
 import { Flag } from './IocfChairmen';
 import { BackButton, Breadcrumb, Notice } from './IocfPlayers';
 import { Bar, chip, downloadCsv, fmtNum, GOLD, linkBtn, Move, navigate, selectCls, type Data } from './boardKit';
+import { SeriesHeadToHead } from './BoardHistory';
 
 function Page({ crumb, kicker, title, children, wide }: { crumb: string; kicker: string; title: string; children: ReactNode; wide?: boolean }) {
   return (
@@ -262,6 +263,7 @@ export function Compare({ data, arg }: { data: Data; arg?: string }) {
               )}
             </section>
           )}
+          {h2h && <SeriesHeadToHead a={h2h[0]} b={h2h[1]} />}
           <div className={tableWrap}>
             <table className="w-full min-w-[480px] text-left text-sm">
               <thead>

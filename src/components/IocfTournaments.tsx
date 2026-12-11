@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import type { ProfileId } from '../data/portfolio';
 import { dataState } from '../data/store';
+import { api, type PublicCharter } from '../data/commandApi';
 import type { PlayerStats } from '../data/leagueStats';
 import { describeEdition, majorTournaments, type MajorTournament, type TournamentEdition, type TournamentSection } from '../data/tournaments';
 import { awardsFor, boardSlug, groupsOf, groupTotals, loadTournamentStats, otherTournaments, type AllTournamentStats, type BoardGroup } from '../data/tournamentStats';
@@ -9,7 +10,7 @@ import { useSmoothScroll } from '../hooks/smoothScroll';
 import { EASE } from './fx';
 import { IocfHeader, LOGO } from './IocfHome';
 import { Flag } from './IocfChairmen';
-import { BackButton, Breadcrumb, Card, Loading, Notice, searchInput } from './IocfPlayers';
+import { BackButton, Breadcrumb, Card, Fact, Loading, Notice, searchInput } from './IocfPlayers';
 import TournamentStatsUpload from './command-center/TournamentStatsUpload';
 import { Stat, StatCards } from './PlayerStatCards';
 import SiteFooter, { ShareButton } from './SiteFooter';
@@ -113,6 +114,83 @@ function NotFound({ what, back }: { what: string; back?: { label: string; to: st
 
 /* ---------- 1. all tournaments ---------- */
 
+const longDate = (iso: string) => (iso ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }) : '');
+const credits = (n: number) => `${n.toLocaleString('en-US')} credits`;
+
+/** The charter of a tournament still to be played (the Champions Trophy 2027), once the administrator has published it. */
+function UpcomingCharter() {
+  const [c, setC] = useState<PublicCharter | null>(null);
+  useEffect(() => {
+    let live = true;
+    api
+      .publicCharter('champions-trophy-2027')
+      .then((r) => live && setC(r))
+      .catch(() => {
+        /* not published yet, or the Command Center service is not reachable here */
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!c) return null;
+  const dates = c.startDate ? `${longDate(c.startDate)}${c.endDate ? ` to ${longDate(c.endDate)}` : ''}` : c.when;
+  return (
+    <section aria-label={c.name} className="gutter pb-4">
+      <Card title={`COMING UP · ${c.name.toUpperCase()} · ${c.when.toUpperCase()}`}>
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Fact label="Dates" value={dates} />
+          {c.host && <Fact label="Host" value={c.host} />}
+          {c.format && <Fact label="Format" value={c.format} />}
+          {c.teams !== null && <Fact label="Teams" value={String(c.teams)} />}
+          {c.entryDeadline && <Fact label="Entry deadline" value={longDate(c.entryDeadline)} />}
+          {c.venues && <Fact label="Venues"><span className="whitespace-pre-line">{c.venues}</span></Fact>}
+          {c.groups && <Fact label="Groups"><span className="whitespace-pre-line">{c.groups}</span></Fact>}
+        </dl>
+        <h3 className="mb-2 mt-6 text-[10px] font-semibold tracking-[0.22em] text-smoke">WHO QUALIFIES</h3>
+        <p className="text-sm leading-relaxed text-bone/80">
+          The {c.directPlaces} boards of the <b className="text-bone">Council of Champions</b> qualify directly. The places are fixed by the last council review before the entry deadline, and Champions boards are seeded apart in the group draw.
+        </p>
+        {c.directBoards.length > 0 && <p className="mt-2 text-sm leading-relaxed text-mist">Council of Champions today: {c.directBoards.join(', ')}.</p>}
+        {(c.qualifierPlaces !== null || c.qualification) && (
+          <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-bone/80">
+            {c.qualifierPlaces !== null ? `${c.qualifierPlaces} places go to the qualifier. ` : ''}
+            {c.qualification}
+          </p>
+        )}
+        {(c.prizes.length > 0 || c.awards.length > 0) && (
+          <div className="mt-6 grid gap-6 sm:grid-cols-2">
+            {[
+              ['PRIZES', c.prizes],
+              ['AWARDS', c.awards],
+            ].map(([title, rows]) =>
+              (rows as PublicCharter['prizes']).length ? (
+                <div key={title as string}>
+                  <h3 className="mb-2 text-[10px] font-semibold tracking-[0.22em] text-smoke">{title as string}</h3>
+                  <ul className="space-y-1.5 text-sm">
+                    {(rows as PublicCharter['prizes']).map((r) => (
+                      <li key={r.label} className="flex justify-between gap-3 border-l border-[#c9a24b]/40 pl-3 text-bone">
+                        <span>{r.label}</span>
+                        <span className="text-xs text-mist">{credits(r.credits)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null,
+            )}
+          </div>
+        )}
+        {c.rules && (
+          <>
+            <h3 className="mb-2 mt-6 text-[10px] font-semibold tracking-[0.22em] text-smoke">RULES</h3>
+            <p className="whitespace-pre-line text-sm leading-relaxed text-bone/80">{c.rules}</p>
+          </>
+        )}
+        {c.notes && <p className="mt-4 whitespace-pre-line text-[13px] italic leading-relaxed text-mist">{c.notes}</p>}
+      </Card>
+    </section>
+  );
+}
+
 function IndexPage({ tournaments }: { tournaments: MajorTournament[] }) {
   return (
     <>
@@ -140,6 +218,8 @@ function IndexPage({ tournaments }: { tournaments: MajorTournament[] }) {
           </motion.div>
         </div>
       </section>
+
+      <UpcomingCharter />
 
       <section aria-label="About the major tournaments" className="gutter pb-4">
         <Card title="ABOUT THE MAJOR TOURNAMENTS">

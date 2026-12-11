@@ -17,6 +17,8 @@ import { Bar, chip, fmtNum, GOLD, InstagramLink, linkBtn, Move, navigate, select
 import { downloadBoardReport } from './boardReport';
 import { announcementsFor } from '../data/chairmanContent';
 import SiteFooter from './SiteFooter';
+import TrophyCabinet from './TrophyCabinet';
+import { StreaksCard } from './BoardHistory';
 
 const container = { hidden: {}, show: { transition: { staggerChildren: 0.09, delayChildren: 0.2 } } };
 const item = {
@@ -749,6 +751,10 @@ function BoardPage({ board, data, onSwitch }: { board: Board; data: Data; onSwit
             <p className="text-sm text-smoke">No announcements yet. They are added in chairmanContent.ts.</p>
           )}
         </Card>
+
+        <StreaksCard board={board} className="md:col-span-2" />
+
+        <TrophyCabinet board={board} className="md:col-span-2" />
 
         <Card title="ACHIEVEMENTS" className="md:col-span-2">
           {board.achievements?.length ? (

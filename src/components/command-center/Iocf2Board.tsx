@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { api, type PspBoardMonth, type PspRequest } from '../../data/commandApi';
 import { paletteOf, type BoardTheme } from '../../data/commandCenter/boardConfig';
 import { CATEGORIES, TOP_CLASS_MONTHS, calculate, categoryLabel, selectionProblems, type SalaryLine } from '../../data/commandCenter/psp.mjs';
+import ScoreCalculator from './Iocf2Calculator';
 import { Badge, CouncilTag, Confirm, Note, btn, cr, day, errText, field, stamp, td, th, useLoad } from './Iocf2Ui';
 
 const TABS = [
   { id: 'salary', label: 'Players Salary' },
   { id: 'history', label: 'Monthly Salary History' },
   { id: 'records', label: 'Player Salary Records' },
+  { id: 'calculator', label: 'Score Calculator' },
 ];
 
 /** IOCF 2.0 inside a board's Command Center: the chairman prepares and submits the monthly player salaries. */
@@ -31,8 +33,9 @@ export default function BoardIocf2({ theme, sub, go }: { theme: BoardTheme; sub?
           </button>
         ))}
       </nav>
-      {list.error && <div className="mt-6"><Note tone="error">{list.error}</Note></div>}
-      {!list.data && !list.error && <p className="mt-6 text-sm text-smoke" aria-busy="true">Loading…</p>}
+      {tab === 'calculator' && <ScoreCalculator theme={theme} />}
+      {list.error && tab !== 'calculator' && <div className="mt-6"><Note tone="error">{list.error}</Note></div>}
+      {!list.data && !list.error && tab !== 'calculator' && <p className="mt-6 text-sm text-smoke" aria-busy="true">Loading…</p>}
       {list.data && tab === 'salary' && <Salary theme={theme} month={month} setMonth={setMonth} months={months} reloadList={list.reload} configProblem={list.data.configProblem} />}
       {list.data && tab === 'history' && <History theme={theme} months={months} open={(k) => { setMonth(k); go('salary'); }} />}
       {list.data && tab === 'records' && <Records theme={theme} />}

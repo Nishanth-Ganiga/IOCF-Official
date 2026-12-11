@@ -12,6 +12,7 @@ import { loadRankingInput } from './command/rankInput.mjs';
 import { BOARDS } from './command/handler.mjs';
 import { STADIUMS } from './command/series.mjs';
 import { mirrorConfigured, runMirror } from './mirror/mirror.mjs';
+import { runDailyBackup } from './command/backup.mjs';
 
 const root = process.cwd();
 const cfg = loadConfig(root);
@@ -48,6 +49,25 @@ const mirrorSoon = () => {
   mirrorTimer.unref?.();
 };
 if (mirrorConfigured()) setInterval(() => void mirrorNow(), 15 * 60_000).unref?.();
+
+// the daily backup file (server/command/backup.mjs): checked every hour, made after 10 pm India time (or when the last one is over 30 hours old)
+let backupRunning = false;
+async function backupNow() {
+  if (!ccStore || backupRunning) return;
+  backupRunning = true;
+  try {
+    const r = await runDailyBackup({ store: ccStore, onlyIfDue: true });
+    if (r.created) console.log(`[backup] ${r.key}: ${r.sizeBytes} bytes${r.complete ? '' : ' (incomplete: see the Backups page)'}`);
+  } catch (err) {
+    console.error(`[backup] failed: ${err.message}`);
+  } finally {
+    backupRunning = false;
+  }
+}
+if (ccStore) {
+  setTimeout(() => void backupNow(), 2 * 60_000).unref?.();
+  setInterval(() => void backupNow(), 60 * 60_000).unref?.();
+}
 
 const commandCenter = commandCenterRequestListener({ store: ccStore, afterWrite: mirrorSoon });
 const status = { lastSyncAt: null, lastOk: null, lastError: null, source: null, report: null, syncing: false };

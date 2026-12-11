@@ -28,6 +28,72 @@ export class ApiError extends Error {
   }
 }
 
+/** A tournament charter: the details of a tournament still to be played, filled in by the administrator. */
+export type CharterLine = { label: string; credits: number };
+export type CharterData = {
+  published: boolean;
+  host: string;
+  venues: string;
+  startDate: string;
+  endDate: string;
+  entryDeadline: string;
+  format: string;
+  teams: number | null;
+  groups: string;
+  qualifierPlaces: number | null;
+  qualification: string;
+  prizes: CharterLine[];
+  awards: CharterLine[];
+  rules: string;
+  notes: string;
+};
+export type CharterMeta = { id: string; name: string; when: string; directCouncil: string; directPlaces: number };
+export type PublicCharter = CharterData & { id: string; name: string; when: string; directPlaces: number; directBoards: string[]; updatedAt: number };
+
+/** The opening credits PREVIEW (read-only): what each board would start IOCF 2.0 with, from today's balances. Nothing in it is saved or applied. */
+export type OpeningRow = { slug: string; name: string; sheet: number | null; pending: number; closing: number | null; available: number | null; locked: number | null; frozen: boolean; overdrawn: boolean };
+export type OpeningCredits = {
+  preview: true;
+  note: string;
+  openingLimit: number;
+  overdraftLimit: number;
+  rows: OpeningRow[];
+  totals: { closing: number; available: number; locked: number; boardsReset: number; boardsBelowLimit: number; boardsFrozen: number; boardsWithPending: number; boardsWithoutBalance: number };
+  unfinishedSeries: number;
+};
+
+/** The council score PREVIEW (read-only): what the 2.0 scores and review would be if 2.0 had started on a date. Nothing in it is saved or counted. */
+export type PreviewMonth = { total: number; series: number; tournaments: number; awards: number; activity: number; seriesCount: number; hosted: number };
+export type PreviewRow = { slug: string; name: string; council: string | null; months: Record<string, PreviewMonth>; quarter: { score: number; series: number }; mix: { higher: number; same: number; lower: number } };
+export type PreviewBorder = { border: string; status: 'swap' | 'kept' | 'skipped'; up: string | null; down: string | null; upName: string | null; downName: string | null; reason: string };
+export type CouncilPreview = {
+  preview: true;
+  note: string;
+  start: string;
+  councilSource: 'seats' | 'sheet' | 'none';
+  skipped: { noDate: number; unknownFormat: number };
+  months: string[];
+  rows: PreviewRow[];
+  review: { borders: PreviewBorder[]; after: Record<string, string[]>; moved: { slug: string; from: string; to: string }[] };
+  counted: { series: number; withMatchScores: number; resultOnly: number; boardsWithoutCouncil: number };
+};
+
+/** A stored backup file (the list never carries the file itself). */
+export type BackupSummary = {
+  key: string;
+  kind: 'daily' | 'manual';
+  createdAt: number;
+  createdBy: string | null;
+  sizeBytes: number;
+  sha256: string;
+  counts: Record<string, number>;
+  complete: boolean;
+  failed: string[];
+  notSetUp: string[];
+};
+/** One part of a backup file to download: base64 of the gzip file, in `parts` pieces. */
+export type BackupPart = { name: string; sha256: string; sizeBytes: number; part: number; parts: number; data: string };
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -139,6 +205,8 @@ export type Overview = {
   pendingSalaryRequests?: number;
   /** Is the private mirror sheet set up on the server? */
   mirrorConfigured?: boolean;
+  /** The daily backup files: is the table set up, when the last one was made, and was it complete? */
+  backup?: { setUp: boolean; lastAt: number | null; complete: boolean | null };
   recentActivity: ActivityEntry[];
 };
 
@@ -379,6 +447,15 @@ export const api = {
   withdrawStadium: (slug: string, id: string) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/stadiums/${encodeURIComponent(id)}`),
   dismissStadium: (slug: string, id: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/stadiums/${encodeURIComponent(id)}/dismiss`),
   mirrorNow: () => request<{ ok: true; tabs: number; rows: number; warnings: string[] }>('POST', '/admin/mirror'),
+  openingCredits: () => request<OpeningCredits>('GET', '/admin/opening-credits'),
+  councilPreview: (start: string, months: number) => request<CouncilPreview>('GET', `/admin/council-preview?start=${encodeURIComponent(start)}&months=${months}`),
+  adminCharters: () => request<{ charters: (CharterMeta & { published: boolean; filled: boolean; updatedAt: number | null })[] }>('GET', '/admin/charters'),
+  adminCharter: (id: string) => request<{ charter: CharterMeta; data: CharterData; updatedAt: number | null; updatedBy: string | null }>('GET', `/admin/charters/${encodeURIComponent(id)}`),
+  saveCharter: (id: string, data: unknown) => request<{ ok: true; data: CharterData; updatedAt: number }>('PUT', `/admin/charters/${encodeURIComponent(id)}`, data),
+  publicCharter: (id: string) => request<PublicCharter>('GET', `/public/charters/${encodeURIComponent(id)}`),
+  adminBackups: () => request<{ keep: number; backups: BackupSummary[]; latestDailyAt: number | null }>('GET', '/admin/backups'),
+  makeBackup: () => request<{ backup: BackupSummary }>('POST', '/admin/backups'),
+  backupPart: (key: string, part: number) => request<BackupPart>('GET', `/admin/backups/${encodeURIComponent(key)}?part=${part}`),
   pspMonths: (year?: number) => request<{ years: number[]; year: number; statuses: { id: string; label: string }[]; months: (PspMonth & { requests: number; credited: number })[] }>('GET', `/admin/psp/months${year ? `?year=${year}` : ''}`),
   pspAddYear: (year: number) => request<{ ok: true; year: number; added: number }>('POST', '/admin/psp/years', { year }),
   pspEnableMonth: (key: string) => request<{ month: PspMonth }>('POST', `/admin/psp/months/${encodeURIComponent(key)}/enable`),

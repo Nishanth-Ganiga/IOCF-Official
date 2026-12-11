@@ -3,11 +3,13 @@ import type { Board } from '../data/boards';
 import { FORMAT_LABEL, FORMAT_ORDER } from '../data/careerStats.mjs';
 import type { ProfileId } from '../data/portfolio';
 import { CATEGORIES, boardsIn, rankPlayers, rankRows, seriesTable, type Category, type Person, type RankedPlayer } from '../data/rankingsCore.mjs';
+import { recordsOf, type RecordRow } from '../data/boardHistory.mjs';
 import { api } from '../data/commandApi';
 import { rankingId } from '../data/commandCenter/rankingIds.mjs';
 import { loadPeople, loadSeriesResults, PLAYER_SCOPES, type PlayerScope, type SeriesResult } from '../data/rankingsData';
 import { store } from '../data/store';
 import { useSmoothScroll } from '../hooks/smoothScroll';
+import { useSeriesEvents } from './BoardHistory';
 import { Flag } from './IocfChairmen';
 import { IocfHeader } from './IocfHome';
 import { BackButton, Loading, Notice, searchInput } from './IocfPlayers';
@@ -21,7 +23,7 @@ type LeaguesModule = typeof import('../data/leagues');
 const ROUTE = '#/rankings';
 const GOLD = '#c9a24b';
 
-type TileId = 'boards' | 'credits' | 'series' | 'batting' | 'bowling' | 'fielding' | 'awards' | 'umpires' | 'leagues' | 'majors' | 'halloffame' | 'councils';
+type TileId = 'boards' | 'credits' | 'series' | 'batting' | 'bowling' | 'fielding' | 'awards' | 'umpires' | 'leagues' | 'majors' | 'halloffame' | 'councils' | 'records';
 const TILES: { id: TileId; title: string; blurb: string }[] = [
   { id: 'boards', title: 'Board Rankings', blurb: 'The official board rankings: Overall and each format, with movement.' },
   { id: 'credits', title: 'Board Credits', blurb: 'Every board ranked by the credits it holds.' },
@@ -35,6 +37,7 @@ const TILES: { id: TileId; title: string; blurb: string }[] = [
   { id: 'majors', title: 'Major Tournament Titles', blurb: 'Boards ranked by Major Tournament titles, and every champion.' },
   { id: 'halloffame', title: 'Hall of Fame', blurb: 'The best batsman and bowler of every Hall of Fame card.' },
   { id: 'councils', title: 'Councils', blurb: 'Which boards sit in each council.' },
+  { id: 'records', title: 'Records', blurb: 'Most series won, longest winning runs, whitewashes and the biggest wins in IOCF history.' },
 ];
 
 function readRoute(): TileId | null {
@@ -277,12 +280,54 @@ function Page({ id, data }: { id: TileId; data: Data }) {
     case 'leagues': body = <LeagueTables data={data} />; break;
     case 'majors': body = <MajorTitles data={data} />; break;
     case 'halloffame': body = <HallOfFame />; break;
+    case 'records': body = <RecordsPage data={data} />; break;
     default: body = <Councils data={data} />;
   }
   return (
     <Frame title={tile.title} blurb={tile.blurb}>
       {body}
     </Frame>
+  );
+}
+
+/** The federation's records, from every finished series: the earlier IOCF records and the series announced on the site. */
+function RecordsPage({ data }: { data: Data }) {
+  const events = useSeriesEvents();
+  const r = useMemo(() => recordsOf(events), [events]);
+  if (!events.length) return <Loading />;
+  const lists: { title: string; unit: string; rows: RecordRow[]; show?: (v: number) => string; note?: string }[] = [
+    { title: 'Most series won', unit: 'Won', rows: r.mostSeriesWon },
+    { title: 'Best win rate', unit: 'Win %', rows: r.bestWinRate, show: (v) => `${v}%`, note: 'At least 10 series played.' },
+    { title: 'Longest winning run', unit: 'Series', rows: r.longestWinRun },
+    { title: 'Winning run right now', unit: 'Series', rows: r.longestCurrentRun, note: 'Boards whose latest series were all wins.' },
+    { title: 'Most whitewash wins', unit: 'Whitewashes', rows: r.mostWhitewashes, note: 'A clean sweep of two or more matches.' },
+    { title: 'Most series played', unit: 'Played', rows: r.mostSeriesPlayed },
+  ];
+  return (
+    <>
+      <p className="text-xs text-smoke">From {r.totalSeries} finished series. A series with no winner counts as drawn, and the earlier series have their match scores recorded.</p>
+      <div className="mt-5 grid gap-6 lg:grid-cols-2">
+        {lists.map((l) => (
+          <section key={l.title} aria-label={l.title}>
+            <h2 className="mb-2 text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>{l.title.toUpperCase()}</h2>
+            <Table
+              head={[{ label: 'Rank' }, { label: 'Board' }, { label: l.unit, right: true }]}
+              rows={l.rows.map((x) => ({ key: x.slug, cells: [x.rank, <BoardCell key="b" name={x.name} slug={x.slug} data={data} />, l.show ? l.show(x.value) : x.value] }))}
+              empty="Nothing to show yet."
+            />
+            {l.note && <p className="mt-2 text-[11px] text-smoke">{l.note}</p>}
+          </section>
+        ))}
+      </div>
+      <h2 className="mb-2 mt-8 text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>BIGGEST WINS</h2>
+      <Table
+        head={[{ label: 'Rank' }, { label: 'Series' }, { label: 'Result', right: true }, { label: 'Winner' }, { label: 'Against' }, { label: 'Format' }]}
+        rows={r.biggestWins.map((w) => ({ key: `${w.name}-${w.winner}`, cells: [w.rank, w.name, w.score, <BoardCell key="w" name={w.winner} data={data} />, w.loser, [w.format, w.month].filter(Boolean).join(' · ') || '—'] }))}
+        empty="No series with a recorded score yet."
+      />
+      {r.biggestWinsMore > 0 && <p className="mt-3 text-sm text-mist">…and {r.biggestWinsMore} more series with the same result as the last one shown.</p>}
+      <p className="mt-3 text-[11px] text-smoke">The biggest win is the largest margin; on equal margins, the side that conceded fewer matches (a 3-0 sweep ranks above a 4-1).</p>
+    </>
   );
 }
 

@@ -91,9 +91,37 @@ export class MemoryStore {
     await this.persist();
     return true;
   }
+  /** Daily backups (see backups.sql): { key, kind, created_at, size_bytes, sha256, counts, complete, errors, skipped, data }. `summary` leaves the file out. */
+  async backupsList({ summary = false } = {}) {
+    return (this.data.backups ??= []).map(({ data, ...rest }) => (summary ? { ...rest } : { ...rest, data }));
+  }
+  async backupsGet(key) {
+    const r = (this.data.backups ??= []).find((x) => x.key === key);
+    return r ? { ...r } : null;
+  }
+  async backupsPut(row) {
+    const list = (this.data.backups ??= []);
+    const i = list.findIndex((x) => x.key === row.key);
+    if (i >= 0) list[i] = { ...row };
+    else list.push({ ...row });
+    await this.persist();
+    return { ...row };
+  }
+  async backupsDelete(key) {
+    const list = (this.data.backups ??= []);
+    const i = list.findIndex((x) => x.key === key);
+    if (i < 0) return false;
+    list.splice(i, 1);
+    await this.persist();
+    return true;
+  }
   /** The Major League Cricket 2027 auction (see auction.sql): keyed rows { key, kind, data, updated_at, updated_by }. */
   async auctionList() {
     return (this.data.auction ??= []).map((x) => ({ ...x }));
+  }
+  async auctionGet(key) {
+    const r = (this.data.auction ??= []).find((x) => x.key === key);
+    return r ? { ...r } : null;
   }
   async auctionPut(row) {
     const list = (this.data.auction ??= []);
@@ -364,6 +392,7 @@ export function keyedMethods(url, serviceKey, fetchImpl) {
   const rank = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_rank_state', missing: 'rankings' });
   const stadiums = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_stadiums', missing: 'stadium requests', code: 'stadiums_missing' });
   const auction = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_auction', missing: 'auction', code: 'auction_missing' });
+  const backups = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_backups', missing: 'backups', code: 'backups_missing' });
   const psp = {};
   const pspTable = (t) => (psp[t] ??= new KeyedRest({ url, serviceKey, fetchImpl, table: `command_psp_${t}`, missing: 'salary program', code: 'psp_missing' }));
   return {
@@ -382,7 +411,13 @@ export function keyedMethods(url, serviceKey, fetchImpl) {
     pspPut: (t, row) => pspTable(t).put(row),
     pspInsertMany: (t, rows) => pspTable(t).insertMany(rows),
     pspDelete: (t, key) => pspTable(t).delete(key),
+    backupsList: ({ summary = false } = {}) => backups.list(summary ? 'key,kind,created_at,created_by,size_bytes,sha256,counts,complete,errors,skipped' : '*'),
+    backupsGet: (key) => backups.get(key),
+    // putMany asks Supabase to return nothing: a backup row is the whole file, and sending it back would double the transfer
+    backupsPut: (row) => backups.putMany([row]),
+    backupsDelete: (key) => backups.delete(key),
     auctionList: () => auction.list(),
+    auctionGet: (key) => auction.get(key),
     auctionPut: (row) => auction.put(row),
     auctionDelete: (key) => auction.delete(key),
     stadiumList: () => stadiums.list(),

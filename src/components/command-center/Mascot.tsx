@@ -59,6 +59,7 @@ const ICONS: Record<string, string> = {
   credits: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v10M9.5 9.5c.5-1 1.5-1.5 2.5-1.5 1.4 0 2.5.8 2.5 2s-1 1.7-2.5 2-2.5.8-2.5 2 1.1 2 2.5 2c1 0 2-.5 2.5-1.5',
   stadium: 'M3 17c0-2 4-3.5 9-3.5s9 1.5 9 3.5-4 3.5-9 3.5-9-1.5-9-3.5zM5 17V9c0-2 3-3.5 7-3.5S19 7 19 9v8M8 8.5V15M12 7.5V16M16 8.5V15',
   report: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7M9 8h3',
+  backup: 'M12 4v10m0 0-4-4m4 4 4-4M5 19h14M5 15v4m14-4v4',
 };
 
 export function ModuleIcon({ icon, className = 'h-7 w-7' }: { icon: string; className?: string }) {

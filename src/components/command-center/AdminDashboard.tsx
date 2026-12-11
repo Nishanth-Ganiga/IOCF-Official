@@ -10,6 +10,9 @@ type Filter = 'all' | 'active' | 'inactive' | 'none';
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 const fmt = (n: number) => n.toLocaleString('en-US');
+/** The badge on the backups tile: OK when the newest backup is under 26 hours old and complete. */
+const backupBadge = (b?: { setUp: boolean; lastAt: number | null; complete: boolean | null }) =>
+  !b ? 'ADMIN' : !b.setUp ? 'NOT SET UP' : !b.lastAt ? 'NONE YET' : Date.now() - b.lastAt > 26 * 3600_000 ? 'OLD' : b.complete === false ? 'INCOMPLETE' : 'OK';
 
 /** The Master Administrator's dashboard: the whole federation at a glance, and control of every board account. */
 export default function AdminDashboard({ user, nav, onSignOut }: { user: CcUser; nav: Nav; onSignOut: () => void }) {
@@ -110,6 +113,58 @@ export default function AdminDashboard({ user, nav, onSignOut }: { user: CcUser;
               <span className="mt-4 block font-display text-2xl tracking-wide text-bone">BACKUP SHEET</span>
               <span className="mt-1.5 block text-sm leading-relaxed text-mist">{overview?.mirrorConfigured === false ? 'The private backup sheet is not connected yet. See the README (The private mirror sheet).' : 'Writes everything on the site to the private Google Sheet now. It also updates itself every 15 minutes.'}</span>
               <span className="mt-4 block text-xs font-semibold tracking-[0.2em] text-[#c9a24b] transition group-hover:translate-x-1">{busy === 'mirror' ? 'WRITING…' : 'UPDATE NOW →'}</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => nav('backups')} className="group block h-full w-full rounded-2xl border border-[#c9a24b]/60 bg-ink-2 p-5 text-left transition-[transform,border-color] duration-300 hover:-translate-y-0.5 hover:border-[#c9a24b]">
+              <span className="flex items-start justify-between gap-3">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#c9a24b] text-[#c9a24b]">
+                  <ModuleIcon icon="backup" className="h-7 w-7" />
+                </span>
+                <span className="rounded-full border border-[#c9a24b] px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.18em] text-[#c9a24b]">{backupBadge(overview?.backup)}</span>
+              </span>
+              <span className="mt-4 block font-display text-2xl tracking-wide text-bone">DAILY BACKUPS</span>
+              <span className="mt-1.5 block text-sm leading-relaxed text-mist">A file with everything on the site is made every day. Download it and keep a copy somewhere safe.</span>
+              <span className="mt-4 block text-xs font-semibold tracking-[0.2em] text-[#c9a24b] transition group-hover:translate-x-1">OPEN →</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => nav('charters')} className="group block h-full w-full rounded-2xl border border-[#c9a24b]/60 bg-ink-2 p-5 text-left transition-[transform,border-color] duration-300 hover:-translate-y-0.5 hover:border-[#c9a24b]">
+              <span className="flex items-start justify-between gap-3">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#c9a24b] text-[#c9a24b]">
+                  <ModuleIcon icon="report" className="h-7 w-7" />
+                </span>
+                <span className="rounded-full border border-[#c9a24b] px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.18em] text-[#c9a24b]">ADMIN</span>
+              </span>
+              <span className="mt-4 block font-display text-2xl tracking-wide text-bone">TOURNAMENT CHARTERS</span>
+              <span className="mt-1.5 block text-sm leading-relaxed text-mist">Fill in the details of a tournament still to be played, starting with the Champions Trophy 2027 (September 2027).</span>
+              <span className="mt-4 block text-xs font-semibold tracking-[0.2em] text-[#c9a24b] transition group-hover:translate-x-1">OPEN →</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => nav('council-preview')} className="group block h-full w-full rounded-2xl border border-[#c9a24b]/60 bg-ink-2 p-5 text-left transition-[transform,border-color] duration-300 hover:-translate-y-0.5 hover:border-[#c9a24b]">
+              <span className="flex items-start justify-between gap-3">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#c9a24b] text-[#c9a24b]">
+                  <ModuleIcon icon="report" className="h-7 w-7" />
+                </span>
+                <span className="rounded-full border border-[#c9a24b] px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.18em] text-[#c9a24b]">PREVIEW</span>
+              </span>
+              <span className="mt-4 block font-display text-2xl tracking-wide text-bone">COUNCIL SCORE PREVIEW</span>
+              <span className="mt-1.5 block text-sm leading-relaxed text-mist">Try the IOCF 2.0 scoring on the real series, as if 2.0 had started on a date you choose. Read only: nothing is saved or counted.</span>
+              <span className="mt-4 block text-xs font-semibold tracking-[0.2em] text-[#c9a24b] transition group-hover:translate-x-1">OPEN →</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" onClick={() => nav('opening-credits')} className="group block h-full w-full rounded-2xl border border-[#c9a24b]/60 bg-ink-2 p-5 text-left transition-[transform,border-color] duration-300 hover:-translate-y-0.5 hover:border-[#c9a24b]">
+              <span className="flex items-start justify-between gap-3">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#c9a24b] text-[#c9a24b]">
+                  <ModuleIcon icon="credits" className="h-7 w-7" />
+                </span>
+                <span className="rounded-full border border-[#c9a24b] px-2.5 py-0.5 text-[10px] font-semibold tracking-[0.18em] text-[#c9a24b]">PREVIEW</span>
+              </span>
+              <span className="mt-4 block font-display text-2xl tracking-wide text-bone">OPENING CREDITS PREVIEW</span>
+              <span className="mt-1.5 block text-sm leading-relaxed text-mist">What each board would start IOCF 2.0 with: up to 100,000 available, the rest locked. Read only: nothing is applied.</span>
+              <span className="mt-4 block text-xs font-semibold tracking-[0.2em] text-[#c9a24b] transition group-hover:translate-x-1">OPEN →</span>
             </button>
           </li>
           <li>

@@ -67,5 +67,11 @@
       "maxDuration": 30,
       "includeFiles": "{src/data/**,iocf.config.json}"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/command/cron/backup",
+      "schedule": "30 17 * * *"
+    }
+  ]
 }

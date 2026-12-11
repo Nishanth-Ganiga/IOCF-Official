@@ -39,19 +39,33 @@
 //   POST /boards/:slug/stadiums/:id/dismiss  clear a "not accepted" message (own board; the administrator can act for any board)
 //   DELETE /boards/:slug/stadiums/:id   withdraw a request that is still waiting (own board; the administrator can act for any board)
 //   POST /admin/mirror                  admin only   writes everything on the site to the private mirror sheet now
+//   GET  /admin/backups                 admin only   the stored daily backups (newest first)
+//   POST /admin/backups                 admin only   makes a backup file now
+//   GET  /admin/backups/:key?part=n     admin only   one part of a backup file to download (base64 of the gzip file)
+//   GET  /admin/council-preview?start=YYYY-MM-DD&months=3   admin only   READ-ONLY: the council scores and the review as if 2.0 had started on that date
+//   GET  /admin/opening-credits         admin only   READ-ONLY: what each board would start IOCF 2.0 with (available / locked), from today's balances
+//   GET  /admin/charters[/:id]         admin only   the tournament charters (e.g. the Champions Trophy 2027) and one in full
+//   PUT  /admin/charters/:id            admin only   fills in / updates a charter (a draft until "published")
+//   GET  /public/charters/:id           public       a published charter, with the boards that qualify directly
+//   GET  /cron/backup                   scheduler    the daily backup (needs CRON_SECRET: Vercel Cron sends it as a Bearer token)
 //   GET  /admin/stadiums                admin only   the requests waiting, and the recent decisions
 //   POST /admin/stadiums/:id/accept     admin only   adds the stadium to the board's list (the cost is deducted in the sheet by hand)
 //   POST /admin/stadiums/:id/decline    admin only   { reason? }  the request leaves the queue; the board is told it was not accepted
 //
 // Every permission check below runs on the server for every request. The browser's own state is never trusted.
 import { readFileSync } from 'node:fs';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { SERIES_CFG, STADIUMS, busyPlayers, busyProblem, activeCount, busyOn, rangeOf, declinedVisibleTo, adminView, calendarEntries, todayIst, validateResult, isLive, newSeries, toApi, validateSeries } from './series.mjs';
 import { computeAllRankings } from '../../src/data/commandCenter/rankingsCompute.mjs';
 import { movesOf, updateState } from '../../src/data/commandCenter/rankMoves.mjs';
 import { FORMAT_CHOICES, KEY_RE, LEAGUE_IDS, TOURNAMENT_IDS, aggregate, decodeStats, parseUpload } from './seriesStats.mjs';
 import { pendingOf, ledger, settleSeries, validateAdjustment } from './credits.mjs';
 import { mirrorConfigured, runMirror } from '../mirror/mirror.mjs';
+import { councilMap, recordSeries, runPreview, siteSeries } from './councilPreview.mjs';
+import { OPENING_LIMIT, OVERDRAFT_LIMIT, openingSplit, standing } from '../../src/data/commandCenter/ledger.mjs';
+import { isHiddenBoard } from '../../src/data/hiddenBoards.mjs';
+import { CHARTERS, charterKey, charterOf, emptyCharter, validateCharter } from './charters.mjs';
+import { PART_CHARS, createBackup, keepOf, runDailyBackup, summaryOf, verifyRow } from './backup.mjs';
 import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
 import { handleAuction } from './auctionRoutes.mjs';
 import { franchiseAttention, handleFranchise } from './franchiseRoutes.mjs';
@@ -109,6 +123,9 @@ const ACTIONS = {
   stadium_accepted: 'Stadium request accepted',
   stadium_declined: 'Stadium request declined',
   mirror_written: 'Backup sheet updated',
+  backup_created: 'Backup file created',
+  charter_saved: 'Tournament charter saved',
+  backup_downloaded: 'Backup file downloaded',
   psp_year_added: 'Salary year added',
   psp_month_enabled: 'Salary month enabled',
   psp_month_changed: 'Salary month changed',
@@ -390,6 +407,27 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           return overrides[key] ?? null; // an earlier series without an override: the browser uses the format in the sheet
         };
         return json(200, { series: entries.map((e) => ({ key: e.key, name: e.name, kind: e.kind, format: formatOf(e.key), fields: e.fields, rows: e.rows })) }, { 'cache-control': 'public, max-age=60, s-maxage=60' });
+      }
+
+      // public: a published tournament charter, and the boards that qualify directly (the council's current seats)
+      if (a === 'public' && b === 'charters' && c && !d && method === 'GET') {
+        const meta = charterOf(c);
+        const row = meta ? await store.auctionGet(charterKey(c)).catch(() => null) : null;
+        if (!meta || !row?.data?.published) return fail(404, 'not_found', 'This charter has not been published yet.');
+        const seats = await store.pspList('seats').catch(() => []);
+        const directBoards = seats.filter((x) => x.council === meta.directCouncil).sort((x, y) => x.seat - y.seat).map((x) => BOARDS.find((bd) => bd.slug === x.board)?.name).filter(Boolean);
+        return json(200, { id: meta.id, name: meta.name, when: meta.when, directPlaces: meta.directPlaces, directBoards, ...row.data, updatedAt: row.updated_at }, { 'cache-control': 'public, max-age=60, s-maxage=60' });
+      }
+
+      // the scheduled daily backup (Vercel Cron calls this with "Authorization: Bearer <CRON_SECRET>"); no cookie, only the secret
+      if (a === 'cron' && b === 'backup' && !c && (method === 'GET' || method === 'POST')) {
+        if (!env.CRON_SECRET) return fail(503, 'not_configured', 'Scheduled backups need CRON_SECRET in the server settings.');
+        const given = String(req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+        const h = (x) => createHash('sha256').update(String(x)).digest();
+        if (!timingSafeEqual(h(given), h(env.CRON_SECRET))) return fail(401, 'unauthorized', 'Not allowed.');
+        const r = await runDailyBackup({ store, now: now(), env });
+        if (r.created) await audit('backup_created', 'scheduler', r.key, req, { sizeBytes: r.sizeBytes, complete: r.complete });
+        return json(200, r);
       }
 
       // everything below needs a signed-in account
@@ -695,6 +733,12 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
             boardsWithoutAccount: BOARDS.length - boardAccounts.length,
             availableModules: MODULES.filter((m) => m.status === 'active' && !m.boards).length, // (the modules every board has; the MLC auction is the USA Board's alone)
             mirrorConfigured: mirrorConfigured(env),
+            backup: await (async () => {
+              const rows = (await store.backupsList({ summary: true }).catch(() => null));
+              if (!rows) return { setUp: false, lastAt: null, complete: null };
+              const last = rows.sort((x, y) => Number(y.created_at) - Number(x.created_at))[0];
+              return { setUp: true, lastAt: last ? Number(last.created_at) : null, complete: last ? Boolean(last.complete) : null };
+            })(),
             pendingSalaryRequests: await pspAttention(store),
             franchiseListsSent: await franchiseAttention(store),
             directSigningsWaiting: await directPendingAll(store),
@@ -953,6 +997,110 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           return json(200, { ok: true, accountId: row.account_id, username: row.username, status: row.status, created: false });
         }
 
+        // opening credits preview: what each board would start IOCF 2.0 with, from today's balances (the sheet's credits plus the changes still pending).
+        // Read-only: nothing is written, and the current credits are untouched.
+        if (b === 'opening-credits' && !c && method === 'GET') {
+          const dataset = await loadDataset();
+          const [seriesList, adjustments] = await Promise.all([store.seriesList(), store.creditsList()]);
+          const lines = ledger(seriesList, adjustments, BOARDS);
+          const norm = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const sheetOf = (name) => {
+            const raw = (dataset.boards ?? []).find((bd) => norm(bd.name) === norm(name))?.facts?.find((f) => /available credits/i.test(f.label))?.value;
+            const n = raw ? Number(String(raw).replace(/[^\d-]/g, '')) : NaN;
+            return Number.isFinite(n) ? n : null;
+          };
+          const rows = BOARDS.filter((bd) => !isHiddenBoard(bd.slug)).map((bd) => {
+            const sheet = sheetOf(bd.name);
+            const pending = pendingOf(lines, bd.slug);
+            const closing = sheet === null ? null : sheet + pending;
+            const split = closing === null ? null : openingSplit(closing);
+            return { slug: bd.slug, name: bd.name, sheet, pending, closing, available: split?.ok ? split.available : null, locked: split?.ok ? split.locked : null, frozen: split?.ok ? standing(split.available).frozen : false, overdrawn: split?.ok ? split.available < 0 : false };
+          });
+          const known = rows.filter((r) => r.closing !== null);
+          const totals = {
+            closing: known.reduce((n, r) => n + r.closing, 0),
+            available: known.reduce((n, r) => n + r.available, 0),
+            locked: known.reduce((n, r) => n + r.locked, 0),
+            boardsReset: known.filter((r) => r.locked > 0).length,
+            boardsBelowLimit: known.filter((r) => r.closing < OPENING_LIMIT).length,
+            boardsFrozen: known.filter((r) => r.frozen).length,
+            boardsWithPending: rows.filter((r) => r.pending !== 0).length,
+            boardsWithoutBalance: rows.filter((r) => r.closing === null).length,
+          };
+          const unfinishedSeries = seriesList.filter((x) => x.status === 'accepted' && !x.result_winner).length;
+          return json(200, { preview: true, note: 'Preview only: nothing here is saved or applied, and the current credits are untouched.', openingLimit: OPENING_LIMIT, overdraftLimit: OVERDRAFT_LIMIT, rows, totals, unfinishedSeries });
+        }
+
+        // council score preview: what the 2.0 scores and the quarterly review WOULD be if 2.0 had started on a date. Read-only: nothing is written or counted.
+        if (b === 'council-preview' && !c && method === 'GET') {
+          const q = req.query ?? {};
+          const startText = String(q.start ?? '2026-01-01');
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(startText) || Number.isNaN(Date.parse(`${startText}T00:00:00Z`))) return fail(400, 'invalid', 'Choose a valid start date.');
+          const monthsCount = q.months === undefined ? 3 : Number(q.months);
+          if (!Number.isInteger(monthsCount) || monthsCount < 1 || monthsCount > 12) return fail(400, 'invalid', 'Months must be a whole number from 1 to 12.');
+          const start = Date.parse(`${startText}T00:00:00Z`) - 330 * 60 * 1000; // midnight India time
+          const dataset = await loadDataset();
+          const [siteRows, metaRows, auctionRows, seats] = await Promise.all([store.seriesList(), store.metaList().catch(() => []), store.auctionList().catch(() => []), store.pspList('seats').catch(() => [])]);
+          const formatMeta = Object.fromEntries(metaRows.map((m) => [m.key, m.format]));
+          const matchDetails = Object.fromEntries(auctionRows.filter((r) => r.kind === 'series-match').map((r) => [r.data.seriesId, r.data.matches]));
+          const norm = (x) => String(x ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+          const councils = councilMap({ seats, sheetCouncils: dataset.info?.councils ?? [], slugOfName: (n) => BOARDS.find((bd) => norm(bd.name) === norm(n))?.slug });
+          const rec = recordSeries(dataset.seriesRecords?.completed ?? [], formatMeta);
+          const site = siteSeries(siteRows, matchDetails);
+          const boards = BOARDS.filter((bd) => !isHiddenBoard(bd.slug)).map((bd) => ({ slug: bd.slug, name: bd.name }));
+          const out = runPreview({ series: [...rec.series, ...site.series], boards, councilOf: (sl) => councils.map[sl], start, monthsCount });
+          return json(200, { preview: true, note: 'Preview only: nothing here is saved, ranked or counted. Series and activity only; tournaments and awards are not included yet.', start: startText, councilSource: councils.source, skipped: { noDate: rec.skipped.noDate + site.skipped.noDate, unknownFormat: rec.skipped.unknownFormat + site.skipped.unknownFormat }, ...out });
+        }
+
+        // tournament charters: the details of a tournament still to be played, filled in by the administrator
+        if (b === 'charters') {
+          if (!c && method === 'GET') {
+            const rows = await store.auctionList();
+            return json(200, { charters: CHARTERS.map((m) => { const r = rows.find((x) => x.key === charterKey(m.id)); return { ...m, published: Boolean(r?.data?.published), filled: Boolean(r), updatedAt: r?.updated_at ?? null }; }) });
+          }
+          const meta = c ? charterOf(c) : null;
+          if (!meta) return fail(404, 'not_found', 'That charter does not exist.');
+          if (!d && method === 'GET') {
+            const r = await store.auctionGet(charterKey(meta.id));
+            return json(200, { charter: meta, data: { ...emptyCharter(), ...(r?.data ?? {}) }, updatedAt: r?.updated_at ?? null, updatedBy: r?.updated_by ?? null });
+          }
+          if (!d && method === 'PUT') {
+            const v = validateCharter(req.body);
+            if (v.error) return fail(400, 'invalid', v.error);
+            const t = now();
+            await store.auctionPut({ key: charterKey(meta.id), kind: 'charter', data: v.value, updated_at: t, updated_by: who.username });
+            await audit('charter_saved', who, meta.id, req, { published: v.value.published });
+            return json(200, { ok: true, data: v.value, updatedAt: t });
+          }
+          return fail(404, 'not_found', 'Not found.');
+        }
+
+        // daily backups: the list, one made now, and a file to download in parts
+        if (b === 'backups') {
+          if (!c && method === 'GET') {
+            const rows = (await store.backupsList({ summary: true })).sort((x, y) => Number(y.created_at) - Number(x.created_at));
+            return json(200, { keep: keepOf(env), backups: rows.map(summaryOf), latestDailyAt: rows.find((r) => r.kind === 'daily')?.created_at ?? null });
+          }
+          if (!c && method === 'POST') {
+            const r = await createBackup({ store, now: now(), kind: 'manual', by: who.username, env });
+            await audit('backup_created', who, r.key, req, { sizeBytes: r.sizeBytes, complete: r.complete });
+            return json(201, { backup: r });
+          }
+          if (c && !d && method === 'GET') {
+            const row = await store.backupsGet(c);
+            if (!row) return fail(404, 'not_found', 'That backup does not exist.');
+            const ok = verifyRow(row);
+            if (!ok.ok) return fail(500, 'backup_damaged', ok.problem);
+            const parts = Math.max(1, Math.ceil(row.data.length / PART_CHARS));
+            const part = Number(req.query?.part ?? 0);
+            if (!Number.isInteger(part) || part < 0 || part >= parts) return fail(400, 'invalid', 'That part does not exist.');
+            if (part === 0) await audit('backup_downloaded', who, c, req);
+            const stamp = new Date(Number(row.created_at) + 330 * 60 * 1000).toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\d{8})/, '$1-');
+            return json(200, { name: `iocf-backup-${stamp}-${row.kind}.json.gz`, sha256: row.sha256, sizeBytes: Number(row.size_bytes), part, parts, data: row.data.slice(part * PART_CHARS, (part + 1) * PART_CHARS) });
+          }
+          return fail(404, 'not_found', 'Not found.');
+        }
+
         if (b === 'mirror' && !c && method === 'POST') {
           if (!mirrorConfigured(env)) return fail(503, 'mirror_not_configured', 'The private mirror sheet is not set up yet: add GOOGLE_SERVICE_ACCOUNT_JSON and MIRROR_SHEET_ID to the server\'s settings (see the README).');
           const input = await loadRankInput();
@@ -1007,6 +1155,8 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       if (err?.code === 'credits_outdated') return fail(503, 'credits_outdated', 'Board Credits needs a database update: run the latest credits SQL in Supabase.');
       if (err?.code === 'credits_missing') return fail(503, 'credits_missing', 'Board Credits is not set up yet: the credits table has not been created in Supabase.');
       if (err?.code === 'auction_missing') return fail(503, 'auction_missing', 'The auction is not set up yet: its table has not been created in Supabase (run auction.sql).');
+      if (err?.code === 'backups_missing') return fail(503, 'backups_missing', 'Daily backups are not set up yet: the backups table has not been created in Supabase (run backups.sql).');
+      if (err?.code === 'backup_unreadable') return fail(500, 'backup_unreadable', err.message);
       if (err?.code === 'psp_missing') return fail(503, 'psp_missing', 'IOCF 2.0 is not set up yet: the salary program tables have not been created in Supabase (run psp.sql).');
       if (err?.code === 'mirror_no_access') return fail(502, 'mirror_no_access', err.message);
       if (err?.code === 'mirror_not_configured') return fail(503, 'mirror_not_configured', err.message);

@@ -11,6 +11,16 @@ import { createHandler, BOARDS, MODULES } from '../../server/command/handler.mjs
 import { commandCenterRequestListener } from '../../server/command/http.mjs';
 import { MemoryStore, SupabaseStore } from '../../server/command/store.mjs';
 import { buildFixtures } from '../../src/data/commandCenter/fixtures.mjs';
+import { seriesTrophies, tournamentCabinet } from '../../src/data/trophies.mjs';
+import { createBackup, istDay, prune, runDailyBackup, verifyRow } from '../../server/command/backup.mjs';
+import { gunzipSync } from 'node:zlib';
+import { charterKey, validateCharter } from '../../server/command/charters.mjs';
+import { scoreBothSides, scoreSeries } from '../../src/data/scoring.mjs';
+import * as L from '../../src/data/commandCenter/ledger.mjs';
+import { settleSeries as oldSettle } from '../../server/command/credits.mjs';
+import { councilMap, formatId, monthsFrom, recordEnd, recordSeries, runPreview, siteSeries } from '../../server/command/councilPreview.mjs';
+import { istMonth, monthScore, proposeReview, quarterScore, rankCouncil, relationOf, seriesPointsFor, tournamentPoints } from '../../src/data/commandCenter/councilScore.mjs';
+import { headToHead, milestonesOf, outcomeFor, recordsOf, scoreFor, seriesEvents } from '../../src/data/boardHistory.mjs';
 import { newSeries, STADIUMS, SERIES_CFG, deadlineFor, validateSeries } from '../../server/command/series.mjs';
 import { AutoStore, LoginTableStore } from '../../server/command/loginTable.mjs';
 import { provision, resetCredentials, reveal, verifyRegister, readRegister, syncStatuses, REGISTER_FILE, PLAIN_FILE, backup, writePlain, importPlain, pushAccounts, applyCredentials, parseCredentialSheet, recordPassword, inspectSupabase, hostingValues, SUPABASE_URL_FOR, describeKey, adminFromRows, readTable, buildSetupSql, buildOverviewCsv, writeLoginsCsv, LOGINS_COLUMNS, LOGINS_CSV_FILE, shortPassword } from './lib.mjs';
@@ -334,7 +344,7 @@ check('admin table: the imported admin can sign in, and an e-mail style user id 
 const sqlAccounts = [...(await store.list())];
 sqlAccounts[3] = { ...sqlAccounts[3], chairman_name: "Pat O'Brien; drop table x; --" };
 const setupSql = buildSetupSql({ accounts: sqlAccounts, schemaSql: fs.readFileSync(path.join(process.cwd(), 'server/command/schema.sql'), 'utf8') });
-check('setup SQL: creates the 17 tables with Row Level Security on', (setupSql.match(/create table if not exists/g) ?? []).length === 17 && (setupSql.match(/enable row level security/g) ?? []).length === 17);
+check('setup SQL: creates the 18 tables with Row Level Security on (the 18th is the daily backups)', (setupSql.match(/create table if not exists/g) ?? []).length === 18 && (setupSql.match(/enable row level security/g) ?? []).length === 18);
 check('setup SQL: drops only the four command_* tables', /drop table if exists public\.command_rate_limits, public\.command_audit_log, public\.command_board_modules, public\.command_accounts cascade;/.test(setupSql) && (setupSql.match(/^drop table/gm) ?? []).length === 1);
 check('setup SQL: has all 26 accounts and 25 module rows', (setupSql.match(/'IOCF-(ADM|BRD)-\d{3}'/g) ?? []).length === 26 && (setupSql.match(/'series-announcement', true\)/g) ?? []).length === 25);
 check('setup SQL: quotes in names cannot break out of the string', setupSql.includes("'Pat O''Brien; drop table x; --'") && (setupSql.match(/^drop table/gm) ?? []).length === 1 && !/^\s*(drop|delete|truncate)\b.*\bx\b/im.test(setupSql));
@@ -2017,6 +2027,509 @@ console.log('\n— IOCF 2.0: Player Salary Program (PSP 2027) —');
     if (out.status !== 503) console.log('DEBUG', out.status, JSON.stringify(out.body).slice(0, 200));
     return out.status === 503 && out.body.error.code === 'psp_missing';
   })());
+}
+
+// ---------- trophy cabinets ----------
+{
+  const rec = (name, host, opp, winner, result, extra = {}) => ({ name, month: 'March', host: { name: host, slug: host.toLowerCase() }, opponents: [{ name: opp, slug: opp.toLowerCase() }], winner: winner ? { slug: winner.toLowerCase() } : null, result, format: 'T20', ...extra });
+  const records = [rec('Colombo Cup', 'Sri Lanka', 'Pakistan', 'Pakistan', '1-2'), rec('Ashes Cup', 'Australia', 'England', 'Australia', '3-0'), rec('Drawn Cup', 'India', 'Qatar', null, '1-1'), rec('Away Cup', 'Spain', 'Italy', 'Italy', '0-2')];
+  const nameOf = (s) => ({ pakistan: 'Pakistan', australia: 'Australia', india: 'India' }[s] ?? s);
+  const pk = seriesTrophies({ slug: 'pakistan', records, site: [], nameOf });
+  check('a series won as the away board is a trophy, with the score read from the winner\'s side (host 1-2 shows as 2-1)', pk.length === 1 && pk[0].name === 'Colombo Cup' && pk[0].score === '2-1' && pk[0].against.join() === 'Sri Lanka');
+  const au = seriesTrophies({ slug: 'australia', records, site: [], nameOf });
+  check('a series won as the host shows the host-first score as it is', au.length === 1 && au[0].score === '3-0');
+  check('a drawn series gives no trophy to either board', seriesTrophies({ slug: 'india', records, site: [], nameOf }).length === 0 && seriesTrophies({ slug: 'qatar', records, site: [], nameOf }).length === 0);
+  const site = [
+    { key: 'site-2', name: 'Spring Cup', host: 'india', opponents: ['qatar'], winner: 'india', drawn: false, format: 'ODI' },
+    { key: 'site-1', name: 'Ashes Cup', host: 'australia', opponents: ['england'], winner: 'england', drawn: false, format: 'T20' },
+    { key: 'site-3', name: 'Tie Cup', host: 'india', opponents: ['qatar'], winner: null, drawn: true, format: 'T20' },
+  ];
+  const ind = seriesTrophies({ slug: 'india', records, site, nameOf });
+  check('a series announced on the site that the board won is a trophy; a drawn one is not', ind.length === 1 && ind[0].name === 'Spring Cup' && ind[0].source === 'site' && ind[0].format === 'ODI');
+  check('a record that was also announced on the site is counted once, and the site\'s own result counts', seriesTrophies({ slug: 'australia', records, site, nameOf }).length === 0 && seriesTrophies({ slug: 'england', records, site, nameOf }).length === 1);
+  check('trophies are listed newest first: the site\'s series, then the records from the latest backwards', seriesTrophies({ slug: 'italy', records: [rec('Old Cup', 'Italy', 'Spain', 'Italy', '2-0'), rec('New Cup', 'Italy', 'Spain', 'Italy', '2-1')], site: [], nameOf }).map((t) => t.name).join() === 'New Cup,Old Cup');
+  const hid = seriesTrophies({ slug: 'australia', records: [rec('Hidden Cup', 'Australia', 'Uganda', 'Australia', '2-0')], site: [], nameOf });
+  check('a dismantled board is never named as an opponent', hid.length === 1 && hid[0].against.join() === 'A dismantled board');
+  const tri = seriesTrophies({ slug: 'india', records: [{ ...rec('Tri Cup', 'India', 'Qatar', 'India', null), opponents: [{ name: 'Qatar', slug: 'qatar' }, { name: 'Spain', slug: 'spain' }] }], site: [], nameOf });
+  check('a tri-series trophy lists both opponents and shows no score', tri.length === 1 && tri[0].against.join(', ') === 'Qatar, Spain' && tri[0].score === null);
+  const tournaments = [{ name: 'T20 World Cup 2026', kind: 'World tournament', champions: 'Scotland', runnersUp: 'England' }, { name: 'Emerging Talents League 2026', kind: 'Talent league', champions: 'Scotland', runnersUp: 'England', fairPlay: 'England & Scotland' }, { name: 'Asia Cup 2026', kind: 'Continental', champions: 'India & Pakistan', runnersUp: 'Qatar' }];
+  const sc = tournamentCabinet({ boardName: 'Scotland', tournaments });
+  check('major tournament trophies are the tournaments the board won; Fair Play is a medal', sc.trophies.length === 2 && sc.medals.length === 1 && sc.medals[0].result === 'Fair play');
+  const en = tournamentCabinet({ boardName: 'England', tournaments });
+  check('runners-up and Fair Play are medals, not trophies', en.trophies.length === 0 && en.medals.map((m) => m.result).join() === 'Runners-up,Runners-up,Fair play');
+  check('joint champions each get the trophy', tournamentCabinet({ boardName: 'Pakistan', tournaments }).trophies.length === 1 && tournamentCabinet({ boardName: 'India', tournaments }).trophies.length === 1);
+  check('a board name that is only part of another is not matched', tournamentCabinet({ boardName: 'Ind', tournaments }).trophies.length === 0);
+}
+
+// ---------- daily backups ----------
+console.log('\n— daily backups —');
+{
+  const SECRET = 'test-secret-test-secret-test-secret-1234';
+  const bHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-bk-'));
+  const bStore = new MemoryStore();
+  const bCreated = await provision({ store: bStore, home: bHome });
+  const bAdmin = bCreated.find((c) => c.username === 'iocf.admin');
+  const bBoard = bCreated.find((c) => c.board === 'New Zealand');
+  const bh = createHandler({ store: bStore, env: { COMMAND_CENTER_SESSION_SECRET: SECRET }, now: () => clock });
+  const bcall = (method, p, { body, cookie, query } = {}) => bh({ method, path: p.split('/').filter(Boolean), headers: { ...H, ...(cookie ? { cookie } : {}) }, body: body ?? null, query, ip: `10.9.0.${++ipCounter}` });
+  const blogin = async (role, c) => `iocf_cc=${cookieOf(await bcall('POST', 'login', { body: { role, username: c.username, password: c.password } }))}`;
+  const ac = await blogin('admin', bAdmin);
+  const nzc = await blogin('board', bBoard);
+  const get = (p, cookie, query) => bcall('GET', p, { cookie, query });
+  check('backups: nobody signed in gets 401', (await get('admin/backups')).status === 401);
+  check('backups: a board chairman cannot list, create or download them (403)', (await get('admin/backups', nzc)).status === 403 && (await bcall('POST', 'admin/backups', { cookie: nzc })).status === 403);
+  const made = await bcall('POST', 'admin/backups', { cookie: ac });
+  check('backups: the administrator makes one now', made.status === 201 && made.body.backup.kind === 'manual' && made.body.backup.complete === true && made.body.backup.sizeBytes > 100);
+  const bk = made.body.backup;
+  check('backups: it holds all 26 accounts and the board/series tables', bk.counts.accounts === 26 && 'series' in bk.counts && 'psp_months' in bk.counts);
+  const list = await get('admin/backups', ac);
+  check('backups: the list shows it with its checksum, and never carries the file', list.status === 200 && list.body.backups[0].key === bk.key && list.body.backups[0].sha256 === bk.sha256 && !JSON.stringify(list.body).includes('"data"'));
+  const dl = await get(`admin/backups/${bk.key}`, ac);
+  check('backups: the download comes with its checksum and a file name', dl.status === 200 && dl.body.sha256 === bk.sha256 && /^iocf-backup-\d{8}-\d{4}-manual\.json\.gz$/.test(dl.body.name) && dl.body.parts === 1 && dl.body.part === 0);
+  const gz = Buffer.from(dl.body.data, 'base64');
+  const file = JSON.parse(gunzipSync(gz).toString('utf8'));
+  check('backups: the downloaded file opens, and its row counts match its tables', file.format === 'iocf-backup' && file.counts.accounts === file.tables.accounts.length && file.tables.accounts.length === 26);
+  check('backups: no password, password hash or secret is in the file', !/scrypt\$|password_hash/.test(gunzipSync(gz).toString('utf8')) && !gunzipSync(gz).toString('utf8').includes(bAdmin.password));
+  check('backups: a part that does not exist is refused, and so is an unknown backup', (await get(`admin/backups/${bk.key}`, ac, { part: '5' })).status === 400 && (await get('admin/backups/nothing', ac)).status === 404);
+  const row = bStore.data.backups.find((r) => r.key === bk.key);
+  const good = row.data;
+  row.data = Buffer.from(Buffer.from(good, 'base64').map((b, i) => (i === 40 ? b ^ 0xff : b))).toString('base64');
+  check('backups: a damaged stored file is refused, never handed out', (await get(`admin/backups/${bk.key}`, ac)).status === 500 && verifyRow(row).ok === false);
+  row.data = good;
+  check('backups: the same file passes again once restored', verifyRow(row).ok === true);
+  check('backups: the overview tells the dashboard when the last one was made', (await get('admin/overview', ac)).body.backup?.setUp === true);
+
+  // the daily schedule
+  const dStore = new MemoryStore();
+  const t0 = Date.UTC(2027, 0, 10, 17, 40); // 23:10 India time on 10 Jan 2027
+  const d1 = await runDailyBackup({ store: dStore, now: t0 });
+  check('daily: the first run makes the day\'s file, named for the India day', d1.created === true && d1.key === `daily-${istDay(t0)}` && d1.key === 'daily-2027-01-10');
+  check('daily: a second run the same day makes nothing (the cron and the server can both run)', (await runDailyBackup({ store: dStore, now: t0 + 600_000 })).created === false);
+  const morning = Date.UTC(2027, 0, 11, 4, 30); // 10:00 India time next day, 10.8 h after the last backup
+  check('daily: the hourly check does not make a second one in the morning', (await runDailyBackup({ store: dStore, now: morning, onlyIfDue: true })).created === false);
+  const lateNext = Date.UTC(2027, 0, 11, 17, 0); // 22:30 India time
+  check('daily: after 10 pm India time the hourly check makes the next day\'s file', (await runDailyBackup({ store: dStore, now: lateNext, onlyIfDue: true })).key === 'daily-2027-01-11');
+  const missed = Date.UTC(2027, 0, 13, 5, 0); // two nights missed: catches up even in the morning
+  check('daily: a missed night is caught up (the last file is over 30 hours old)', (await runDailyBackup({ store: dStore, now: missed, onlyIfDue: true })).created === true);
+
+  // keeping the last N
+  const kStore = new MemoryStore();
+  for (let i = 0; i < 6; i++) await createBackup({ store: kStore, now: Date.UTC(2027, 1, 1 + i, 12), kind: 'daily', by: 'scheduler', env: { BACKUP_KEEP: '3' } });
+  const kept = (await kStore.backupsList({ summary: true })).map((r) => r.key).sort();
+  check('keep: only the newest 3 are kept', kept.join() === 'daily-2027-02-04,daily-2027-02-05,daily-2027-02-06');
+  const pStore = new MemoryStore();
+  await pStore.backupsPut({ key: 'old-complete', kind: 'daily', created_at: 1, size_bytes: 1, sha256: 'x', counts: {}, complete: true, errors: {}, skipped: [], data: '' });
+  await pStore.backupsPut({ key: 'mid-incomplete', kind: 'daily', created_at: 2, size_bytes: 1, sha256: 'x', counts: {}, complete: false, errors: { series: 'x' }, skipped: [], data: '' });
+  await pStore.backupsPut({ key: 'new-incomplete', kind: 'daily', created_at: 3, size_bytes: 1, sha256: 'x', counts: {}, complete: false, errors: { series: 'x' }, skipped: [], data: '' });
+  await prune({ store: pStore, keep: 1 });
+  check('keep: the newest complete backup is never removed, even when newer ones are incomplete', (await pStore.backupsList({ summary: true })).map((r) => r.key).sort().join() === 'new-incomplete,old-complete');
+
+  // a table that cannot be read
+  const failing = new MemoryStore();
+  failing.seriesList = async () => { throw new Error('boom'); };
+  failing.pspList = async () => { throw Object.assign(new Error('missing'), { code: 'psp_missing' }); };
+  const fb = await createBackup({ store: failing, now: Date.UTC(2027, 2, 1, 12), kind: 'manual', by: 'test' });
+  check('failure: a table that fails makes the backup "incomplete" and names the table', fb.complete === false && fb.failed.includes('series'));
+  check('failure: a table that is not set up is skipped without making the backup incomplete', fb.notSetUp.includes('psp_months') && !fb.failed.includes('psp_months'));
+
+  // the scheduler's own endpoint
+  const cStore = new MemoryStore();
+  const cron = (secret, header) => createHandler({ store: cStore, env: { COMMAND_CENTER_SESSION_SECRET: SECRET, ...(secret ? { CRON_SECRET: secret } : {}) }, now: () => Date.UTC(2027, 3, 5, 17, 30) })({ method: 'GET', path: ['cron', 'backup'], headers: { host: 'site.test', ...(header ? { authorization: header } : {}) }, body: null, ip: '9.9.9.9' });
+  check('cron: with no CRON_SECRET set the endpoint is off (503)', (await cron(null, 'Bearer x')).status === 503);
+  check('cron: no token, or a wrong one, is refused (401)', (await cron('s3cret-value-xyz', null)).status === 401 && (await cron('s3cret-value-xyz', 'Bearer wrong')).status === 401);
+  const c1 = await cron('s3cret-value-xyz', 'Bearer s3cret-value-xyz');
+  check('cron: the right token makes the day\'s backup', c1.status === 200 && c1.body.created === true && c1.body.key === 'daily-2027-04-05');
+  check('cron: asking again the same day makes nothing new', (await cron('s3cret-value-xyz', 'Bearer s3cret-value-xyz')).body.created === false);
+  fs.rmSync(bHome, { recursive: true, force: true });
+}
+
+// ---------- tournament charters ----------
+console.log('\n— tournament charters —');
+{
+  const SECRET = 'test-secret-test-secret-test-secret-1234';
+  const cHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-ch-'));
+  const cStore = new MemoryStore();
+  const cCreated = await provision({ store: cStore, home: cHome });
+  const cAdmin = cCreated.find((c) => c.username === 'iocf.admin');
+  const cBoard = cCreated.find((c) => c.board === 'India');
+  const ch = createHandler({ store: cStore, env: { COMMAND_CENTER_SESSION_SECRET: SECRET }, now: () => clock });
+  const ccall = (method, p, { body, cookie } = {}) => ch({ method, path: p.split('/').filter(Boolean), headers: { ...H, ...(cookie ? { cookie } : {}) }, body: body ?? null, ip: `10.8.0.${++ipCounter}` });
+  const clogin = async (role, c) => `iocf_cc=${cookieOf(await ccall('POST', 'login', { body: { role, username: c.username, password: c.password } }))}`;
+  const ac = await clogin('admin', cAdmin);
+  const bc = await clogin('board', cBoard);
+
+  check('charters: only the administrator can list or open them (a board gets 403, signed out 401)', (await ccall('GET', 'admin/charters', { cookie: bc })).status === 403 && (await ccall('GET', 'admin/charters')).status === 401);
+  const list = await ccall('GET', 'admin/charters', { cookie: ac });
+  check('charters: the Champions Trophy 2027 is there, September 2027, with 7 direct places, still empty', list.status === 200 && list.body.charters[0].id === 'champions-trophy-2027' && list.body.charters[0].when === 'September 2027' && list.body.charters[0].directPlaces === 7 && list.body.charters[0].filled === false);
+  const empty = await ccall('GET', 'admin/charters/champions-trophy-2027', { cookie: ac });
+  check('charters: an empty charter opens as a blank draft', empty.status === 200 && empty.body.data.published === false && empty.body.data.prizes.length === 0);
+  check('charters: an unknown charter is a 404', (await ccall('GET', 'admin/charters/nothing', { cookie: ac })).status === 404);
+  check('charters: the public page shows nothing while it is a draft', (await ccall('GET', 'public/charters/champions-trophy-2027')).status === 404);
+
+  const body = { published: false, host: 'UAE', venues: 'Dubai\nSharjah', startDate: '2027-09-05', endDate: '2027-09-20', entryDeadline: '2027-08-15', format: 'T20', teams: 10, groups: 'Two groups of five', qualifierPlaces: 3, qualification: 'The other boards play a qualifier.', prizes: [{ label: 'Champions', credits: 200000 }, { label: 'Runners-up', credits: 100000 }, { label: '', credits: '' }], awards: [{ label: 'Player of the Tournament', credits: 20000 }], rules: 'Rule one.\nRule two.', notes: '' };
+  check('charters: a board cannot save one', (await ccall('PUT', 'admin/charters/champions-trophy-2027', { cookie: bc, body })).status === 403);
+  const saved = await ccall('PUT', 'admin/charters/champions-trophy-2027', { cookie: ac, body });
+  check('charters: the administrator saves it; the empty prize line is dropped', saved.status === 200 && saved.body.data.prizes.length === 2 && saved.body.data.host === 'UAE' && saved.body.data.published === false);
+  check('charters: it is kept as one small row, with no change to anything else', cStore.data.auction.length === 1 && cStore.data.auction[0].key === charterKey('champions-trophy-2027') && cStore.data.auction[0].kind === 'charter');
+  check('charters: still a draft, so the public page still shows nothing', (await ccall('GET', 'public/charters/champions-trophy-2027')).status === 404);
+  const pub = await ccall('PUT', 'admin/charters/champions-trophy-2027', { cookie: ac, body: { ...body, published: true } });
+  const view = await ccall('GET', 'public/charters/champions-trophy-2027');
+  check('charters: once "show on the website" is ticked the public page shows it, with the prizes', pub.status === 200 && view.status === 200 && view.body.host === 'UAE' && view.body.prizes[0].credits === 200000 && view.body.when === 'September 2027');
+  check('charters: the public page lists the Council of Champions boards that qualify directly (none seated yet)', Array.isArray(view.body.directBoards) && view.body.directBoards.length === 0 && view.body.directPlaces === 7);
+  await cStore.pspPut('seats', { key: 'champions-1', council: 'champions', seat: 1, board: 'india', assigned_by: 'x', assigned_at: 1 });
+  await cStore.pspPut('seats', { key: 'established-1', council: 'established', seat: 1, board: 'england', assigned_by: 'x', assigned_at: 1 });
+  check('charters: once boards are seated, only the Council of Champions boards are listed as qualifying directly', (await ccall('GET', 'public/charters/champions-trophy-2027')).body.directBoards.join() === 'India');
+  check('charters: the public page carries no admin details', !/updated_by|iocf\.admin/.test(JSON.stringify(view.body)));
+  check('charters: the list now shows it as filled and published', (await ccall('GET', 'admin/charters', { cookie: ac })).body.charters[0].published === true);
+
+  const bad = (patch) => validateCharter({ ...body, ...patch }).error;
+  check('charters: a wrong date is refused', /Start date/.test(bad({ startDate: '2027-13-40' })) && /Entry deadline/.test(bad({ entryDeadline: 'soon' })));
+  check('charters: an end date before the start date is refused', /before the start/.test(bad({ endDate: '2027-09-01' })));
+  check('charters: the number of teams must be a whole number from 2 to 64', /teams/.test(bad({ teams: 1 })) && /teams/.test(bad({ teams: 2.5 })) && validateCharter({ ...body, teams: '' }).value.teams === null);
+  check('charters: prizes need a name and a whole number of credits', /whole number/.test(bad({ prizes: [{ label: 'Champions', credits: -5 }] })) && /needs a name/.test(bad({ prizes: [{ label: 'A', credits: 5 }] })));
+  check('charters: more than 30 lines are refused', /at most 30/.test(bad({ prizes: Array.from({ length: 31 }, (_, k) => ({ label: `Prize ${k}`, credits: 1 })) })));
+  const long = validateCharter({ ...body, host: 'x'.repeat(500), rules: 'y'.repeat(9000), venues: 'a\u0000b' }).value;
+  check('charters: over-long text is cut and control characters removed', long.host.length === 80 && long.rules.length === 4000 && long.venues === 'ab');
+  fs.rmSync(cHome, { recursive: true, force: true });
+}
+
+// ---------- IOCF 2.0 series scoring (the worked examples of the specification) ----------
+console.log('\n— IOCF 2.0 series scoring —');
+{
+  const sc = (format, won, lost, relation, drawn = 0) => scoreSeries({ format, won, lost, drawn, relation });
+  const both = scoreBothSides({ format: 'T20', won: 3, lost: 0, relation: 'higher' });
+  check('scoring: Established beats Champions 3-0 in T20: (10 + 3 + 5) × 1.0 × 1.25 = +22.5', both.you.score === 22.5);
+  check('scoring: the Champions board whitewashed by a lower council loses more: −3 ÷ 0.8 = −3.75', both.opponent.score === -3.75);
+  const eq = scoreBothSides({ format: 'T20', won: 2, lost: 1, relation: 'same' });
+  check('scoring: equals, T20, 2-1: winner +12, loser +3 (1 match and the close-loss bonus)', eq.you.score === 12 && eq.opponent.score === 3);
+  const odi = scoreBothSides({ format: 'ODI', won: 2, lost: 0, relation: 'same' });
+  check('scoring: ODI 2-0 between equals: winner (10 + 2 + 5) × 1.3 = +22.1, loser −3 × 1.3 = −3.9', odi.you.score === 22.1 && odi.opponent.score === -3.9);
+  check('scoring: a T20 1-1 draw is +6 for each (5 for the draw, 1 for the match)', scoreBothSides({ format: 'T20', won: 1, lost: 1, relation: 'same' }).you.score === 6);
+  check('scoring: a one-match series: win +11 (no whitewash), loss 0 (no close-loss, no −3)', sc('T20', 1, 0, 'same').score === 11 && sc('T20', 0, 1, 'same').score === 0);
+  const t10 = scoreBothSides({ format: 'T10', won: 4, lost: 1, relation: 'higher' });
+  check('scoring: T10 4-1 over a higher council: (10 + 4 + 2) × 0.8 × 1.25 = +16; the loser gets 1 × 0.8 × 0.8 = +0.64', t10.you.score === 16 && t10.opponent.score === 0.64);
+  check('scoring: losing 1-2 to a lower council in T20: (1 + 2) × 1.0 × 0.8 = +2.4', sc('T20', 1, 2, 'lower').score === 2.4);
+  check('scoring: 100-ball counts like T20 (weight 1.0)', sc('100', 3, 0, 'same').score === 18 && sc('T20', 3, 0, 'same').score === 18);
+  check('scoring: Club 0.6, Test 1.5', sc('CLUB', 2, 0, 'same').score === 10.2 && sc('TEST', 2, 0, 'same').score === 25.5);
+  check('scoring: the dominant-win bonus needs 4 or more matches and exactly one lost (3-1 yes, 3-0 and 2-1 no)', sc('T20', 3, 1, 'same').score === 15 && sc('T20', 2, 1, 'same').score === 12);
+  check('scoring: being whitewashed costs −3 only from 2 matches (0-3 yes, 0-1 no)', sc('T20', 0, 3, 'same').score === -3 && sc('T20', 0, 1, 'same').score === 0);
+  check('scoring: the outcome is reported (win, draw, loss)', sc('T20', 2, 1, 'same').outcome === 'win' && sc('T20', 1, 1, 'same').outcome === 'draw' && sc('T20', 0, 2, 'same').outcome === 'loss');
+  check('scoring: every step is explained (a 3-0 win lists the win, 3 matches and the whitewash)', sc('T20', 3, 0, 'same').lines.map((l) => l.points).join() === '10,3,5');
+  check('scoring: missing choices and bad numbers are refused with a sentence', sc('', 1, 0, 'same').ok === false && sc('T20', 1, 0, 'x').ok === false && sc('T20', 1.5, 0, 'same').ok === false && sc('T20', 0, 0, 'same').ok === false && sc('T20', -1, 0, 'same').ok === false);
+}
+
+// ---------- board history: head-to-head, streaks and milestones ----------
+console.log('\n— board history —');
+{
+  const rec = (name, host, opp, winner, result) => ({ name, month: 'March', host: { name: host, slug: host.toLowerCase() }, opponents: [{ name: opp, slug: opp.toLowerCase() }], winner: winner ? { slug: winner.toLowerCase() } : null, result, format: 'T20' });
+  const records = [
+    rec('Cup 1', 'India', 'Pakistan', 'India', '3-0'),
+    rec('Cup 2', 'Pakistan', 'India', 'Pakistan', '2-1'),
+    rec('Cup 3', 'India', 'Pakistan', 'India', '2-0'),
+    rec('Cup 4', 'India', 'Qatar', 'India', '4-1'),
+    rec('Cup 5', 'Qatar', 'India', null, '1-1'),
+    rec('Cup 6', 'India', 'Spain', 'India', '2-1'),
+    rec('Cup 7', 'Spain', 'India', 'Spain', '2-0'),
+  ];
+  const nameOf = (s) => s[0].toUpperCase() + s.slice(1);
+  const ev = seriesEvents({ records, site: [], nameOf });
+  const h = headToHead(ev, 'india', 'pakistan');
+  check('h2h: counts each side\'s series wins between two boards', h.played === 3 && h.aWins === 2 && h.bWins === 1 && h.draws === 0);
+  check('h2h: the series are listed newest first, with the score from the first board\'s side', h.series[0].name === 'Cup 3' && h.series[0].score === '2-0' && h.series[1].name === 'Cup 2' && h.series[1].score === '1-2' && h.series[1].winner === 'b');
+  check('h2h: the same answer from either board\'s side, mirrored', headToHead(ev, 'pakistan', 'india').aWins === 1 && headToHead(ev, 'pakistan', 'india').bWins === 2);
+  check('h2h: a board against itself or an opponent it never met is empty', headToHead(ev, 'india', 'india').played === 0 && headToHead(ev, 'pakistan', 'spain').played === 0);
+  check('h2h: a series with no winner is a draw', headToHead(ev, 'india', 'qatar').draws === 1 && headToHead(ev, 'india', 'qatar').aWins === 1);
+  const m = milestonesOf(ev, 'india');
+  check('milestones: played, won, drawn and lost', m.played === 7 && m.won === 4 && m.drawn === 1 && m.lost === 2 && Math.round(m.winRate * 100) === 57);
+  check('milestones: whitewash wins are clean sweeps of 2 or more matches (3-0 and 2-0)', m.whitewashWins === 2);
+  check('milestones: the longest win streak is counted across series (India won Cup 3 and Cup 4, then drew)', m.longestWinStreak === 2);
+  check('milestones: a loss as the latest result is a current losing streak of 1', m.current.type === 'loss' && m.current.length === 1);
+  check('milestones: the biggest win is the largest margin (3-0, ahead of 4-1)', m.biggestWin.score === '3-0' && m.biggestWin.against === 'Pakistan' && m.biggestWin.name === 'Cup 1');
+  check('milestones: a draw as the latest result leaves no current streak', milestonesOf(ev.slice(0, 5), 'india').current.type === 'none');
+  check('milestones: a board that never played has an empty record', milestonesOf(ev, 'japan').played === 0 && milestonesOf(ev, 'japan').winRate === null);
+  check('outcome and score are read from each board\'s own side', outcomeFor(ev[1], 'india') === 'loss' && scoreFor(ev[1], 'india') === '1-2' && scoreFor(ev[1], 'pakistan') === '2-1' && outcomeFor(ev[1], 'japan') === null);
+
+  const site = [
+    { key: 'site-2', name: 'Spring Cup', host: 'india', opponents: ['pakistan'], winner: 'india', drawn: false, format: 'ODI' },
+    { key: 'site-1', name: 'Cup 1', host: 'india', opponents: ['pakistan'], winner: 'pakistan', drawn: false, format: 'T20' },
+    { key: 'site-3', name: 'Tie Cup', host: 'india', opponents: ['pakistan'], winner: null, drawn: true, format: 'T20' },
+  ];
+  const ev2 = seriesEvents({ records, site, nameOf });
+  const h2 = headToHead(ev2, 'india', 'pakistan');
+  check('site series follow the records, and a record that was also announced on the site counts once (the site\'s result)', ev2.length === 6 + 3 && h2.played === 5 && h2.aWins === 2 && h2.bWins === 2 && h2.draws === 1);
+  check('a site series has no score, only a winner', h2.series.find((x) => x.name === 'Spring Cup').score === null);
+  const tri = seriesEvents({ records: [{ ...rec('Tri Cup', 'India', 'Qatar', 'India', null), opponents: [{ name: 'Qatar', slug: 'qatar' }, { name: 'Spain', slug: 'spain' }] }], site: [], nameOf });
+  check('a tri-series is not part of any head-to-head, but counts in the board\'s record', headToHead(tri, 'india', 'qatar').played === 0 && milestonesOf(tri, 'india').won === 1);
+  const hid = seriesEvents({ records: [rec('Hidden Cup', 'India', 'Uganda', 'India', '2-0')], site: [], nameOf });
+  check('a dismantled board is never named', hid[0].names.uganda === 'A dismantled board');
+}
+
+// ---------- records ----------
+console.log('\n— records —');
+{
+  const rec = (name, host, opp, winner, result) => ({ name, month: 'May', host: { name: host, slug: host.toLowerCase() }, opponents: [{ name: opp, slug: opp.toLowerCase() }], winner: winner ? { slug: winner.toLowerCase() } : null, result, format: 'T20' });
+  const records = [
+    rec('A1', 'India', 'Pakistan', 'India', '3-0'),
+    rec('A2', 'India', 'Pakistan', 'India', '2-1'),
+    rec('A3', 'Qatar', 'India', 'India', '1-4'),
+    rec('A4', 'Spain', 'Qatar', 'Qatar', '0-2'),
+    rec('A5', 'Spain', 'India', 'Spain', '2-0'),
+    rec('A6', 'Spain', 'Qatar', 'Spain', '4-0'),
+    rec('A7', 'Qatar', 'Pakistan', null, '1-1'),
+    rec('A8', 'India', 'Uganda', 'India', '5-0'),
+  ];
+  const ev = seriesEvents({ records, site: [], nameOf: (s) => s });
+  const r = recordsOf(ev, { minPlayed: 3, top: 3 });
+  check('records: most series won lists the leaders with ranks and ties', r.mostSeriesWon[0].name === 'India' && r.mostSeriesWon[0].value === 4 && r.mostSeriesWon[0].rank === 1 && r.mostSeriesWon.map((x) => x.name).join() === 'India,Spain,Qatar' && r.mostSeriesWon[1].rank === 2);
+  check('records: the number of series each board won is counted (Spain 2, Qatar 1)', r.mostSeriesWon.find((x) => x.name === 'Spain').value === 2 && r.mostSeriesWon.find((x) => x.name === 'Qatar').value === 1);
+  check('records: a dismantled board never appears in any list', ![r.mostSeriesWon, r.mostSeriesPlayed, r.bestWinRate, r.longestWinRun, r.mostWhitewashes].flat().some((x) => /uganda/i.test(x.slug)));
+  check('records: the win-rate list needs the minimum number of series', recordsOf(ev, { minPlayed: 5 }).bestWinRate.every((x) => x.played >= 5) && recordsOf(ev, { minPlayed: 50 }).bestWinRate.length === 0);
+  check('records: the longest winning run counts across series', r.longestWinRun[0].name === 'India' && r.longestWinRun[0].value >= 3);
+  check('records: whitewash wins are the clean sweeps of 2 or more matches', r.mostWhitewashes.find((x) => x.name === 'India').value === 2 && r.mostWhitewashes.find((x) => x.name === 'Spain').value === 2);
+  check('records: the biggest wins are ordered by margin, then by matches conceded (the 5-0 against a dismantled board is left out)', r.biggestWins[0].score === '4-0' && r.biggestWins[0].name === 'A6' && r.biggestWins[0].winner === 'Spain' && r.biggestWins.every((w) => !/dismantled|uganda/i.test(`${w.winner}${w.loser}`)));
+  check('records: a win\'s score is shown from the winner\'s side (the away 1-4 is 4-1)', recordsOf(ev, { top: 10 }).biggestWins.find((w) => w.name === 'A3').score === '4-1');
+  const noSlug = seriesEvents({ records: [{ name: 'Old Cup', month: 'May', host: { name: 'Japan', slug: 'japan' }, opponents: [{ name: 'A dismantled board', slug: null }], winner: { slug: 'japan' }, result: '3-0', format: 'T20' }], site: [], nameOf: (s) => s });
+  check('records: a win over a board with no slug (a dismantled one) names it, not a blank', recordsOf(noSlug).biggestWins[0].loser === 'A dismantled board' && milestonesOf(noSlug, 'japan').biggestWin.against === 'A dismantled board');
+  const many = seriesEvents({ records: Array.from({ length: 30 }, (_, k) => rec(`Cup ${k}`, 'India', 'Pakistan', 'India', '3-0')), site: [], nameOf: (s) => s });
+  const cap = recordsOf(many, { showWins: 10 });
+  check('records: when many series share one result, only the first 10 are listed and the rest are counted', cap.biggestWins.length === 10 && cap.biggestWinsMore === 20 && cap.biggestWins.every((w) => w.rank === 1));
+  check('records: nothing recorded gives empty lists', recordsOf([]).mostSeriesWon.length === 0 && recordsOf([]).biggestWins.length === 0 && recordsOf([]).totalSeries === 0);
+}
+
+// ---------- the council score engine and the quarterly review (pure code, not connected to the site) ----------
+console.log('\n— council score engine —');
+{
+  const D = (day) => Date.UTC(2027, 3, day, 6, 0); // a day in April 2027, 11:30 India time
+  const start = Date.UTC(2027, 0, 1);
+  const councils = { india: 'established', champ1: 'champions', est1: 'established', chal1: 'challengers', orig1: 'origins' };
+  const councilOf = (s) => councils[s];
+  const mk = (id, format, boards, host, winner, matches, extra = {}) => ({ id, format, boards, host, lastMatchAt: D(5), winner, matches, ...extra });
+  check('council: a board sees an opponent in a higher, the same or a lower council (an unknown council counts as the same)', relationOf('established', 'champions') === 'higher' && relationOf('established', 'established') === 'same' && relationOf('established', 'origins') === 'lower' && relationOf('established', undefined) === 'same');
+  check('council: the India month is the specification\'s 50.34 (series 44.34 + hosting 4 + awards 2)', (() => {
+    const series = [
+      mk('s1', 'T20', ['india', 'champ1'], 'india', 'india', { india: { won: 3, lost: 0 }, champ1: { won: 0, lost: 3 } }),
+      mk('s2', 'ODI', ['india', 'est1'], 'est1', 'india', { india: { won: 2, lost: 1 }, est1: { won: 1, lost: 2 } }),
+      mk('s3', 'T20', ['india', 'orig1'], 'orig1', 'orig1', { india: { won: 1, lost: 2 }, orig1: { won: 2, lost: 1 } }),
+      mk('s4', 'T10', ['india', 'chal1'], 'india', null, { india: { won: 1, lost: 1 }, chal1: { won: 1, lost: 1 } }, { drawn: true }),
+    ];
+    const m = monthScore({ slug: 'india', month: '2027-04', start, series, councilOf, awards: { individual: 4 } });
+    return m.series === 44.34 && m.hosted === 2 && m.activity === 4 && m.awards === 2 && m.total === 50.34 && m.seriesCount === 4;
+  })());
+  const one = [mk('s1', 'T20', ['india', 'est1'], 'est1', 'india', { india: { won: 2, lost: 0 } })];
+  check('council: fewer than 2 completed series in a month costs −5 (and hosting nothing)', monthScore({ slug: 'india', month: '2027-04', start, series: one, councilOf }).activity === -5);
+  check('council: activity is kept between −10 and +10 (6 hosted series would be +12)', monthScore({ slug: 'india', month: '2027-04', start, series: Array.from({ length: 6 }, (_, k) => mk(`h${k}`, 'T20', ['india', 'est1'], 'india', 'india', { india: { won: 2, lost: 0 } })), councilOf }).activity === 10);
+  check('council: awards are capped at 10 a month (30 awards = 15 → 10)', monthScore({ slug: 'india', month: '2027-04', start, series: one, councilOf, awards: { individual: 30 } }).awards === 10);
+  check('council: before the 2.0 start date nothing counts, and with no start date set 2.0 has not begun', monthScore({ slug: 'india', month: '2027-04', start: Date.UTC(2027, 5, 1), series: one, councilOf }).seriesCount === 0 && monthScore({ slug: 'india', month: '2027-04', start: null, series: one, councilOf }).total === 0);
+  check('council: a series counts in the India month of its last match (31 March 20:00 UTC is already 1 April in India)', istMonth(Date.UTC(2027, 2, 31, 20, 0)) === '2027-04' && istMonth(Date.UTC(2027, 2, 31, 17, 0)) === '2027-03');
+  check('council: a forfeited or abandoned series counts for nobody', seriesPointsFor({ ...one[0], countsForNobody: true }, 'india', councilOf) === null && seriesPointsFor(one[0], 'qatar', councilOf) === null);
+  const noMatches = seriesPointsFor(mk('x', 'T20', ['india', 'champ1'], 'india', 'india', null), 'india', councilOf);
+  check('council: with no match results recorded only the series result counts: 10 × 1.0 × 1.25 = 12.5', noMatches.score === 12.5 && noMatches.exact === false);
+  const clash = seriesPointsFor(mk('y', 'T20', ['india', 'est1'], 'india', 'est1', { india: { won: 2, lost: 0 }, est1: { won: 0, lost: 2 } }), 'india', councilOf);
+  check('council: if the match results disagree with the series result, only the series result is trusted (a loss = 0)', clash.score === 0 && clash.exact === false);
+  const tri = mk('t', 'T20', ['a', 'b', 'c'], 'a', 'a', { a: { won: 3, lost: 0 }, b: { won: 1, lost: 2 }, c: { won: 0, lost: 3 } }, { runnerUp: 'b' });
+  const tc = (s) => ({ a: 'established', b: 'established', c: 'challengers' }[s]);
+  check('council: the tri-series example: winner (10 + 3) × 0.9 = 11.7, runner-up (5 + 1) × 0.9 = 5.4, third board 0', seriesPointsFor(tri, 'a', tc).score === 11.7 && seriesPointsFor(tri, 'b', tc).score === 5.4 && seriesPointsFor(tri, 'c', tc).score === 0);
+  check('council: tournament points: runner-up of a world cup with 6 wins = (20 + 6) × 1.5 = 39; a smaller tournament group exit with 1 win = (5 + 1) × 0.7 = 4.2', tournamentPoints({ id: 't20-world-cup', stage: 'runnersUp', matchesWon: 6 }) === 39 && tournamentPoints({ id: 'emerging-talents-league', stage: 'groupExit', matchesWon: 1 }) === 4.2 && tournamentPoints({ id: 'nothing', stage: 'champions' }) === 0);
+  check('council: tournament points count in their month, added to the month total', monthScore({ slug: 'india', month: '2027-04', start, series: one, councilOf, tournaments: [{ id: 'asia-cup', stage: 'champions', matchesWon: 4, month: '2027-04' }, { id: 'asia-cup', stage: 'champions', matchesWon: 4, month: '2027-05' }] }).tournaments === 34);
+  check('council: the quarter score adds the three months; from the second review 20% of the previous quarter is added', quarterScore([{ total: 50.34, seriesCount: 4 }, { total: 38, seriesCount: 3 }, { total: 61.5, seriesCount: 5 }]).score === 149.84 && quarterScore([{ total: 100, seriesCount: 3 }], 200).score === 140);
+
+  // the quarterly review (the specification's example)
+  const b = (slug, score, series = 6) => ({ slug, score, series });
+  const cs = {
+    champions: [b('A', 310), b('B', 280), b('C', 255), b('D', 230), b('E', 205), b('F', 170), b('G', 120)],
+    established: [b('H', 190), b('I', 160), b('J', 140), b('K', 120), b('L', 95), b('M', 60)],
+    challengers: [b('N', 150), b('O', 130), b('P', 110), b('Q', 90), b('R', 70), b('S', 40)],
+    origins: [b('T', 120), b('U', 100), b('V', 85), b('W', 70), b('X', 50), b('Y', 20)],
+  };
+  const rv = proposeReview({ councils: cs });
+  check('review: all three borders swap (G↔H, M↔N, S↔T)', rv.borders.every((x) => x.status === 'swap') && rv.borders.map((x) => `${x.down}>${x.up}`).join() === 'G>H,M>N,S>T');
+  check('review: Champions after = A to F, then H at the lowest rank', rv.after.champions.join('') === 'ABCDEFH');
+  check('review: Established after = G at the highest rank, I J K L, then N at the lowest rank', rv.after.established.join('') === 'GIJKLN');
+  check('review: Challengers after = M at the highest rank, O P Q R, then T at the lowest', rv.after.challengers.join('') === 'MOPQRT');
+  check('review: Origins after = S at the highest rank, then U V W X Y', rv.after.origins.join('') === 'SUVWXY');
+  check('review: council sizes stay 7, 6, 6, 6 and nobody moves twice', rv.after.champions.length === 7 && rv.after.established.length === 6 && rv.after.challengers.length === 6 && rv.after.origins.length === 6 && new Set(rv.moved.map((m) => m.slug)).size === rv.moved.length && rv.moved.length === 6);
+  const strongBottom = (g) => [b('A', 310), b('B', 280), b('C', 255), b('D', 230), b('E', 220), b('F', 210), b('G', g)];
+  const guard = proposeReview({ councils: { ...cs, champions: strongBottom(200), established: [b('H', 150), b('I', 130), b('J', 120), b('K', 110), b('L', 95), b('M', 60)] } });
+  check('review: the promotion guard — Champions\' bottom board (200) out-scored Established\'s top (150), so nobody moves at that border', guard.borders[0].status === 'kept' && guard.after.champions.join('') === 'ABCDEFG' && guard.after.established[0] === 'H' && guard.borders[1].status === 'swap');
+  check('review: an equal score is not enough to be promoted (strictly more)', proposeReview({ councils: { ...cs, champions: strongBottom(190), established: [b('H', 190), ...cs.established.slice(1)] } }).borders[0].status === 'kept');
+  const few = proposeReview({ councils: { ...cs, established: [...cs.established.slice(0, 5), b('M', 60, 2)] } });
+  check('review: a board with fewer than 3 series cannot move, so that border is skipped and says why', few.borders[1].status === 'skipped' && /M completed fewer than 3/.test(few.borders[1].reason) && few.after.established.join('') === 'GIJKLM');
+  check('review: a tie on score goes to the head-to-head, then the name', rankCouncil([b('x', 100), b('y', 100)], (p, q) => (p === 'y' && q === 'x' ? 1 : 0)).map((z) => z.slug).join('') === 'yx' && rankCouncil([b('y', 100), b('x', 100)]).map((z) => z.slug).join('') === 'xy');
+  check('review: an empty council skips its borders instead of failing', proposeReview({ councils: { champions: cs.champions, established: [], challengers: [], origins: cs.origins } }).borders.every((x) => x.status === 'skipped'));
+  check('review: a one-board council cannot be promoted and relegated in the same review', proposeReview({ councils: { champions: cs.champions, established: [b('H', 500)], challengers: [b('N', 600)], origins: cs.origins } }).moved.filter((m) => m.slug === 'H').length <= 1);
+}
+
+// ---------- council score preview (read-only adapters) ----------
+console.log('\n— council score preview —');
+{
+  check('preview: formats are read from the sheet or the site, a blank one is 100 balls, an odd one is unknown', formatId('T20') === 'T20' && formatId('ODI') === 'ODI' && formatId('TEST') === 'TEST' && formatId('L4I') === 'L4I' && formatId('T10') === 'T10' && formatId('8 overs 8 wickets') === 'CLUB' && formatId(null) === '100' && formatId('') === '100' && formatId('Test', null) === 'TEST' && formatId('T20', '6-6') === 'CLUB' && formatId('mystery') === null);
+  const day = (t) => new Date(t).toISOString().slice(0, 10);
+  check('preview: the end of a series is read from its dates ("6th - 10th Jan" ends 10 Jan, "30th Jan - 2nd Feb" ends 2 Feb)', day(recordEnd('6th - 10th Jan', 'January')) === '2026-01-10' && day(recordEnd('30th Jan - 2nd Feb', 'January')) === '2026-02-02' && day(recordEnd('11th - 13th', 'March')) === '2026-03-13' && recordEnd('', 'nonsense') === null);
+  check('preview: the months of the window start with the month of the start date', monthsFrom(Date.UTC(2026, 10, 15), 3).join() === '2026-11,2026-12,2027-01');
+
+  const rec = (name, host, opp, winner, result, dates, month, extra = {}) => ({ name, month, dates, host: { name: host, slug: host.toLowerCase() }, opponents: [{ name: opp, slug: opp.toLowerCase() }], winner: winner ? { name: winner, slug: winner.toLowerCase() } : null, runnerUp: null, result, format: 'T20', ...extra });
+  const rs = recordSeries([
+    rec('Cup 1', 'India', 'Qatar', 'India', '3-0', '6th - 10th Jan', 'January'),
+    rec('Cup 2', 'Qatar', 'India', null, '1-1', '12th - 14th Jan', 'January'),
+    rec('Cup 3', 'India', 'Uganda', 'India', '2-0', '20th - 22nd Jan', 'January'),
+    { ...rec('Tri Cup', 'India', 'Qatar', 'India', null, '1st - 4th Feb', 'February'), opponents: [{ name: 'Qatar', slug: 'qatar' }, { name: 'Spain', slug: 'spain' }], runnerUp: { name: 'Qatar', slug: 'qatar' } },
+  ]);
+  check('preview: the earlier records become series with the match score read host-first and the winner by name', rs.series.length === 4 && rs.series[0].matches.india.won === 3 && rs.series[0].matches.qatar.lost === 3 && rs.series[0].winner === 'india' && rs.series[0].host === 'india');
+  check('preview: a record with no winner is a drawn series', rs.series[1].drawn === true && rs.series[1].winner === null);
+  check('preview: a dismantled board becomes an unscored placeholder, so the series stays a two-board series', rs.series[2].boards.length === 2 && rs.series[2].boards[1].startsWith('~unscored-') && rs.series[2].boards[0] === 'india');
+  check('preview: a series of three boards has a runner-up and no match scores', rs.series[3].boards.length === 3 && rs.series[3].runnerUp === 'qatar' && rs.series[3].matches === null);
+
+  const siteRows = [
+    { id: 'a1', status: 'accepted', host: 'india', opponents: ['qatar'], matches: 3, dates: ['2026-02-10', '2026-02-11', '2026-02-12'], format: 'ODI', club_format: null, result_winner: 'india' },
+    { id: 'a2', status: 'accepted', host: 'qatar', opponents: ['india'], matches: 3, dates: ['2026-02-20', '2026-02-21', '2026-02-22'], format: 'T20', club_format: null, result_winner: 'draw' },
+    { id: 'a3', status: 'pending', host: 'india', opponents: ['qatar'], matches: 3, dates: ['2026-02-25'], format: 'T20', result_winner: null },
+    { id: 'a4', status: 'accepted', host: 'india', opponents: ['qatar'], matches: 2, dates: [], format: 'T20', result_winner: 'india', result_at: Date.UTC(2026, 1, 28, 6) },
+  ];
+  const details = { a1: { 1: { winner: { board: 'india' } }, 2: { winner: { board: 'qatar' } }, 3: { winner: { board: 'india' } } }, a2: { 1: { winner: { board: 'qatar' } } } };
+  const ss = siteSeries(siteRows, details);
+  check('preview: only accepted series with a result are used (a pending one is not)', ss.series.length === 3 && !ss.series.some((x) => x.id === 'site-a3'));
+  check('preview: when every match has a winner the match results are used (2-1)', ss.series[0].matches.india.won === 2 && ss.series[0].matches.india.lost === 1 && ss.series[0].matches.qatar.won === 1 && ss.series[0].winner === 'india');
+  check('preview: when some matches have no winner recorded only the series result is used (a draw)', ss.series[1].matches === null && ss.series[1].drawn === true && ss.series[1].winner === null);
+  check('preview: a series with no dates falls back on the day its result was recorded', ss.series[2].lastMatchAt === Date.UTC(2026, 1, 28, 6));
+  const tri = siteSeries([{ id: 't1', status: 'accepted', host: 'a', opponents: ['b', 'c'], matches: 4, dates: ['2026-03-01'], format: 'T20', result_winner: 'a' }], { t1: { 1: { winner: { board: 'a' } }, 2: { winner: { board: 'a' } }, 3: { winner: { board: 'b' } }, 4: { winner: { board: 'a' } } } }).series[0];
+  check('preview: in a three-board series the runner-up is the other board with the most matches won', tri.winner === 'a' && tri.runnerUp === 'b' && tri.matches.a.won === 3);
+
+  const councils = councilMap({ sheetCouncils: [{ name: 'Council of Champions', members: ['India', 'Spain'] }, { name: 'Council of Origins', members: ['Qatar', 'Nobody'] }], slugOfName: (n) => ({ India: 'india', Spain: 'spain', Qatar: 'qatar' }[n]) });
+  check('preview: the sheet\'s council list gives each board its council; a name that is not a board is ignored', councils.source === 'sheet' && councils.map.india === 'champions' && councils.map.qatar === 'origins' && Object.keys(councils.map).length === 3);
+  check('preview: seated boards take over from the sheet, and with neither there is no council', councilMap({ seats: [{ council: 'established', board: 'japan' }], sheetCouncils: [{ name: 'Council of Champions', members: ['India'] }], slugOfName: (n) => n.toLowerCase() }).map.japan === 'established' && councilMap({}).source === 'none');
+
+  const start = Date.UTC(2026, 0, 1) - 330 * 60 * 1000;
+  const boards = [{ slug: 'india', name: 'India' }, { slug: 'qatar', name: 'Qatar' }];
+  const run = runPreview({ series: [...rs.series, ...ss.series], boards, councilOf: (b) => councils.map[b], start, monthsCount: 3 });
+  const ind = run.rows.find((r) => r.slug === 'india');
+  check('preview: it counts the series in the months of the window and reports how many have match scores', run.months.join() === '2026-01,2026-02,2026-03' && run.counted.series === 7 && run.counted.withMatchScores === 4 && run.counted.resultOnly === 3);
+  check('preview: each board gets a score per month and a quarter score that is their sum', Math.abs(ind.quarter.score - Object.values(ind.months).reduce((n, m) => n + m.total, 0)) < 0.011 && ind.quarter.series === 7);
+  check('preview: India (Champions) beating Qatar (Origins) 3-0 in T20 earns (10+3+5) × 1.0 × 0.8 = 14.4', ind.months['2026-01'].lines.find((l) => l.id.includes('cup1')).score === 14.4);
+  check('preview: the opponent mix counts how many opponents were higher, the same or lower', ind.mix.lower >= 1 && ind.mix.higher === 0);
+  check('preview: with one council per board and few series the review is skipped, not wrong', run.review.borders.every((b) => b.status === 'skipped') && run.review.moved.length === 0);
+  check('preview: a window before any series scores nothing', runPreview({ series: rs.series, boards, councilOf: () => undefined, start: Date.UTC(2030, 0, 1), monthsCount: 3 }).counted.series === 0);
+
+  // the route: admin only, validated, and it writes nothing
+  const pHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-pv-'));
+  const pStore = new MemoryStore();
+  const pCreated = await provision({ store: pStore, home: pHome });
+  const pAdmin = pCreated.find((c) => c.username === 'iocf.admin');
+  const pBoard = pCreated.find((c) => c.board === 'India');
+  const ph = createHandler({ store: pStore, env: { COMMAND_CENTER_SESSION_SECRET: 'test-secret-test-secret-test-secret-1234' }, now: () => clock, rankInput: async () => ({ dataset: { seriesRecords: { completed: [rec('Cup 1', 'India', 'Qatar', 'India', '3-0', '6th - 10th Jan', 'January')] }, info: { councils: [{ name: 'Council of Champions', members: ['India'] }, { name: 'Council of Origins', members: ['Qatar'] }] }, boards: [] } }) });
+  const pcall = (p, cookie, query) => ph({ method: 'GET', path: p.split('/').filter(Boolean), headers: { ...H, ...(cookie ? { cookie } : {}) }, body: null, query, ip: `10.7.0.${++ipCounter}` });
+  const plogin = async (role, c) => `iocf_cc=${cookieOf(await ph({ method: 'POST', path: ['login'], headers: H, body: { role, username: c.username, password: c.password }, ip: `10.7.1.${++ipCounter}` }))}`;
+  const pa = await plogin('admin', pAdmin);
+  const pb = await plogin('board', pBoard);
+  // reading a table of the in-memory test store creates an empty list for it; only real rows count as a change
+  const prune = (v) => (Array.isArray(v) ? v.map(prune) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, prune(x)]).filter(([, x]) => !(Array.isArray(x) ? x.length === 0 : x && typeof x === 'object' && Object.keys(x).length === 0))) : v);
+  const rows = (o) => JSON.stringify(prune(o));
+  const before = rows(pStore.data);
+  const ok = await pcall('admin/council-preview', pa, { start: '2026-01-01', months: '3' });
+  check('preview route: a board account is refused (403) and nobody signed in gets 401', (await pcall('admin/council-preview', pb)).status === 403 && (await pcall('admin/council-preview')).status === 401);
+  check('preview route: the administrator gets the scores, marked as a preview, with the council source', ok.status === 200 && ok.body.preview === true && ok.body.councilSource === 'sheet' && /not saved|Preview only/i.test(ok.body.note) && ok.body.counted.series === 1);
+  check('preview route: India\'s January score is the specification\'s 14.4 + hosting 2 − 5 (only one series that month) = 11.4', ok.body.rows.find((r) => r.slug === 'india').months['2026-01'].total === 11.4);
+  check('preview route: a bad date or month count is refused', (await pcall('admin/council-preview', pa, { start: 'soon' })).status === 400 && (await pcall('admin/council-preview', pa, { months: '40' })).status === 400);
+  check('preview route: it writes nothing (the store is exactly as it was)', rows(pStore.data) === before);
+  check('preview route: dismantled boards are not listed', !ok.body.rows.some((r) => /uganda|kenya/i.test(r.slug)));
+  fs.rmSync(pHome, { recursive: true, force: true });
+}
+
+// ---------- IOCF 2.0 credit ledger rules (pure code, not connected to the live credits) ----------
+console.log('\n— credit ledger rules —');
+{
+  const sum = (a) => a.reduce((n, x) => n + x, 0);
+  // the opening split
+  const sc = L.openingSplit(22_286_615);
+  check('ledger: Scotland (22,286,615) opens with 100,000 available and 22,186,615 locked', sc.ok && sc.available === 100_000 && sc.locked === 22_186_615);
+  check('ledger: Mexico (103,000) opens with 100,000 and 3,000; exactly 100,000 has nothing locked; 62,000 keeps all of it', L.openingSplit(103_000).locked === 3_000 && L.openingSplit(100_000).locked === 0 && L.openingSplit(62_000).available === 62_000 && L.openingSplit(62_000).locked === 0);
+  check('ledger: a negative closing balance starts negative with nothing locked', L.openingSplit(-8_000).available === -8_000 && L.openingSplit(-8_000).locked === 0 && L.openingSplit(1.5).ok === false);
+  const lines = L.openingLines('scotland', 22_286_615, { at: 1 });
+  check('ledger: the opening writes one line per account, and nothing is lost (available + locked = the closing balance)', lines.length === 2 && sum(lines.map((l) => l.amount)) === 22_286_615 && L.openingLines('x', 62_000).length === 1);
+
+  // posting is idempotent
+  const first = L.post([], lines);
+  const again = L.post(first.ledger, lines);
+  check('ledger: a line with the same reference is never posted twice (repeating the opening changes nothing)', first.added.length === 2 && again.added.length === 0 && again.duplicates.length === 2 && again.ledger.length === 2);
+  check('ledger: a balance is the sum of its lines, per account', L.balanceOf(first.ledger, 'scotland').locked === 22_186_615 && L.balanceOf(first.ledger, 'scotland').available === 100_000 && L.balanceOf(first.ledger, 'nobody').available === 0);
+  check('ledger: locked credits accept only the opening, stadiums and franchise packages', L.lineProblem({ board: 'a', account: 'locked', amount: -5, kind: 'fine', ref: 'x' }) !== null && L.lineProblem({ board: 'a', account: 'locked', amount: -5, kind: 'stadium', ref: 'x' }) === null && L.lineProblem({ board: 'a', account: 'available', amount: 0, kind: 'fine', ref: 'x' }) !== null);
+  check('ledger: a fine cannot be posted to the locked account (post refuses it)', (() => { try { L.post([], [{ board: 'a', account: 'locked', amount: -100, kind: 'fine', ref: 'f1' }]); return false; } catch { return true; } })());
+
+  // stadium and package payments: locked first, then available
+  const mx = L.chargeLockedFirst({ locked: 3_000, available: 100_000, cost: 30_000 });
+  check('ledger: Mexico pays a stadium 3,000 from locked and 27,000 from available', mx.ok && mx.fromLocked === 3_000 && mx.fromAvailable === 27_000);
+  check('ledger: Scotland pays only from locked; a board with nothing locked pays from available', L.chargeLockedFirst({ locked: 22_186_615, available: 100_000, cost: 30_000 }).fromAvailable === 0 && L.chargeLockedFirst({ locked: 0, available: 62_000, cost: 30_000 }).fromAvailable === 30_000);
+  check('ledger: refused when available cannot cover the rest (20,000 locked + 5,000 available for 30,000) or a board is in debt', L.chargeLockedFirst({ locked: 20_000, available: 5_000, cost: 30_000 }).ok === false && L.chargeLockedFirst({ locked: 0, available: -8_000, cost: 30_000 }).ok === false);
+  check('ledger: the Package 5 deduction (100,000) comes from locked credits for the USA and the UAE (1,653,725 and 334,725 locked)', L.chargeLockedFirst({ locked: 1_653_725, available: 100_000, cost: 100_000 }).fromLocked === 100_000 && L.chargeLockedFirst({ locked: 334_725, available: 100_000, cost: 100_000 }).fromAvailable === 0);
+  const charge = L.chargeLines({ board: 'mexico', kind: 'stadium', ref: 'stadium-1', split: mx });
+  const led = L.post(L.post([], L.openingLines('mexico', 103_000)).ledger, charge).ledger;
+  check('ledger: after the stadium Mexico has 0 locked and 73,000 available', L.balanceOf(led, 'mexico').locked === 0 && L.balanceOf(led, 'mexico').available === 73_000);
+  check('ledger: a stadium accepted twice is not charged twice', L.post(led, charge).added.length === 0);
+  const back = L.post(led, L.refundLines(charge, { ref: 'stadium-1-refund' })).ledger;
+  check('ledger: removing a stadium refunds the same split (3,000 locked, 27,000 available)', L.balanceOf(back, 'mexico').locked === 3_000 && L.balanceOf(back, 'mexico').available === 100_000);
+  check('ledger: the stadium limit — the 10th is normal, the 11th to 15th need approval, the 16th is refused', L.stadiumStatus(9) === 'normal' && L.stadiumStatus(10) === 'approval' && L.stadiumStatus(14) === 'approval' && L.stadiumStatus(15) === 'refused');
+
+  // overdraft, series, trades
+  check('ledger: below zero is overdrawn; at −50,000 or lower is frozen', L.standing(100).overdrawn === false && L.standing(-1).overdrawn === true && L.standing(-1).frozen === false && L.standing(-49_999).frozen === false && L.standing(-50_000).frozen === true);
+  check('ledger: the host can lose the bet, an away board twice the bet', L.maxLoss({ bet: 5_000, host: 'a' }, 'a') === 5_000 && L.maxLoss({ bet: 5_000, host: 'a' }, 'b') === 10_000);
+  check('ledger: joining a series: allowed while the credits minus the possible losses stay above −50,000, refused when frozen or when it would not', L.canJoinSeries({ available: 20_000, exposure: 30_000 }).ok === true && L.canJoinSeries({ available: 20_000, exposure: 70_000 }).ok === false && L.canJoinSeries({ available: -50_000, exposure: 0 }).ok === false);
+  check('ledger: a trade cannot take the buyer below zero, nor be outside 1,000 to 200,000, nor be made by a frozen board', L.canPayTrade({ available: 100_000, price: 100_000 }).ok === true && L.canPayTrade({ available: 100_000, price: 120_000 }).ok === false && L.canPayTrade({ available: 500_000, price: 250_000 }).ok === false && L.canPayTrade({ available: 500_000, price: 500 }).ok === false && L.canPayTrade({ available: -60_000, price: 1_000 }).ok === false);
+
+  // series settlement agrees with the existing 1.0 rule
+  const boards = [{ slug: 'a', name: 'A' }, { slug: 'b', name: 'B' }, { slug: 'c', name: 'C' }];
+  for (const [winner, host, opps] of [['a', 'a', ['b']], ['b', 'a', ['b']], ['a', 'a', ['b', 'c']], ['c', 'a', ['b', 'c']], ['draw', 'a', ['b']]]) {
+    const row = { status: 'accepted', result_winner: winner, host, opponents: opps, bet: 5_000 };
+    const mine = L.settlementMoves({ bet: 5_000, host, winner, boards: [host, ...opps] });
+    const old = oldSettle(row, boards).map((m) => ({ board: m.board, amount: m.delta }));
+    check(`ledger: settlement agrees with the current rule (winner ${winner}, host ${host}, ${opps.length + 1} boards)`, JSON.stringify(mine) === JSON.stringify(old) && sum(mine.map((m) => m.amount)) === 0);
+  }
+  check('ledger: a home win doubles the bet (bet 5,000: the winner collects 10,000)', L.settlementMoves({ bet: 5_000, host: 'a', winner: 'a', boards: ['a', 'b'] })[0].amount === 10_000 && L.settlementMoves({ bet: 5_000, host: 'a', winner: 'b', boards: ['a', 'b'] })[0].amount === 5_000);
+
+  // umpires
+  check('ledger: an umpire earns the fee of the match (T20 series 1,000; franchise match 1,000; T10 tournament 1,200)', L.umpireFee({ type: 't20-series' }).pay === 1_000 && L.umpireFee({ type: 'franchise-league' }).pay === 1_000 && L.umpireFee({ type: 't10-tournament' }).pay === 1_200);
+  check('ledger: at most 10,000 a month (a 3,000 fee with 9,000 already earned pays 1,000) and 2 matches a day', L.umpireFee({ type: 'test-tournament', earnedThisMonth: 9_000 }).pay === 1_000 && L.umpireFee({ type: 't20-series', earnedThisMonth: 10_000 }).pay === 0 && L.umpireFee({ type: 't20-series', matchesToday: 2 }).pay === 0 && L.umpireFee({ type: 'nothing' }).pay === 0);
+  check('ledger: the shortfall fine is 5,000, 10,000, then 15,000 per missing umpire (Italy, 2 missing: 10,000, 20,000, 30,000, 30,000)', [1, 2, 3, 4].map((n) => L.shortfallFine({ missing: 2, consecutiveMonths: n })).join() === '10000,20000,30000,30000' && L.shortfallFine({ missing: 0, consecutiveMonths: 1 }) === 0);
+  check('ledger: a no-show costs the board 10,000 plus twice the match fee (T20 series: 12,000)', L.noShowPenalty(1_000) === 12_000);
+
+  // franchise league money
+  const f40 = L.divideAwardFund(100_000, 40);
+  const f30 = L.divideAwardFund(100_000, 30);
+  check('ledger: 40 matches share the 100,000 fund as 2,500 each; 30 matches as 20 × 3,300 then 10 × 3,400; both total exactly 100,000', f40.every((x) => x === 2_500) && f30.slice(0, 20).every((x) => x === 3_300) && f30.slice(20).every((x) => x === 3_400) && sum(f40) === 100_000 && sum(f30) === 100_000);
+  check('ledger: the fund divides exactly for every fixture size from 1 to 120 matches', Array.from({ length: 120 }, (_, i) => i + 1).every((n) => { const d = L.divideAwardFund(100_000, n); return sum(d) === 100_000 && d.length === n && d.every((x) => x % 100 === 0) && Math.max(...d) - Math.min(...d) <= 100; }));
+  check('ledger: a match\'s award splits 50/25/25 in whole credits (3,300 → 1,650 / 825 / 825; 2,500 → 1,250 / 625 / 625)', JSON.stringify(L.splitMatchAward(3_300)) === '{"mom":1650,"bat":825,"bowl":825}' && L.splitMatchAward(2_500).bat === 625 && L.divideAwardFund(100_000, 0) === null && L.divideAwardFund(100_050, 10) === null);
+  check('ledger: the Champions prize 130,000 over 15 players is 8,666 each and 8,676 for the captain (total exact); Fair Play 30,000 is 2,000 each', (() => { const c = L.teamPrizeShares(130_000, 15); const f = L.teamPrizeShares(30_000, 15); return c.each === 8_666 && c.captain === 8_676 && c.each * 14 + c.captain === 130_000 && f.each === 2_000 && f.captain === 2_000; })());
+  check('ledger: runners-up 80,000 → 5,333 / 5,338; a contest prize 20,000 → 1,333 / 1,338; 8,000 → 533 / 538', (() => { const r = L.teamPrizeShares(80_000, 15); const c = L.teamPrizeShares(20_000, 15); const t = L.teamPrizeShares(8_000, 15); return r.each === 5_333 && r.captain === 5_338 && c.each === 1_333 && c.captain === 1_338 && t.each === 533 && t.captain === 538; })());
+}
+
+// ---------- opening credits preview (read-only route) ----------
+console.log('\n— opening credits preview —');
+{
+  const oHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-oc-'));
+  const oStore = new MemoryStore();
+  const oCreated = await provision({ store: oStore, home: oHome });
+  const oAdmin = oCreated.find((c) => c.username === 'iocf.admin');
+  const oBoard = oCreated.find((c) => c.board === 'India');
+  const fact = (v) => (v === undefined ? [] : [{ label: 'Available credits', value: v }]);
+  const dataset = { boards: [{ name: 'India', facts: fact('22,286,615') }, { name: 'Mexico', facts: fact('103,000') }, { name: 'Nepal', facts: fact('62,000') }, { name: 'Japan', facts: fact('-8,000') }, { name: 'Qatar', facts: fact('-60,000') }, { name: 'Spain', facts: [] }], seriesRecords: { completed: [] }, info: { councils: [] } };
+  const oh = createHandler({ store: oStore, env: { COMMAND_CENTER_SESSION_SECRET: 'test-secret-test-secret-test-secret-1234' }, now: () => clock, rankInput: async () => ({ dataset }) });
+  const ocall = (method, p, cookie, body) => oh({ method, path: p.split('/').filter(Boolean), headers: { ...H, ...(cookie ? { cookie } : {}) }, body: body ?? null, ip: `10.6.0.${++ipCounter}` });
+  const olog = async (role, c) => `iocf_cc=${cookieOf(await ocall('POST', 'login', undefined, { role, username: c.username, password: c.password }))}`;
+  const oa = await olog('admin', oAdmin);
+  const ob = await olog('board', oBoard);
+  await oStore.creditsInsert({ id: 'adj-1', board: 'india', amount: -86_615, reason: 'test: a change not yet in the sheet', created_by: 'test', created_at: 1 });
+  const rows = (o) => JSON.stringify(o, (k, v) => ((Array.isArray(v) && !v.length) || (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length) ? undefined : v));
+  const before = rows(oStore.data);
+  const r = await ocall('GET', 'admin/opening-credits', oa);
+  const by = (slug) => r.body.rows.find((x) => x.slug === slug);
+  check('opening preview: a board account is refused (403), nobody signed in gets 401', (await ocall('GET', 'admin/opening-credits', ob)).status === 403 && (await ocall('GET', 'admin/opening-credits')).status === 401);
+  check('opening preview: the administrator gets it, marked as a preview', r.status === 200 && r.body.preview === true && /Preview only/.test(r.body.note) && r.body.openingLimit === 100_000 && r.body.overdraftLimit === -50_000);
+  check('opening preview: the closing balance is the sheet\'s credits plus what is still pending (22,286,615 − 86,615 = 22,200,000)', by('india').sheet === 22_286_615 && by('india').pending === -86_615 && by('india').closing === 22_200_000);
+  check('opening preview: above 100,000 the rest is locked (India: 100,000 available, 22,100,000 locked)', by('india').available === 100_000 && by('india').locked === 22_100_000 && by('mexico').available === 100_000 && by('mexico').locked === 3_000);
+  check('opening preview: below 100,000 the board keeps what it has, with nothing locked', by('nepal').available === 62_000 && by('nepal').locked === 0);
+  check('opening preview: a negative balance starts negative; at −50,000 or lower the board starts frozen', by('japan').available === -8_000 && by('japan').overdrawn === true && by('japan').frozen === false && by('qatar').frozen === true);
+  check('opening preview: a board with no balance in the sheet is listed, not guessed', by('spain').closing === null && by('spain').available === null && r.body.totals.boardsWithoutBalance >= 1);
+  check('opening preview: the totals add up (available + locked = closing) and count the boards reset, below the limit, frozen and with pending changes', r.body.totals.available + r.body.totals.locked === r.body.totals.closing && r.body.totals.boardsReset === 2 && r.body.totals.boardsFrozen === 1 && r.body.totals.boardsWithPending === 1 && r.body.totals.boardsBelowLimit === 3);
+  check('opening preview: it writes nothing', rows(oStore.data) === before);
+  fs.rmSync(oHome, { recursive: true, force: true });
 }
 
 console.log(`\n${failures.length ? '✗' : '✓'} ${passed} passed, ${failures.length} failed`);
