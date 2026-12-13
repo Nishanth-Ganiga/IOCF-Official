@@ -309,7 +309,7 @@ export function Accept({ theme, data, reload }: { theme: BoardTheme; data: Serie
               </p>
               <Facts s={s} you="invitation" />
               <SeriesDetails s={s} details={data.matchDetails?.[s.id]} hl={pal.highlight} />
-              {data.canAct && declining !== s.id && <SquadPicker hl={pal.highlight} roster={data.roster} busy={busyOn(data.busy, s.dates ?? [])} value={squads[s.id]?.keys ?? []} captain={squads[s.id]?.captain} vice={squads[s.id]?.vice} onChange={(keys, captain, vice) => setSquads({ ...squads, [s.id]: { keys, captain, vice } })} format={s.format} clubFormat={s.clubFormat ? cfg.clubFormats.find((c) => c.label === s.clubFormat)?.id : undefined} label={`SQUAD ANNOUNCEMENT · ${theme.name.toUpperCase()}`} />}
+              {data.canAct && declining !== s.id && <SquadPicker hl={pal.highlight} roster={data.roster} busy={busyOn(data.busy, s.dates ?? [], s.fixtures.filter((f) => !f.final).length)} value={squads[s.id]?.keys ?? []} captain={squads[s.id]?.captain} vice={squads[s.id]?.vice} onChange={(keys, captain, vice) => setSquads({ ...squads, [s.id]: { keys, captain, vice } })} format={s.format} clubFormat={s.clubFormat ? cfg.clubFormats.find((c) => c.label === s.clubFormat)?.id : undefined} label={`SQUAD ANNOUNCEMENT · ${theme.name.toUpperCase()}`} />}
               {data.canAct && (
                 declining === s.id ? (
                   <div role="alertdialog" aria-label={`Decline ${s.name}`} className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-crimson/50 px-4 py-3">
@@ -343,9 +343,10 @@ export function Accept({ theme, data, reload }: { theme: BoardTheme; data: Serie
 /* ---------- announce / edit ---------- */
 
 /** The busy players whose other series is on at the same time as `dates` (the dates of the series being announced): the others are free. With no dates yet, everyone busy counts. */
-export function busyOn<B extends { from: string | null; to: string | null }>(busy: B[], dates: (string | undefined)[]): B[] {
+export function busyOn<B extends { from: string | null; to: string | null }>(busy: B[], dates: (string | undefined)[], expected?: number): B[] {
   const d = dates.filter(Boolean).sort() as string[];
-  if (!d.length) return busy;
+  // until every match date is chosen the series' real dates are not known, so nobody who is busy in another series is offered (never shown and then refused)
+  if (!d.length || (expected !== undefined && d.length < expected)) return busy;
   return busy.filter((b) => !b.from || !b.to || (b.from <= d[d.length - 1] && b.to >= d[0]));
 }
 
@@ -394,7 +395,7 @@ export function SquadPicker({ hl, roster, busy = [], value, captain, vice, onCha
         </ol>
       )}
       {limits && value.length + left.length < limits.min && <p className="mt-2 text-xs text-[#e9b44c]">Only {value.length + left.length} of your players are free for this series: the others are in the squad of another series on the same dates, and this format needs {limits.min}.</p>}
-      {away.length > 0 && <p className="mt-2 text-xs text-smoke">{away.length} player{away.length === 1 ? ' is' : 's are'} in the squad of another series on the same dates and cannot be added here (choose the match dates first; players of a series on other days are free): {away.map((p) => `${p.name} (${taken.get(p.key)})`).join(', ')}.</p>}
+      {away.length > 0 && <p className="mt-2 text-xs text-smoke">{away.length} player{away.length === 1 ? ' is' : 's are'} in the squad of another series on the same dates and cannot be added here (choose the date of every match first; players of a series on other days are free): {away.map((p) => `${p.name} (${taken.get(p.key)})`).join(', ')}.</p>}
       <label className="mt-3 block max-w-md">
         <span className="text-[11px] font-semibold tracking-[0.16em] text-smoke">ADD A PLAYER</span>
         <select
@@ -501,7 +502,7 @@ export function Announce({ theme, data, reload }: { theme: BoardTheme; data: Ser
   const dates = scheduled.map((_, i) => form.dates[i] ?? '');
   const squadIssue = squadProblem(form.squad ?? [], data.roster, squadLimits(form.format, form.clubFormat));
   // players in the squad of another series that is on at the same time as this one (a series on other days does not block them)
-  const announceBusy = busyOn(data.busy.filter((b) => b.seriesId !== editing?.id), form.dates ?? []);
+  const announceBusy = busyOn(data.busy.filter((b) => b.seriesId !== editing?.id), scheduled.map((_, i) => form.dates[i]), scheduled.length);
   const busyInSquad = announceBusy.filter((b) => (form.squad ?? []).includes(b.key));
   const missing = [
     form.name.trim().length < 3 && 'Enter the name of the series (at least 3 characters).',
