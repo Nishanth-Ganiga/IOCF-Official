@@ -6,6 +6,7 @@
 //   • A series with no winner is a draw. Scores are known only for the earlier records (the sheet's "2-1", host first).
 //   • Head-to-head counts bilateral series only (two boards).
 import { DISMANTLED_LABEL, isHiddenBoard } from './hiddenBoards.mjs';
+import { recordEnd } from './seriesDates.mjs';
 
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const label = (b) => (!b?.name || isHiddenBoard(b.name) || (b.slug && isHiddenBoard(b.slug)) ? DISMANTLED_LABEL : b.was ? `${b.name} (then ${b.was})` : b.name);
@@ -38,6 +39,7 @@ export function seriesEvents({ records = [], site = [], nameOf = (s) => s }) {
       hostScore: m && bilateral ? Number(m[1]) : null,
       otherScore: m && bilateral ? Number(m[2]) : null,
       host: r.host?.slug ?? null,
+      at: recordEnd(r.dates, r.month),
       source: 'record',
     });
   }
@@ -56,6 +58,7 @@ export function seriesEvents({ records = [], site = [], nameOf = (s) => s }) {
       hostScore: null,
       otherScore: null,
       host: s.host,
+      at: s.at ?? null,
       source: 'site',
     });
   }
@@ -192,4 +195,125 @@ export function recordsOf(events, { minPlayed = 10, top = 5, showWins = 10 } = {
   // many series can share one result (dozens ended 3-0): only the first `showWins` are listed, and the rest are counted
   const biggestWins = tied.slice(0, showWins).map(({ rank, name, month, format, score, winner, loser }) => ({ rank, name, month, format, score, winner, loser }));
   return { mostSeriesWon, mostSeriesPlayed, bestWinRate, longestWinRun, longestCurrentRun, mostWhitewashes, biggestWins, biggestWinsMore: tied.length - biggestWins.length, totalSeries: events.length };
+}
+
+/* ---------- form, rivals, this month, rank history ---------- */
+
+/** The India month ('YYYY-MM') of an epoch-millisecond time. */
+export const monthOf = (t) => new Date(t + 330 * 60 * 1000).toISOString().slice(0, 7);
+
+/** A board's last `n` results, oldest first: 'W', 'D' or 'L'. */
+export function formOf(events, slug, n = 5) {
+  const letter = { win: 'W', draw: 'D', loss: 'L' };
+  return events.filter((e) => e.boards.includes(slug)).map((e) => letter[outcomeFor(e, slug)]).slice(-n);
+}
+
+/** The opponents a board has played most in bilateral series: [{ slug, name, played, won, lost, drawn }], most played first (then the closest record). */
+export function rivalsOf(events, slug, top = 3) {
+  const by = new Map();
+  for (const e of events) {
+    if (!e.bilateral || !e.boards.includes(slug)) continue;
+    const opp = e.boards.find((b) => b !== slug);
+    if (!opp || isHiddenBoard(opp)) continue;
+    const r = by.get(opp) ?? { slug: opp, name: e.names[opp] ?? opp, played: 0, won: 0, lost: 0, drawn: 0 };
+    r.played++;
+    const o = outcomeFor(e, slug);
+    if (o === 'win') r.won++;
+    else if (o === 'loss') r.lost++;
+    else r.drawn++;
+    by.set(opp, r);
+  }
+  return [...by.values()].sort((a, b) => b.played - a.played || Math.abs(a.won - a.lost) - Math.abs(b.won - b.lost) || a.name.localeCompare(b.name)).slice(0, top);
+}
+
+/**
+ * The federation's rivalries (bilateral series between the same two boards).
+ * Returns { mostPlayed, closest }: lists of { a, b, aName, bName, played, aWins, bWins, draws }. `closest` needs at least `minPlayed` series and is
+ * ordered by the smallest gap between the two boards' wins.
+ */
+export function rivalries(events, { top = 5, minPlayed = 4 } = {}) {
+  const by = new Map();
+  for (const e of events) {
+    if (!e.bilateral || e.boards.length !== 2 || e.boards.some((b) => isHiddenBoard(b))) continue;
+    const [a, b] = [...e.boards].sort();
+    const k = `${a}|${b}`;
+    const r = by.get(k) ?? { a, b, aName: e.names[a] ?? a, bName: e.names[b] ?? b, played: 0, aWins: 0, bWins: 0, draws: 0 };
+    r.played++;
+    if (e.winner === a) r.aWins++;
+    else if (e.winner === b) r.bWins++;
+    else r.draws++;
+    by.set(k, r);
+  }
+  const all = [...by.values()];
+  const gap = (r) => Math.abs(r.aWins - r.bWins);
+  const mostPlayed = [...all].sort((x, y) => y.played - x.played || gap(x) - gap(y) || x.aName.localeCompare(y.aName)).slice(0, top);
+  const closest = all.filter((r) => r.played >= minPlayed).sort((x, y) => gap(x) - gap(y) || y.played - x.played || x.aName.localeCompare(y.aName)).slice(0, top);
+  return { mostPlayed, closest };
+}
+
+/** The most recent month with at least `min` finished series (else the latest month that has any), or null. Only series with a date count. */
+export function latestMonth(events, min = 5) {
+  const counts = {};
+  for (const e of events) if (e.at) counts[monthOf(e.at)] = (counts[monthOf(e.at)] ?? 0) + 1;
+  const months = Object.keys(counts).sort();
+  for (let i = months.length - 1; i >= 0; i--) if (counts[months[i]] >= min) return months[i];
+  return months[months.length - 1] ?? null;
+}
+
+/**
+ * What happened in one month: the number of series, the boards that played, the biggest win, the boards with the most series won and the most series played,
+ * and the boards that won every series they played (at least 3).
+ */
+export function monthHighlights(events, month) {
+  const inMonth = events.filter((e) => e.at && monthOf(e.at) === month);
+  const played = new Map();
+  const won = new Map();
+  const lostOrDrawn = new Map();
+  const names = {};
+  for (const e of inMonth) {
+    for (const slug of e.boards) {
+      if (isHiddenBoard(slug)) continue;
+      names[slug] = e.names[slug] ?? slug;
+      played.set(slug, (played.get(slug) ?? 0) + 1);
+      const o = outcomeFor(e, slug);
+      if (o === 'win') won.set(slug, (won.get(slug) ?? 0) + 1);
+      else lostOrDrawn.set(slug, (lostOrDrawn.get(slug) ?? 0) + 1);
+    }
+  }
+  const top = (map) => {
+    const max = Math.max(0, ...map.values());
+    return max ? { value: max, boards: [...map.entries()].filter(([, v]) => v === max).map(([slug]) => ({ slug, name: names[slug] })).sort((a, b) => a.name.localeCompare(b.name)) } : null;
+  };
+  let biggest = null;
+  for (const e of inMonth) {
+    if (!e.bilateral || e.hostScore === null || !e.winner || e.boards.some((b) => isHiddenBoard(b))) continue;
+    const winnerHost = e.host === e.winner;
+    const w = winnerHost ? e.hostScore : e.otherScore;
+    const l = winnerHost ? e.otherScore : e.hostScore;
+    if (w <= l) continue;
+    const margin = w - l;
+    if (!biggest || margin > biggest.margin || (margin === biggest.margin && l < biggest.lost)) {
+      biggest = { margin, lost: l, name: e.name, score: `${w}-${l}`, winner: e.names[e.winner] ?? e.winner, loser: e.allNames?.[e.host === e.winner ? 1 : 0] ?? '' };
+    }
+  }
+  const unbeaten = [...played.entries()].filter(([slug, n]) => n >= 3 && !lostOrDrawn.has(slug)).map(([slug, n]) => ({ slug, name: names[slug], series: n })).sort((a, b) => b.series - a.series || a.name.localeCompare(b.name));
+  return {
+    month,
+    series: inMonth.length,
+    boards: played.size,
+    mostWon: top(won),
+    mostPlayed: top(played),
+    biggestWin: biggest ? { name: biggest.name, score: biggest.score, winner: biggest.winner, loser: biggest.loser } : null,
+    unbeaten,
+  };
+}
+
+/**
+ * A board's rank over time in one format, from the saved rank history, oldest first: [{ at, rank }]. `current` (the rank now) is added at the end as
+ * { at: null, rank } when given.
+ */
+export function rankSeries(history, boardName, format = 'Overall', current) {
+  const points = (history ?? []).map((h) => ({ at: h.at ?? null, rank: h.ranks?.[boardName]?.[format] })).filter((p) => p.at && Number.isFinite(p.rank));
+  if (Number.isFinite(current)) points.push({ at: null, rank: current });
+  return points;
 }

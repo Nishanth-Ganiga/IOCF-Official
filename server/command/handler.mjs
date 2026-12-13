@@ -390,7 +390,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           {
             series: series
               .filter((x) => x.status === 'accepted' && x.result_winner)
-              .map((x) => ({ key: `site-${x.id}`, name: x.name, host: x.host, opponents: x.opponents, winner: x.result_winner === 'draw' ? null : x.result_winner, drawn: x.result_winner === 'draw', format: x.club_format ? `Club · ${SERIES_CFG.clubFormats.find((f) => f.id === x.club_format)?.label ?? x.club_format}` : x.format })),
+              .map((x) => ({ key: `site-${x.id}`, name: x.name, host: x.host, opponents: x.opponents, winner: x.result_winner === 'draw' ? null : x.result_winner, drawn: x.result_winner === 'draw', at: (() => { const d = (x.dates ?? []).filter(Boolean).sort().pop(); return d ? Date.parse(`${d}T06:00:00Z`) : x.result_at ?? null; })(), format: x.club_format ? `Club · ${SERIES_CFG.clubFormats.find((f) => f.id === x.club_format)?.label ?? x.club_format}` : x.format })),
             meta: Object.fromEntries(meta.map((m) => [m.key, m.format])),
           },
           { 'cache-control': 'public, max-age=60, s-maxage=60' },

@@ -6,6 +6,7 @@ import { useSmoothScroll } from '../hooks/smoothScroll';
 import FoundersMessage from './FoundersMessage';
 import HowToPlay from './HowToPlay';
 import Iocf2Coming from './Iocf2Coming';
+import ThisMonth from './ThisMonth';
 import { ProfileAvatar } from './ProfileSelector';
 import { EASE } from './fx';
 
@@ -226,6 +227,8 @@ export default function IocfHome({ profileId, onSwitch }: { profileId: ProfileId
             ))}
           </ul>
         </section>
+
+        <ThisMonth onSwitch={onSwitch} />
 
         <Iocf2Coming />
 

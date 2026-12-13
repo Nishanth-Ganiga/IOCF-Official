@@ -11,11 +11,12 @@ export type HistoryEvent = {
   hostScore: number | null;
   otherScore: number | null;
   host: string | null;
+  at: number | null;
   source: 'record' | 'site';
 };
 export function seriesEvents(input: {
-  records?: { name: string; month: string | null; host: { name: string; slug: string | null; was?: string }; opponents: { name: string; slug: string | null; was?: string }[]; winner: { slug: string | null } | null; result: string | null; format: string | null }[];
-  site?: { key?: string; name: string; host: string; opponents: string[]; winner: string | null; drawn?: boolean; format?: string | null }[];
+  records?: { name: string; month: string | null; dates?: string | null; host: { name: string; slug: string | null; was?: string }; opponents: { name: string; slug: string | null; was?: string }[]; winner: { slug: string | null } | null; result: string | null; format: string | null }[];
+  site?: { key?: string; at?: number | null; name: string; host: string; opponents: string[]; winner: string | null; drawn?: boolean; format?: string | null }[];
   nameOf?: (slug: string) => string;
 }): HistoryEvent[];
 export function outcomeFor(e: HistoryEvent, slug: string): 'win' | 'draw' | 'loss' | null;
@@ -54,3 +55,22 @@ export type Records = {
   totalSeries: number;
 };
 export function recordsOf(events: HistoryEvent[], options?: { minPlayed?: number; top?: number; showWins?: number }): Records;
+export const monthOf: (t: number) => string;
+export function formOf(events: HistoryEvent[], slug: string, n?: number): ('W' | 'D' | 'L')[];
+export type Rival = { slug: string; name: string; played: number; won: number; lost: number; drawn: number };
+export function rivalsOf(events: HistoryEvent[], slug: string, top?: number): Rival[];
+export type Rivalry = { a: string; b: string; aName: string; bName: string; played: number; aWins: number; bWins: number; draws: number };
+export function rivalries(events: HistoryEvent[], options?: { top?: number; minPlayed?: number }): { mostPlayed: Rivalry[]; closest: Rivalry[] };
+export function latestMonth(events: HistoryEvent[], min?: number): string | null;
+export type MonthTop = { value: number; boards: { slug: string; name: string }[] } | null;
+export type MonthHighlights = {
+  month: string;
+  series: number;
+  boards: number;
+  mostWon: MonthTop;
+  mostPlayed: MonthTop;
+  biggestWin: { name: string; score: string; winner: string; loser: string } | null;
+  unbeaten: { slug: string; name: string; series: number }[];
+};
+export function monthHighlights(events: HistoryEvent[], month: string): MonthHighlights;
+export function rankSeries(history: { at: string | null; ranks: Record<string, Record<string, number>> }[] | undefined, boardName: string, format?: string, current?: number): { at: string | null; rank: number }[];

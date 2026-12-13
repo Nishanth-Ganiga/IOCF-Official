@@ -5,7 +5,7 @@ import { dataState } from '../data/store';
 import { api, type PublicCharter } from '../data/commandApi';
 import type { PlayerStats } from '../data/leagueStats';
 import { describeEdition, majorTournaments, type MajorTournament, type TournamentEdition, type TournamentSection } from '../data/tournaments';
-import { awardsFor, boardSlug, groupsOf, groupTotals, loadTournamentStats, otherTournaments, type AllTournamentStats, type BoardGroup } from '../data/tournamentStats';
+import { awardsFor, boardOf, boardSlug, groupsOf, groupTotals, loadTournamentStats, otherTournaments, type AllTournamentStats, type BoardGroup } from '../data/tournamentStats';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import { EASE } from './fx';
 import { IocfHeader, LOGO } from './IocfHome';
@@ -14,6 +14,7 @@ import { BackButton, Breadcrumb, Card, Fact, Loading, Notice, searchInput } from
 import TournamentStatsUpload from './command-center/TournamentStatsUpload';
 import { Stat, StatCards } from './PlayerStatCards';
 import SiteFooter, { ShareButton } from './SiteFooter';
+import TeamOfStats from './TeamOfStats';
 
 const ROUTE = '#/tournaments';
 
@@ -465,6 +466,7 @@ export function StatsSection({ t, e, all, failed, boards }: { t: MajorTournament
       <h2 className="font-display text-2xl tracking-wide text-bone sm:text-3xl">PLAYER STATISTICS{groups.length > 0 ? ` (${groups.length} BOARDS)` : ''}</h2>
       <p className="mt-1 text-sm text-mist">Choose a board to see its players, then a player for his full {e.year} statistics and awards.</p>
       <TournamentStatsUpload id={t.id} name={t.name} adminOnly />
+      <TeamOfStats title={`TEAM OF THE TOURNAMENT · ${e.year}`} players={all?.[t.id]?.players} teamLabel={(team) => boardOf(team).name} className="mt-6" />
       {failed ? (
         <div className="mt-4"><Notice tone="error">The player statistics could not be loaded. Please refresh the page to try again.</Notice></div>
       ) : !all ? (

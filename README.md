@@ -178,6 +178,15 @@ The rule that comes with it: **the 7 boards of the Council of Champions qualify 
 
 **Umpire Ranking Preview** (Admin dashboard → Umpire Ranking Preview, `GET /api/command/admin/umpire-preview?start=YYYY-MM-DD&month=YYYY-MM`): read only. From the series matches recorded on the site (with an umpire and a result, in an accepted series; `server/command/umpireRanking.mjs`) it shows the umpire ranking for the whole period and for a month (points, matches, and the credits his board earns from him), and, for each board, how many umpires it has registered, how many were active in the month, how many it is short of the 2 required, and what a first month of shortfall would cost. Series still in the IOCF records and tournament and league matches are not on the site yet, so they are not included. The public Umpire Rankings still show the IOCF 1.0 points from the sheet.
 
+## What visitors see on the profiles (computed from the finished series and the rankings)
+
+All of these are read from data the site already has; none changes a number or a rule.
+- **Form guide** (every board page, the Boards list cards, the chairman page): the last 5 series as W / D / L badges (`formOf` in `src/data/boardHistory.mjs`).
+- **Top rivals** (board page): the three opponents played most in two-board series, with the record and a link to compare (`rivalsOf`). **Rivalries** (a Rankings tile): the most played and the closest rivalries (`rivalries`, closest needs at least 4 series).
+- **Rank history** (board page): a line chart of the board's rank over time, per format, from the rank history saved at each sync (`rankSeries`; it needs at least two saved days).
+- **This month in IOCF** (home page): series played, the boards with the most series won, the biggest win, the busiest board, boards unbeaten (3 or more series) and the boards rising in the rankings, for the latest month with at least 5 finished series (`latestMonth`, `monthHighlights`). A series' month is the month it **ended**: `src/data/seriesDates.mjs` reads the end date from the sheet's dates text (so "25th - 1st Dec" under the November banner is a December series), and the server adds an `at` date to each series in `/public/series-results`.
+- **Team of the League / Team of the Tournament** (the league page and the tournament's player statistics): an eleven picked by a fixed rule (5 batters by runs, 4 bowlers by wickets, the best all-rounder, the player with most dismissals; `src/data/teamOfStats.mjs`), shown with the rule.
+
 ## Player statistics (CSV exports)
 
 Per-player statistics come from STUMPS scorer exports kept in `All Assests/`:

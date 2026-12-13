@@ -9,6 +9,7 @@ import { useSmoothScroll } from '../hooks/smoothScroll';
 import { EASE } from './fx';
 import { IocfHeader, LOGO } from './IocfHome';
 import SiteFooter from './SiteFooter';
+import { BoardForm, StreaksCard } from './BoardHistory';
 
 const container = { hidden: {}, show: { transition: { staggerChildren: 0.09, delayChildren: 0.2 } } };
 const item = {
@@ -631,6 +632,9 @@ function BoardDetail({ board, mod }: { board: Board; mod: BoardsModule }) {
         <div className="mt-6 rounded-2xl border border-white/10 bg-ink-2 p-5">
           <BoardStats board={board} />
         </div>
+
+        <BoardForm board={board} className="mt-6" />
+        <div className="mt-4"><StreaksCard board={board} /></div>
 
         <div className="mt-6 grid gap-6 sm:grid-cols-2">
           <div className="rounded-2xl border border-white/10 bg-ink-2 p-5">

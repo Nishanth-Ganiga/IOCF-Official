@@ -18,11 +18,12 @@ import { charterKey, validateCharter } from '../../server/command/charters.mjs';
 import { scoreBothSides, scoreSeries } from '../../src/data/scoring.mjs';
 import * as L from '../../src/data/commandCenter/ledger.mjs';
 import { buildUmpireRanking, hostedMatches } from '../../server/command/umpireRanking.mjs';
+import { pickXI } from '../../src/data/teamOfStats.mjs';
 import { UMPIRE_POINTS, matchPoints, missingPoints, rankUmpires, tally } from '../../src/data/commandCenter/umpirePoints.mjs';
 import { settleSeries as oldSettle } from '../../server/command/credits.mjs';
 import { councilMap, formatId, monthsFrom, recordEnd, recordSeries, runPreview, siteSeries } from '../../server/command/councilPreview.mjs';
 import { istMonth, monthScore, proposeReview, quarterScore, rankCouncil, relationOf, seriesPointsFor, tournamentPoints } from '../../src/data/commandCenter/councilScore.mjs';
-import { headToHead, milestonesOf, outcomeFor, recordsOf, scoreFor, seriesEvents } from '../../src/data/boardHistory.mjs';
+import { formOf, headToHead, latestMonth, milestonesOf, monthHighlights, monthOf, outcomeFor, rankSeries, recordsOf, rivalries, rivalsOf, scoreFor, seriesEvents } from '../../src/data/boardHistory.mjs';
 import { newSeries, STADIUMS, SERIES_CFG, deadlineFor, validateSeries } from '../../server/command/series.mjs';
 import { AutoStore, LoginTableStore } from '../../server/command/loginTable.mjs';
 import { provision, resetCredentials, reveal, verifyRegister, readRegister, syncStatuses, REGISTER_FILE, PLAIN_FILE, backup, writePlain, importPlain, pushAccounts, applyCredentials, parseCredentialSheet, recordPassword, inspectSupabase, hostingValues, SUPABASE_URL_FOR, describeKey, adminFromRows, readTable, buildSetupSql, buildOverviewCsv, writeLoginsCsv, LOGINS_COLUMNS, LOGINS_CSV_FILE, shortPassword } from './lib.mjs';
@@ -2642,6 +2643,67 @@ console.log('\n— umpire ranking preview —');
   check('umpire preview route: a bad date or month is refused', (await ucall('admin/umpire-preview', ua, { start: 'soon' })).status === 400 && (await ucall('admin/umpire-preview', ua, { month: '2027-13' })).status === 400);
   check('umpire preview route: it writes nothing', JSON.stringify(prune(uStore.data)) === before);
   fs.rmSync(uHome, { recursive: true, force: true });
+}
+
+// ---------- form, rivals, this month, rank history ----------
+console.log('\n— form, rivals, this month, rank history —');
+{
+  const rec = (name, host, opp, winner, result, dates, month) => ({ name, month, dates, host: { name: host, slug: host.toLowerCase() }, opponents: [{ name: opp, slug: opp.toLowerCase() }], winner: winner ? { slug: winner.toLowerCase() } : null, result, format: 'T20' });
+  const records = [
+    rec('N1', 'India', 'Pakistan', 'India', '3-0', '1st - 3rd Nov', 'November'),
+    rec('N2', 'India', 'Qatar', 'Qatar', '1-2', '5th - 7th Nov', 'November'),
+    rec('N3', 'Pakistan', 'India', 'India', '0-2', '9th - 11th Nov', 'November'),
+    rec('N4', 'Spain', 'Qatar', 'Spain', '2-0', '12th - 14th Nov', 'November'),
+    rec('N5', 'Spain', 'Japan', 'Spain', '4-1', '15th - 17th Nov', 'November'),
+    rec('N6', 'India', 'Pakistan', null, '1-1', '20th - 22nd Nov', 'November'),
+    rec('N7', 'Spain', 'India', 'Spain', '2-1', '25th - 27th Nov', 'November'),
+    rec('D1', 'India', 'Pakistan', 'India', '2-1', '2nd - 4th Dec', 'December'),
+  ];
+  const ev = seriesEvents({ records, site: [], nameOf: (x) => x });
+  check('dates: each earlier series gets its end date from its dates text', new Date(ev[0].at).toISOString().slice(0, 10) === '2026-11-03' && monthOf(ev[7].at) === '2026-12');
+  check('form: the last five results, oldest first (India: W L W D L W → the last 5 are L W D L W)', formOf(ev, 'india', 5).join('') === 'LWDLW' && formOf(ev, 'india', 3).join('') === 'DLW');
+  check('form: a board with fewer series than asked gets what it has; one that never played gets none', formOf(ev, 'japan', 5).join('') === 'L' && formOf(ev, 'nobody', 5).length === 0);
+  const rv = rivalsOf(ev, 'india', 3);
+  check('rivals: the most played opponent first, with the record (India v Pakistan: 4 played, 3 won, 0 lost, 1 drawn)', rv[0].slug === 'pakistan' && rv[0].played === 4 && rv[0].won === 3 && rv[0].lost === 0 && rv[0].drawn === 1);
+  check('rivals: asking for the top 1 returns one; each opponent appears once', rivalsOf(ev, 'india', 1).length === 1 && new Set(rv.map((r) => r.slug)).size === rv.length);
+  const rr = rivalries(ev, { top: 3, minPlayed: 2 });
+  check('rivalries: the most played pair is India and Pakistan (4), and the closest needs the minimum series', rr.mostPlayed[0].played === 4 && [rr.mostPlayed[0].a, rr.mostPlayed[0].b].sort().join() === 'india,pakistan' && rr.closest.every((r) => r.played >= 2) && rivalries(ev, { minPlayed: 9 }).closest.length === 0);
+  check('rivalries: with a minimum of 2 series only India and Pakistan qualify (4 played, India 3 wins to 0: a gap of 3), and a closer pair ranks above a wider one', rr.closest.length === 1 && Math.abs(rr.closest[0].aWins - rr.closest[0].bWins) === 3 && rivalries(seriesEvents({ records: [rec('X1', 'India', 'Qatar', 'India', '2-1', '1st - 2nd Nov', 'November'), rec('X2', 'Qatar', 'India', 'Qatar', '2-1', '3rd - 4th Nov', 'November'), rec('X3', 'India', 'Spain', 'India', '2-0', '5th - 6th Nov', 'November'), rec('X4', 'Spain', 'India', 'India', '0-2', '7th - 8th Nov', 'November')], site: [], nameOf: (x) => x }), { minPlayed: 2 }).closest[0].bName === 'Qatar');
+  check('this month: the latest month with enough series (5 or more) is November, not the thinner December', latestMonth(ev, 5) === '2026-11' && latestMonth(ev, 1) === '2026-12' && latestMonth([]) === null);
+  const hl = monthHighlights(ev, '2026-11');
+  check('this month: 7 series by 5 boards in November', hl.series === 7 && hl.boards === 5);
+  check('this month: the most series won is Spain with 3, and the most played India with 5', hl.mostWon.value === 3 && hl.mostWon.boards[0].name === 'Spain' && hl.mostPlayed.value === 5 && hl.mostPlayed.boards[0].name === 'India');
+  check('this month: the biggest win is the 3-0 sweep (India over Pakistan), ahead of Spain\'s 4-1 by conceding none', hl.biggestWin.score === '3-0' && hl.biggestWin.winner === 'India' && hl.biggestWin.loser === 'Pakistan');
+  check('this month: a board that won every series it played (at least 3) is listed as unbeaten (Spain won all 3 in November); India lost one, so it is not', monthHighlights(ev, '2026-11').unbeaten.map((u) => `${u.name}:${u.series}`).join() === 'Spain:3' && monthHighlights(seriesEvents({ records: [rec('A', 'Spain', 'Qatar', 'Spain', '2-0', '1st - 2nd Nov', 'November'), rec('B', 'Spain', 'India', 'Spain', '2-0', '3rd - 4th Nov', 'November'), rec('C', 'Spain', 'Japan', 'Spain', '2-0', '5th - 6th Nov', 'November')], site: [], nameOf: (x) => x }), '2026-11').unbeaten[0].name === 'Spain');
+  check('this month: an empty month is empty, not an error', monthHighlights(ev, '2030-01').series === 0 && monthHighlights(ev, '2030-01').mostWon === null && monthHighlights(ev, '2030-01').biggestWin === null);
+  const site = seriesEvents({ records: [], site: [{ key: 's1', at: Date.UTC(2026, 11, 8, 6), name: 'Live Cup', host: 'india', opponents: ['qatar'], winner: 'india', drawn: false, format: 'T20' }], nameOf: (x) => x });
+  check('dates: a series announced on the site carries the date the server gives it', monthOf(site[0].at) === '2026-12' && monthHighlights(site, '2026-12').series === 1);
+  const hist = [{ at: '2026-11-13', ranks: { India: { Overall: 5, T20: 7 } } }, { at: '2026-11-14', ranks: { India: { Overall: 4 } } }, { at: null, ranks: { India: { Overall: 1 } } }, { at: '2026-11-16', ranks: { Spain: { Overall: 2 } } }];
+  const rs = rankSeries(hist, 'India', 'Overall', 3);
+  check('rank history: the saved ranks in time order, snapshots without a date or without this board are left out, and the rank now is added last', rs.map((p) => p.rank).join() === '5,4,3' && rs[2].at === null && rankSeries(hist, 'India', 'T20').length === 1 && rankSeries(undefined, 'India').length === 0);
+}
+
+// ---------- team of the league / tournament ----------
+console.log('\n— team of the league —');
+{
+  const pl = (name, team, matches, runs, wickets, o = {}) => ({ name, team, matches, runs, wickets, sr: 100, economy: 7, catches: 0, stumpings: 0, ...o });
+  const players = [
+    pl('B1', 'A', 8, 400, 0), pl('B2', 'A', 8, 350, 0), pl('B3', 'B', 8, 300, 0), pl('B4', 'B', 8, 250, 0), pl('B5', 'C', 8, 200, 0), pl('B6', 'C', 8, 190, 0),
+    pl('W1', 'A', 8, 5, 15), pl('W2', 'B', 8, 0, 12, { economy: 6 }), pl('W3', 'B', 8, 0, 12, { economy: 8 }), pl('W4', 'C', 8, 0, 9), pl('W5', 'C', 8, 0, 8),
+    pl('AR', 'A', 8, 180, 7),
+    pl('K1', 'B', 8, 20, 0, { catches: 6, stumpings: 5 }), pl('K2', 'C', 8, 10, 0, { catches: 4 }),
+    pl('Rookie', 'C', 1, 999, 99, { catches: 50 }),
+  ];
+  const xi = pickXI(players);
+  const names = (role) => xi.filter((x) => x.role === role).map((x) => x.player.name);
+  check('team: five batters with the most runs (a player with too few matches is not considered)', names('Batter').join() === 'B1,B2,B3,B4,B5' && !xi.some((x) => x.player.name === 'Rookie'));
+  check('team: four bowlers with the most wickets, ties going to the better economy (W2 before W3)', names('Bowler').join() === 'W1,W2,W3,W4');
+  check('team: the all-rounder is the best of the rest with 50 runs and 3 wickets by runs + 20 a wicket (AR: 180 + 140)', names('All-rounder').join() === 'AR');
+  check('team: the fielder has the most catches and stumpings of the rest', names('Fielder').join() === 'K1' && xi.find((x) => x.role === 'Fielder').detail === '11 dismissals');
+  check('team: eleven players, each picked once, in batting order (batters, all-rounder, fielder, bowlers)', xi.length === 11 && new Set(xi.map((x) => x.player.name)).size === 11 && xi.map((x) => x.role).join().startsWith('Batter,Batter,Batter,Batter,Batter,All-rounder,Fielder,Bowler'));
+  check('team: a player who is already a top batter is not picked again as the all-rounder', !names('All-rounder').some((n) => names('Batter').includes(n)));
+  check('team: with too few players a place stays empty, and nothing gives an empty team', pickXI(players.slice(0, 3)).length === 3 && pickXI([]).length === 0 && pickXI(undefined).length === 0);
+  check('team: no runs, wickets or dismissals means nobody is picked for that place', pickXI([pl('Z', 'A', 5, 0, 0)]).length === 0);
 }
 
 console.log(`\n${failures.length ? '✗' : '✓'} ${passed} passed, ${failures.length} failed`);

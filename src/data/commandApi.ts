@@ -547,7 +547,7 @@ export const api = {
   /** How far each entry of a ranking moved in the last 10 days (and when the ranks were last worked out). No sign-in needed. */
   rankMoves: (ranking: string) => request<{ moves: Record<string, { by: number; isNew: boolean }>; updatedAt: number | null }>('GET', `/public/rank-moves/${encodeURIComponent(ranking)}`),
   /** Series announced on the site with a recorded result, and the formats given to earlier series. No sign-in needed. */
-  seriesResults: () => request<{ series: { key: string; name: string; host: string; opponents: string[]; winner: string | null; drawn: boolean; format: string }[]; meta: Record<string, string> }>('GET', '/public/series-results'),
+  seriesResults: () => request<{ series: { key: string; name: string; host: string; opponents: string[]; winner: string | null; drawn: boolean; format: string; at?: number | null }[]; meta: Record<string, string> }>('GET', '/public/series-results'),
   /** The statistics of every uploaded series, line by line, with each series' format (null: use the sheet's). No sign-in needed. */
   seriesLines: () => request<{ series: { key: string; name: string; kind: 'site' | 'record'; format: string | null; fields: string[]; rows: (string | number | null)[][] }[] }>('GET', '/public/series-stats/lines'),
   /** The totals of every player over the uploaded series. No sign-in needed. */

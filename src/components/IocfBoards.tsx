@@ -18,7 +18,7 @@ import { downloadBoardReport } from './boardReport';
 import { announcementsFor } from '../data/chairmanContent';
 import SiteFooter from './SiteFooter';
 import TrophyCabinet from './TrophyCabinet';
-import { StreaksCard } from './BoardHistory';
+import { BoardForm, FormBadges, RankHistoryCard, StreaksCard, TopRivalsCard, useFormMap } from './BoardHistory';
 
 const container = { hidden: {}, show: { transition: { staggerChildren: 0.09, delayChildren: 0.2 } } };
 const item = {
@@ -97,6 +97,7 @@ function NotFound() {
 type Sort = 'name' | 'rank' | 'credits';
 
 function Directory({ data }: { data: Data }) {
+  const formOf = useFormMap();
   const { favs, toggle } = useFavs();
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('name');
@@ -342,6 +343,11 @@ function Directory({ data }: { data: Data }) {
                             )}
                             <span>{counts.get(id) ?? 0} players</span>
                           </span>
+                          {formOf(id).length > 0 && (
+                            <span className="flex items-center gap-2 text-[10px] font-semibold tracking-[0.18em] text-smoke">
+                              FORM <FormBadges form={formOf(id)} />
+                            </span>
+                          )}
                           <span className="mt-auto text-xs font-semibold tracking-[0.2em] text-[#c9a24b] transition group-hover:translate-x-1">VIEW BOARD →</span>
                         </button>
                         <span className="absolute bottom-4 right-4 flex items-center gap-3">
@@ -483,6 +489,7 @@ function BoardPage({ board, data, onSwitch }: { board: Board; data: Data; onSwit
         </div>
         <Flag board={board} className="text-5xl" />
       </header>
+      <BoardForm board={board} className="mt-4" />
 
       <Card title="LEADERSHIP & OVERVIEW" className="mt-6">
         <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -752,7 +759,11 @@ function BoardPage({ board, data, onSwitch }: { board: Board; data: Data; onSwit
           )}
         </Card>
 
+        <RankHistoryCard board={board} className="md:col-span-2" />
+
         <StreaksCard board={board} className="md:col-span-2" />
+
+        <TopRivalsCard board={board} className="md:col-span-2" />
 
         <TrophyCabinet board={board} className="md:col-span-2" />
 

@@ -9,16 +9,10 @@
 import { buildFixtures } from '../../src/data/commandCenter/fixtures.mjs';
 import { istMonth, monthScore, proposeReview, quarterScore, relationOf, COUNCIL_ORDER } from '../../src/data/commandCenter/councilScore.mjs';
 import { isHiddenBoard } from '../../src/data/hiddenBoards.mjs';
+import { recordEnd, RECORD_YEAR } from '../../src/data/seriesDates.mjs';
 import { recordKey } from './seriesStats.mjs';
 
-/** The earlier IOCF records are the 2026 season (the sheet gives a month banner but no year). */
-export const RECORD_YEAR = 2026;
-const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-const monthIndex = (name) => {
-  const t = String(name ?? '').trim().toLowerCase();
-  const i = MONTH_NAMES.findIndex((m) => m === t || (t.length >= 3 && m.startsWith(t.slice(0, 3))));
-  return i;
-};
+export { RECORD_YEAR, recordEnd };
 
 /** The engine's format id from a format as written in the sheet or on the site; a blank format is the 100-ball format; null if unknown. */
 export function formatId(raw, clubFormat = null) {
@@ -33,18 +27,6 @@ export function formatId(raw, clubFormat = null) {
   if (/100/.test(t)) return '100';
   if (/over|club/.test(t)) return 'CLUB';
   return null;
-}
-
-/** The last day of a series written as "6th - 10th Jan" or "30th Jan - 2nd Feb" (the banner month is used when the text has no month). */
-export function recordEnd(dates, bannerMonth) {
-  const banner = monthIndex(bannerMonth);
-  const all = [...String(dates ?? '').matchAll(/(\d{1,2})(?:st|nd|rd|th)?\s*([A-Za-z]{3,9})?/g)];
-  const last = all[all.length - 1];
-  const day = last ? Number(last[1]) : 15;
-  let m = last?.[2] ? monthIndex(last[2]) : -1;
-  if (m < 0) m = banner;
-  if (m < 0) return null;
-  return Date.UTC(RECORD_YEAR, m, day >= 1 && day <= 31 ? day : 15, 6, 0); // 11:30 India time
 }
 
 /** Series from the earlier IOCF records. `formatMeta`: formats given on the site to earlier series (key → format). */

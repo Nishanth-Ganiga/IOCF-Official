@@ -15,6 +15,7 @@ import { BackButton, Breadcrumb, Card, Loading, MISSING, Notice, searchInput } f
 import { useFavourites } from '../data/favourites';
 import { ShareButton } from './SiteFooter';
 import SiteFooter from './SiteFooter';
+import TeamOfStats from './TeamOfStats';
 
 type LeaguesModule = typeof import('../data/leagues');
 type BoardsModule = typeof import('../data/boards');
@@ -317,6 +318,7 @@ function MatchRow({ m, data }: { m: LeagueMatch; data: Data }) {
 
 function LeaguePage({ league, data }: { league: League; data: Data }) {
   const table = useMemo(() => data.m.standings(league), [data, league]);
+  const teamPlayers = useMemo(() => (data.all ? league.teams.flatMap((t) => playersOf(data.all, league, t)) : []), [data, league]);
   const [teamQuery, setTeamQuery] = useState('');
   const [venue, setVenue] = useState('');
   const q = teamQuery.trim().toLowerCase();
@@ -444,6 +446,8 @@ function LeaguePage({ league, data }: { league: League; data: Data }) {
           </Card>
         </section>
       )}
+
+      <TeamOfStats title="TEAM OF THE LEAGUE" players={teamPlayers} className="mt-8" />
 
       {regular.length > 0 && (
         <Card title="STANDINGS (LEAGUE STAGE, FROM RECORDED RESULTS)" className="mt-8">
