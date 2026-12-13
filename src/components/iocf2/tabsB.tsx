@@ -237,18 +237,18 @@ export function Umpires({ reduced }: R) {
           <h3 className={h3}>POINTS AND THE UMPIRE RANKING</h3>
           <p className={`${small} mt-2 mb-3`}>Every match an umpire hosts earns him points by format, and <b className="text-bone">the umpire ranking is ordered by points</b>. Everyone starts at zero.</p>
           <Table head={['Match', 'Points']} right={[1]} rows={POINTS} caption="Umpire points per match" />
-          <p className={note}>Points are not limited by the 10,000-credit monthly limit on fees, only by the rule that at most 2 matches a day count. Umpires with equal points are ordered by the number of matches hosted. The ranking can be seen for the whole season and by month.</p>
+          <p className={note}>There is no monthly limit on points; only the rule that at most 2 matches a day count. Umpires with equal points are ordered by the number of matches hosted. The ranking can be seen for the whole season and by month.</p>
         </Reveal>
         <Example reduced={reduced} title="an umpire’s month">
           <p>An umpire hosts four T20 series matches and one Test match. He earns 4 × 60 + 80 = <b className="text-bone">320 points</b>, and his board earns 4 × 1,000 + 1,500 = <b className="text-bone">5,500 credits</b>.</p>
-          <p>If he hosts 14 T20 matches in the month, he earns 840 points, but his board earns at most 10,000 credits from him.</p>
+          <p>If he hosts 14 T20 matches on different days in the month, he earns 840 points and his board earns 14,000 credits. There is no monthly limit.</p>
         </Example>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <Reveal reduced={reduced}>
           <p className={`${h3} mb-2`}>FEE PER MATCH (CREDITS)</p>
           <Table head={['Match type', 'Fee']} right={[1]} rows={FEES} caption="Umpire fees" />
-          <p className={note}>An umpire can host as many matches as he is given, but his board earns at most 10,000 credits a month from him, and he is paid for at most 2 matches a day. Extra matches are still hosted and still count towards the monthly duty, but earn no fee.</p>
+          <p className={note}>There is no monthly limit on what an umpire’s board earns from him. At most 2 matches a day are paid; a third match on the same day is still hosted and still counts towards the monthly duty, but earns no fee and no points.</p>
         </Reveal>
         <div className="space-y-4">
           <Reveal reduced={reduced} delay={0.1} className={card}>

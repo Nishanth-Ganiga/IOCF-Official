@@ -2490,7 +2490,7 @@ console.log('\n— credit ledger rules —');
 
   // umpires
   check('ledger: an umpire earns the fee of the match (T20 series 1,000; franchise match 1,000; T10 tournament 1,200)', L.umpireFee({ type: 't20-series' }).pay === 1_000 && L.umpireFee({ type: 'franchise-league' }).pay === 1_000 && L.umpireFee({ type: 't10-tournament' }).pay === 1_200);
-  check('ledger: at most 10,000 a month (a 3,000 fee with 9,000 already earned pays 1,000) and 2 matches a day', L.umpireFee({ type: 'test-tournament', earnedThisMonth: 9_000 }).pay === 1_000 && L.umpireFee({ type: 't20-series', earnedThisMonth: 10_000 }).pay === 0 && L.umpireFee({ type: 't20-series', matchesToday: 2 }).pay === 0 && L.umpireFee({ type: 'nothing' }).pay === 0);
+  check('ledger: there is no monthly limit on fees (a 3,000 fee is paid in full however much he has earned), only 2 paid matches a day', L.umpireFee({ type: 'test-tournament', earnedThisMonth: 9_000 }).pay === 3_000 && L.umpireFee({ type: 't20-series', earnedThisMonth: 50_000 }).pay === 1_000 && L.umpireFee({ type: 't20-series', matchesToday: 2 }).pay === 0 && L.umpireFee({ type: 'nothing' }).pay === 0 && !('monthly' in L.UMPIRE_LIMITS));
   check('ledger: the shortfall fine is 5,000, 10,000, then 15,000 per missing umpire (Italy, 2 missing: 10,000, 20,000, 30,000, 30,000)', [1, 2, 3, 4].map((n) => L.shortfallFine({ missing: 2, consecutiveMonths: n })).join() === '10000,20000,30000,30000' && L.shortfallFine({ missing: 0, consecutiveMonths: 1 }) === 0);
   check('ledger: a no-show costs the board 10,000 plus twice the match fee (T20 series: 12,000)', L.noShowPenalty(1_000) === 12_000);
 
@@ -2572,7 +2572,7 @@ console.log('\n— umpire points —');
   const t = tally([{ at: at(3), type: 't20-series' }, { at: at(5), type: 't20-series' }, { at: at(8), type: 't20-series' }, { at: at(10), type: 't20-series' }, { at: at(12), type: 'test-series' }]);
   check('points: four T20 matches and a Test match are 4 × 60 + 80 = 320 points, and 4 × 1,000 + 1,500 = 5,500 credits for his board', t.matches === 5 && t.points === 320 && t.credits === 5_500);
   const many = tally(Array.from({ length: 14 }, (_, i) => ({ at: at(1 + i), type: 't20-series' })));
-  check('points: the 10,000-credit monthly cap limits the credits (14 T20 matches earn 10,000), but not the points (14 × 60 = 840) or the matches counted', many.matches === 14 && many.points === 840 && many.credits === 10_000);
+  check('points: there is no monthly limit: 14 T20 matches on different days earn 840 points and 14,000 credits for his board', many.matches === 14 && many.points === 840 && many.credits === 14_000);
   const sameDay = tally([{ at: at(4, 1), type: 't20-series' }, { at: at(4, 5), type: 't20-series' }, { at: at(4, 9), type: 't20-series' }]);
   check('points: three matches on one day count as two for points and credits, though all three are hosted', sameDay.matches === 3 && sameDay.points === 120 && sameDay.credits === 2_000);
   const split = tally([{ at: Date.UTC(2027, 0, 31, 6), type: 'odi-series' }, { at: Date.UTC(2027, 1, 1, 6), type: 'odi-series' }]);

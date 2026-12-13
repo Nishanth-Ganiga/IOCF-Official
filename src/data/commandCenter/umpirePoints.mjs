@@ -3,8 +3,8 @@
 //   • Points per match follow the format, as in IOCF 1.0 (Club 20, T10 40, T20 and 100 balls 60, Limited 4 Innings 60, Test 80, ODI 100).
 //     A tournament match is worth the same as a series match of that format. A franchise league match (every league runs in a package format,
 //     T20 for MLC and EEL) is worth 60, and so is the Champions League.
-//   • Points are NOT limited by the 10,000-credit monthly cap on fees (that cap is about money). They follow the same "at most 2 matches a day"
-//     limit as fees, so one umpire cannot pile up points with many matches on a single day.
+//   • There is no monthly limit on points or on the fees an umpire's board earns from him. Both follow the same "at most 2 matches a day" limit,
+//     so one umpire cannot pile up points or fees with many matches on a single day.
 //   • Umpire points start from zero in 2.0: the 1.0 points stay in the archive.
 import { UMPIRE_FEES, UMPIRE_LIMITS, umpireFee } from './ledger.mjs';
 
@@ -40,21 +40,19 @@ const istDay = (t) => new Date(t + 330 * 60 * 1000).toISOString().slice(0, 10);
  * One umpire's tally from the matches he hosted (completed matches only, any order).
  *   hosted  [{ at (epoch ms), type }]
  * Returns { matches, points, credits, byMonth: { 'YYYY-MM': { matches, points, credits } } }. `credits` is what his board earns from him (fees, with the
- * monthly cap and the daily limit); `matches` counts every hosted match, paid or not.
+ * daily limit); `matches` counts every hosted match, paid or not.
  */
 export function tally(hosted) {
   const sorted = [...hosted].sort((a, b) => a.at - b.at);
   const perDay = {};
-  const earned = {};
   const out = { matches: 0, points: 0, credits: 0, byMonth: {} };
   for (const m of sorted) {
     const day = istDay(m.at);
     const month = day.slice(0, 7);
     const today = perDay[day] ?? 0;
     const pts = matchPoints({ type: m.type, matchesToday: today });
-    const fee = umpireFee({ type: m.type, earnedThisMonth: earned[month] ?? 0, matchesToday: today });
+    const fee = umpireFee({ type: m.type, matchesToday: today });
     perDay[day] = today + 1;
-    earned[month] = (earned[month] ?? 0) + fee.pay;
     const row = (out.byMonth[month] ??= { matches: 0, points: 0, credits: 0 });
     row.matches++;
     row.points += pts.points;

@@ -4,7 +4,7 @@
 //
 //   • A match counts when it has an umpire and a recorded result, in a series announced on the site (series still in the IOCF records, and
 //     tournament and league matches, are not on the site yet, so they are not included).
-//   • Points and credits come from umpirePoints.mjs / ledger.mjs (points by format, at most 2 matches a day, 10,000 credits a month).
+//   • Points and credits come from umpirePoints.mjs / ledger.mjs (points by format, at most 2 matches a day, no monthly limit).
 import { shortfallFine } from '../../src/data/commandCenter/ledger.mjs';
 import { rankUmpires, tally } from '../../src/data/commandCenter/umpirePoints.mjs';
 import { isHiddenBoard } from '../../src/data/hiddenBoards.mjs';

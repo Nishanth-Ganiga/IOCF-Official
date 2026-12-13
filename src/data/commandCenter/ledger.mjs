@@ -149,20 +149,19 @@ export const UMPIRE_FEES = {
   'l4i-series': 1_200, 'test-series': 1_500, 'test-tournament': 3_000, 'odi-series': 1_800, 'odi-tournament': 3_000,
   '100-series': 1_000, '100-tournament': 2_000, 'franchise-league': 1_000, 'champions-league': 1_000,
 };
-export const UMPIRE_LIMITS = { monthly: 10_000, matchesPerDay: 2 };
+export const UMPIRE_LIMITS = { matchesPerDay: 2 }; // there is no monthly limit on what an umpire's board earns from him
 export const SHORTFALL_LADDER = [5_000, 10_000, 15_000]; // per missing umpire: 1st, 2nd, 3rd and later consecutive month
 export const NO_SHOW = { board: 10_000, feeMultiple: 2 };
 
 /**
- * What an umpire earns (for his board) for one match: the fee, but at most 10,000 a month and at most 2 matches a day.
+ * What an umpire earns (for his board) for one match: the fee, for at most 2 matches a day (there is no monthly limit).
  * Returns { pay, reason }.
  */
-export function umpireFee({ type, earnedThisMonth = 0, matchesToday = 0 }) {
+export function umpireFee({ type, matchesToday = 0 }) {
   const fee = UMPIRE_FEES[type];
   if (fee === undefined) return { pay: 0, reason: 'Unknown match type.' };
   if (matchesToday >= UMPIRE_LIMITS.matchesPerDay) return { pay: 0, reason: 'At most 2 matches a day are paid.' };
-  const room = Math.max(0, UMPIRE_LIMITS.monthly - earnedThisMonth);
-  return { pay: Math.min(fee, room), reason: room < fee ? 'The monthly limit of 10,000 is reached.' : '' };
+  return { pay: fee, reason: '' };
 }
 
 /** The fine for umpires missing in a month: per missing umpire 5,000, then 10,000, then 15,000 for the 1st, 2nd, 3rd and later consecutive month. */
