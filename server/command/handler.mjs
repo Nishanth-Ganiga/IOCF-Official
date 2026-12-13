@@ -65,6 +65,8 @@ import { pendingOf, ledger, settleSeries, validateAdjustment } from './credits.m
 import { mirrorConfigured, runMirror } from '../mirror/mirror.mjs';
 import { councilMap, recordSeries, runPreview, siteSeries } from './councilPreview.mjs';
 import { buildUmpireRanking, hostedMatches } from './umpireRanking.mjs';
+import { matchMonths } from '../../src/data/commandCenter/umpirePicks.mjs';
+import { SETTING_KEY as PICKS_SETTING, picksBySeries, picksEnabled, picksKey, pickIssue, umpireList } from './umpirePicks.mjs';
 import { OPENING_LIMIT, OVERDRAFT_LIMIT, openingSplit, standing } from '../../src/data/commandCenter/ledger.mjs';
 import { isHiddenBoard } from '../../src/data/hiddenBoards.mjs';
 import { CHARTERS, charterKey, charterOf, emptyCharter, validateCharter } from './charters.mjs';
@@ -137,6 +139,7 @@ const ACTIONS = {
   psp_rank_set: 'Monthly rank set',
   psp_rank_cleared: 'Monthly rank cleared',
   psp_rankings_published: 'Monthly rankings published',
+  umpire_picks_setting: 'Umpire picks at announcement switched',
   psp_settings_changed: 'Salary settings changed',
   psp_salary_submitted: 'Player salary submitted',
   psp_review_started: 'Salary request review started',
@@ -606,7 +609,14 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           // the match details the administrator entered (winner, umpire, Man of the Match, Best Batsman, Best Bowler) of the confirmed series shown below
           const saved = new Map((await store.auctionList().catch(() => [])).filter((r) => r.kind === 'series-match').map((r) => [r.data.seriesId, r.data.matches]));
           const matchDetails = Object.fromEntries(all.filter((x) => x.status === 'accepted' && saved.has(x.id)).map((x) => [x.id, saved.get(x.id)]));
+          const picksOn = await picksEnabled(store);
+          const pickRows = picksOn ? await store.auctionList().catch(() => []) : [];
+          const pickMap = picksBySeries(pickRows);
+          const withPicks = (x) => (picksOn ? { ...toApi(x, BOARDS, t), umpirePicks: pickMap[x.id] ?? [] } : toApi(x, BOARDS, t));
+          // the host board's picks in its other live series (by match month), so the form can show the one-message rule before sending
+          const pickUsed = picksOn ? all.filter((x) => x.host === board.slug && isLive(x, t)).flatMap((x) => (pickMap[x.id] ?? []).map((id, k) => (id ? { id: String(id), month: matchMonths(x.dates, x.matches)[k], seriesId: x.id } : null)).filter(Boolean)) : [];
           return json(200, {
+            ...(picksOn ? { umpirePicks: { umpires: umpireList(await loadDataset()), used: pickUsed } } : {}),
             matchDetails,
             limit: SERIES_CFG.maxSeriesPerBoard,
             active: activeCount(all, board.slug, t),
@@ -617,7 +627,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
             roster: rosterOf(await loadDataset(), board.slug).players.map((p) => ({ key: p.key, name: p.name })),
             // players already in the squad of another series that is still on (they are not offered again)
             busy: [...busyPlayers(all, board.slug, t)].map(([key, v]) => ({ key, seriesId: v.id, seriesName: v.name, from: v.from, to: v.to })),
-            announced: all.filter((x) => x.host === board.slug && (isLive(x, t) || declinedVisibleTo(x, board.slug, t))).map((x) => toApi(x, BOARDS, t)),
+            announced: all.filter((x) => x.host === board.slug && (isLive(x, t) || declinedVisibleTo(x, board.slug, t))).map(withPicks),
             invitations: live.filter((x) => x.status === 'pending' && x.opponents.includes(board.slug) && !x.accepted.includes(board.slug)).map((x) => toApi(x, BOARDS, t)),
             completed: live.filter((x) => x.status === 'accepted' && x.result_winner).sort((p, q) => (q.result_at ?? 0) - (p.result_at ?? 0)).map((x) => toApi(x, BOARDS, t)),
             upcoming: live.filter((x) => x.status === 'accepted' && !x.result_winner).sort((p, q) => (q.accepted_at ?? 0) - (p.accepted_at ?? 0)).map((x) => toApi(x, BOARDS, t)),
@@ -637,7 +647,13 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           if (full) return fail(409, 'series_limit', limitMsg(full.name, false));
           const busyIssue = squadBusy(v.value.squads?.[board.slug] ?? [], all, v.value.dates);
           if (busyIssue) return fail(400, 'invalid', `Squad announcement: ${busyIssue}`);
+          const picksOn = await picksEnabled(store);
+          if (picksOn) {
+            const issue = pickIssue({ picks: req.body?.umpirePicks, host: board.slug, fields: v.value, all, rows: await store.auctionList().catch(() => []), umpires: umpireList(await loadDataset()), t });
+            if (issue) return fail(400, 'umpire_pick', issue);
+          }
           const row = await store.seriesInsert(newSeries(v.value, board.slug, t));
+          if (picksOn) await store.auctionPut({ key: picksKey(row.id), kind: 'umpire-picks', data: { seriesId: row.id, host: board.slug, picks: req.body.umpirePicks.map(String) }, updated_at: t, updated_by: who.username });
           await audit('series_announced', who, row.id, req, { name: row.name, ...(who.role === 'admin' ? { forBoard: board.slug } : {}) });
           return json(201, { series: toApi(row, BOARDS, t) });
         }
@@ -659,8 +675,14 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           if (full) return fail(409, 'series_limit', limitMsg(full.name, false));
           const busyIssue = squadBusy(v.value.squads?.[board.slug] ?? [], all, v.value.dates, cur.id);
           if (busyIssue) return fail(400, 'invalid', `Squad announcement: ${busyIssue}`);
+          const picksOn = await picksEnabled(store);
+          if (picksOn) {
+            const issue = pickIssue({ picks: req.body?.umpirePicks, host: board.slug, fields: v.value, all, rows: await store.auctionList().catch(() => []), umpires: umpireList(await loadDataset()), t, exceptId: cur.id });
+            if (issue) return fail(400, 'umpire_pick', issue);
+          }
           // (a series that was set to two matches a day and is changed back to one: the column is reset; the column is otherwise only written when used)
           const row = await store.seriesUpdate(cur.id, { ...v.value, ...((cur.matches_per_day ?? 1) === 2 && !v.value.matches_per_day ? { matches_per_day: 1 } : {}), updated_at: t });
+          if (picksOn) await store.auctionPut({ key: picksKey(cur.id), kind: 'umpire-picks', data: { seriesId: cur.id, host: board.slug, picks: req.body.umpirePicks.map(String) }, updated_at: t, updated_by: who.username });
           await audit('series_edited', who, cur.id, req, { name: row.name });
           return json(200, { series: toApi(row, BOARDS, t) });
         }
@@ -998,6 +1020,18 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           if (patch.username || patch.password_hash) await audit('credentials_set', who, existing.account_id, req, { username: Boolean(patch.username), password: Boolean(patch.password_hash) });
           if ('chairman_name' in patch) await audit('chairman_updated', who, existing.account_id, req);
           return json(200, { ok: true, accountId: row.account_id, username: row.username, status: row.status, created: false });
+        }
+
+        // the switch for "umpires chosen at announcement" (off until IOCF 2.0 starts)
+        if (b === 'umpire-picks' && !c && (method === 'GET' || method === 'PUT')) {
+          if (method === 'PUT') {
+            const on = req.body?.on === true;
+            const t = now();
+            await store.auctionPut({ key: PICKS_SETTING, kind: 'setting', data: { on }, updated_at: t, updated_by: who.username });
+            await audit('umpire_picks_setting', who, 'umpire-picks', req, { on });
+            return json(200, { on });
+          }
+          return json(200, { on: await picksEnabled(store) });
         }
 
         // umpire ranking preview: umpire points, the credits each board earns from its umpires, and the monthly duty (2 active umpires), from the real match

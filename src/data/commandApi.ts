@@ -241,6 +241,8 @@ export type BoardAccount = {
 export type AccountsInfo = { admin: { accountId: string; username: string; status: string; lastLoginAt: string | null } | null; boards: BoardAccount[] };
 
 export type SeriesInput = {
+  /** IOCF 2.0 (when the administrator has switched it on): the umpire chosen for each match, one id per match. */
+  umpirePicks?: string[];
   /** The squad announcement: the keys of the chosen players (from the board's registered players). */
   squad?: string[];
   /** Optional: the captain and the vice-captain (keys of two different squad players). */
@@ -261,6 +263,8 @@ export type SeriesInput = {
 };
 
 export type Series = {
+  /** The umpires the host chose, one id per match (only when umpire picks are on). */
+  umpirePicks?: string[];
   id: string;
   name: string;
   type: string;
@@ -354,7 +358,7 @@ export type FranchiseAdmin = {
   leagues: { id: string; name: string; short: string; direct: DirectSigning[] | null; hostBoard: { slug: string; name: string } | null; teams: MlcTeam[] | null; submittedBoards: number; totalPlayers: number; boards: (FranchiseList & { slug: string; name: string })[]; notSent: { slug: string; name: string; draft: boolean }[] }[];
 };
 
-export type SeriesOverview = { /** Match details the administrator entered, by series id. */ matchDetails?: Record<string, SeriesMatchDetails>; limit: number; active: number; canAct: boolean; stadiums: string[]; allStadiums: Record<string, string[]>; /** The board's registered players (for the squad announcement). */ roster: { key: string; name: string }[]; /** Players already in the squad of a series that is still on (with its dates), so they can be left out of a series on the same days. */ busy: { key: string; seriesId: string; seriesName: string; from: string | null; to: string | null }[]; completed: Series[]; announced: Series[]; invitations: Series[]; upcoming: Series[] };
+export type SeriesOverview = { /** Present only while umpire picks are switched on: the umpires to choose from, and the host board's picks in its other live series. */ umpirePicks?: { umpires: { id: string; name: string; board: string }[]; used: { id: string; month: string | null; seriesId: string }[] }; /** Match details the administrator entered, by series id. */ matchDetails?: Record<string, SeriesMatchDetails>; limit: number; active: number; canAct: boolean; stadiums: string[]; allStadiums: Record<string, string[]>; /** The board's registered players (for the squad announcement). */ roster: { key: string; name: string }[]; /** Players already in the squad of a series that is still on (with its dates), so they can be left out of a series on the same days. */ busy: { key: string; seriesId: string; seriesName: string; from: string | null; to: string | null }[]; completed: Series[]; announced: Series[]; invitations: Series[]; upcoming: Series[] };
 
 export type CalendarMatch = {
   seriesId: string;
@@ -462,6 +466,8 @@ export const api = {
   withdrawStadium: (slug: string, id: string) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/stadiums/${encodeURIComponent(id)}`),
   dismissStadium: (slug: string, id: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/stadiums/${encodeURIComponent(id)}/dismiss`),
   mirrorNow: () => request<{ ok: true; tabs: number; rows: number; warnings: string[] }>('POST', '/admin/mirror'),
+  umpirePicksSetting: () => request<{ on: boolean }>('GET', '/admin/umpire-picks'),
+  setUmpirePicks: (on: boolean) => request<{ on: boolean }>('PUT', '/admin/umpire-picks', { on }),
   umpirePreview: (start: string, month?: string) => request<UmpirePreview>('GET', `/admin/umpire-preview?start=${encodeURIComponent(start)}${month ? `&month=${encodeURIComponent(month)}` : ''}`),
   openingCredits: () => request<OpeningCredits>('GET', '/admin/opening-credits'),
   councilPreview: (start: string, months: number) => request<CouncilPreview>('GET', `/admin/council-preview?start=${encodeURIComponent(start)}&months=${months}`),

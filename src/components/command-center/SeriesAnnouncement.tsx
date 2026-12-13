@@ -3,6 +3,7 @@ import { api, ApiError, type Series, type SeriesInput, type SeriesOverview } fro
 import { BOARD_THEMES, paletteOf, type BoardTheme } from '../../data/commandCenter/boardConfig';
 import cfg from '../../data/commandCenter/series.json';
 import { buildFixtures, dateProblem, stadiumBoards } from '../../data/commandCenter/fixtures.mjs';
+import { umpirePickProblems } from '../../data/commandCenter/umpirePicks.mjs';
 import SeriesDetails from './SeriesDetailsView';
 import { limitsText, squadLimits, squadProblem } from '../../data/commandCenter/squads.mjs';
 import SeriesHistory, { ItemCard, NO_EXTRAS, SourceNote, recordItems, type Extras } from './SeriesHistory';
@@ -467,7 +468,7 @@ export function Announce({ theme, data, reload }: { theme: BoardTheme; data: Ser
   const startEdit = (s: Series) => {
     setEditing(s);
     setMsg(null);
-    setForm({ squad: (s.squads?.[s.host.slug] ?? []).map((p) => p.key), captain: s.squads?.[s.host.slug]?.find((p) => p.role === 'captain')?.key, viceCaptain: s.squads?.[s.host.slug]?.find((p) => p.role === 'vice-captain')?.key, perDay: s.perDay ?? 1, name: s.name, type: s.type, opponents: s.opponents.map((o) => o.slug), matches: s.matches, stadiums: s.stadiums, dates: datesOf(s), bet: s.bet, format: s.format, clubFormat: cfg.clubFormats.find((c) => c.label === s.clubFormat)?.id });
+    setForm({ umpirePicks: s.umpirePicks ?? [], squad: (s.squads?.[s.host.slug] ?? []).map((p) => p.key), captain: s.squads?.[s.host.slug]?.find((p) => p.role === 'captain')?.key, viceCaptain: s.squads?.[s.host.slug]?.find((p) => p.role === 'vice-captain')?.key, perDay: s.perDay ?? 1, name: s.name, type: s.type, opponents: s.opponents.map((o) => o.slug), matches: s.matches, stadiums: s.stadiums, dates: datesOf(s), bet: s.bet, format: s.format, clubFormat: cfg.clubFormats.find((c) => c.label === s.clubFormat)?.id });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -504,6 +505,11 @@ export function Announce({ theme, data, reload }: { theme: BoardTheme; data: Ser
   // players in the squad of another series that is on at the same time as this one (a series on other days does not block them)
   const announceBusy = busyOn(data.busy.filter((b) => b.seriesId !== editing?.id), scheduled.map((_, i) => form.dates[i]), scheduled.length);
   const busyInSquad = announceBusy.filter((b) => (form.squad ?? []).includes(b.key));
+  // IOCF 2.0: the umpire for every match (shown only when the administrator has switched it on)
+  const pickCfg = data.umpirePicks;
+  const pickProblems = pickCfg && teamsReady && form.matches > 0
+    ? umpirePickProblems({ picks: form.umpirePicks ?? [], dates, matches: form.matches, playing: [theme.slug, ...form.opponents], used: pickCfg.used.filter((u) => u.seriesId !== editing?.id), umpires: pickCfg.umpires })
+    : [];
   const missing = [
     form.name.trim().length < 3 && 'Enter the name of the series (at least 3 characters).',
     !form.type && 'Choose the series type.',
@@ -518,6 +524,8 @@ export function Announce({ theme, data, reload }: { theme: BoardTheme; data: Ser
     !form.format && 'Choose the format.',
     form.format === 'Club' && !form.clubFormat && 'Choose the club format.',
     form.format && (form.format !== 'Club' || form.clubFormat) && squadIssue && `Squad announcement: ${squadIssue}`,
+    pickProblems.some((x) => x.missing) && 'Choose an umpire for every match.',
+    pickProblems.some((x) => !x.missing) && "This umpire can't host any matches in this series.",
     busyInSquad.length > 0 && `Remove ${busyInSquad.map((b) => data.roster.find((p) => p.key === b.key)?.name ?? b.key).join(', ')} from the squad: already in another series squad on the same dates.`,
   ].filter(Boolean) as string[];
   const ready = missing.length === 0;
@@ -645,6 +653,28 @@ export function Announce({ theme, data, reload }: { theme: BoardTheme; data: Ser
           <Pills hl={pal.highlight} label="BET AMOUNT" value={form.bet || undefined} options={cfg.bets} onPick={(v) => set({ bet: v })} show={money} />
           <Pills hl={pal.highlight} label="FORMAT" value={form.format || undefined} options={cfg.formats} onPick={(v) => set({ format: v, ...(v === 'Club' ? {} : { clubFormat: undefined }) })} />
           {form.format === 'Club' && <Pills hl={pal.highlight} label="CLUB FORMAT" value={form.clubFormat} options={cfg.clubFormats.filter((c) => !(c as { retired?: boolean }).retired || c.id === form.clubFormat).map((c) => c.id)} onPick={(v) => set({ clubFormat: v })} show={(id) => cfg.clubFormats.find((c) => c.id === id)!.label} />}
+
+          {pickCfg && teamsReady && form.matches > 0 && (
+            <div className="mt-7">
+              <p className="text-[11px] font-semibold tracking-[0.25em] text-smoke">UMPIRES (ONE FOR EVERY MATCH, A DIFFERENT ONE EACH TIME)</p>
+              <ol className="mt-2 space-y-2">
+                {Array.from({ length: form.matches }, (_, i) => {
+                  const problem = pickProblems.find((x) => x.match === i + 1 && !x.missing);
+                  return (
+                    <li key={i} className="flex flex-wrap items-center gap-3">
+                      <span className="w-20 text-xs text-mist">Match {i + 1}</span>
+                      <select value={form.umpirePicks?.[i] ?? ''} onChange={(e) => set({ umpirePicks: Array.from({ length: form.matches }, (_, k) => (k === i ? e.target.value : form.umpirePicks?.[k] ?? '')) })}
+                        className="min-w-[14rem] rounded-lg border border-white/15 bg-ink px-3 py-2 text-sm text-bone" aria-label={`Umpire for match ${i + 1}`}>
+                        <option value="">Choose an umpire</option>
+                        {pickCfg.umpires.slice().sort((a, b) => a.name.localeCompare(b.name)).map((u) => <option key={u.id} value={u.id}>{u.name} ({nameOf(u.board)})</option>)}
+                      </select>
+                      {problem && <span role="alert" className="text-xs text-[#e07a7a]">This umpire can't host any matches in this series.</span>}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
 
           <SquadPicker hl={pal.highlight} roster={data.roster} busy={announceBusy} value={form.squad ?? []} captain={form.captain} vice={form.viceCaptain} onChange={(squad, captain, viceCaptain) => set({ squad, captain, viceCaptain })} format={form.format} clubFormat={form.clubFormat} />
 

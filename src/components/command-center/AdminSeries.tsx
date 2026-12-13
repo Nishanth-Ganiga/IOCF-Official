@@ -47,6 +47,30 @@ function dateTag(s: Series): { text: string; hot: boolean } | null {
 }
 
 /** Administrator: every series of every board, with all details, and the power to delete any of them. */
+/** The IOCF 2.0 switch: while it is on, a host board must choose a different umpire for every match when it announces a series. Off for IOCF 1.0. */
+function UmpirePicksSwitch() {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => { api.umpirePicksSetting().then((r) => setOn(r.on)).catch(() => setOn(null)); }, []);
+  const flip = async () => {
+    setErr('');
+    try { setOn((await api.setUmpirePicks(!on)).on); } catch (e) { setErr(e instanceof ApiError ? e.message : 'Could not change it.'); }
+  };
+  if (on === null) return null;
+  return (
+    <section aria-label="Umpire picks at announcement" className="mt-6 rounded-xl border border-white/10 bg-ink-2 px-5 py-4">
+      <p className="text-[11px] font-semibold tracking-[0.25em] text-[#c9a24b]">IOCF 2.0 · UMPIRES AT ANNOUNCEMENT</p>
+      <p className="mt-2 max-w-3xl text-sm text-mist">
+        When this is ON, the host board must choose an umpire for every match when it announces a series: a different umpire for each match, never an umpire of a board in the series, and the same umpire only once a calendar month for the same host board. The board only sees “This umpire can't host any matches in this series.” You still record who actually hosted each match, as before. Keep it OFF while IOCF 1.0 runs.
+      </p>
+      <button type="button" onClick={() => void flip()} aria-pressed={on} className={`mt-3 rounded-full border px-5 py-1.5 text-xs font-semibold tracking-[0.18em] transition ${on ? 'border-[#6fcf8e] text-[#6fcf8e]' : 'border-white/20 text-mist hover:text-bone'}`}>
+        {on ? 'ON · TURN OFF' : 'OFF · TURN ON'}
+      </button>
+      {err && <p role="alert" className="mt-2 text-xs text-[#e07a7a]">{err}</p>}
+    </section>
+  );
+}
+
 export default function AdminSeries({ nav }: { nav: Nav }) {
   const [list, setList] = useState<Series[] | null>(null);
   const [error, setError] = useState('');
@@ -155,6 +179,8 @@ export default function AdminSeries({ nav }: { nav: Nav }) {
         <h1 className="mt-1 font-display text-[clamp(2.2rem,6vw,4.5rem)] leading-[0.9] tracking-wide text-bone">ANNOUNCED SERIES</h1>
         <p className="mt-3 max-w-2xl text-sm text-mist">Series are listed in dates order: the one finishing soonest is on top (a finished series still waiting for its result first, then those finishing today). Series that are waiting or accepted are under Active. When you record a result, the series moves to Completed, so this list stays short. Every series announced by any board, with its full details. Deleting a series removes it for good for every board, and cannot be undone.</p>
       </header>
+
+      <UmpirePicksSwitch />
 
       {error && (
         <p role="alert" className="mt-6 rounded-xl border border-crimson/40 bg-ink-2 px-5 py-4 text-sm text-mist">

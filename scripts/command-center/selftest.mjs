@@ -19,6 +19,7 @@ import { scoreBothSides, scoreSeries } from '../../src/data/scoring.mjs';
 import * as L from '../../src/data/commandCenter/ledger.mjs';
 import { buildUmpireRanking, hostedMatches } from '../../server/command/umpireRanking.mjs';
 import { pickXI } from '../../src/data/teamOfStats.mjs';
+import { UMPIRE_PICKS, UMPIRE_PICK_MESSAGE, matchMonths, umpirePickProblems } from '../../src/data/commandCenter/umpirePicks.mjs';
 import { captionFor, latestResults, raceFrames, topOf } from '../../src/data/raceFrames.mjs';
 import { UMPIRE_POINTS, matchPoints, missingPoints, rankUmpires, tally } from '../../src/data/commandCenter/umpirePoints.mjs';
 import { settleSeries as oldSettle } from '../../server/command/credits.mjs';
@@ -1212,6 +1213,35 @@ console.log('\n— Series Announcement —');
     check('missing statistics tables are reported as such (503), and the public page just gets an error', c3 === 'stats_missing' && (await hMissing({ method: 'GET', path: ['public', 'series-stats'], headers: H, body: null, ip: '5.5.5.5' })).status === 503);
   }
   fs.rmSync(sHome, { recursive: true, force: true });
+  // ---- umpires chosen when a series is announced (off by default; the switch is the administrator's) ----
+  {
+    const pk = (o = {}) => good({ name: 'Pick Cup', opponents: ['australia'], matches: 3, stadiums: Array(3).fill(STADIUMS.pakistan[0]), dates: ['2026-08-03', '2026-08-04', '2026-08-05'], ...o });
+    const MSG = "This umpire can't host any matches in this series.";
+    const off = await post(cPak, 'pakistan', pk({ name: 'No Picks Needed' }));
+    check('umpire picks: while the switch is off a series is announced exactly as before, with no umpires', off.status === 201 && (await view(cPak, 'pakistan')).umpirePicks === undefined);
+    check('umpire picks: a board cannot switch it on, nor read the switch', (await sCall('PUT', 'admin/umpire-picks', { cookie: cPak, body: { on: true } })).status === 403 && (await sCall('GET', 'admin/umpire-picks', { cookie: cAdm })).body.on === false);
+    check('umpire picks: the administrator switches it on', (await sCall('PUT', 'admin/umpire-picks', { cookie: cAdm, body: { on: true } })).body.on === true && (await sCall('GET', 'admin/umpire-picks', { cookie: cAdm })).body.on === true);
+    const v1 = await view(cPak, 'pakistan');
+    check('umpire picks: the board page now lists the umpires', v1.umpirePicks.umpires.length > 50 && v1.umpirePicks.umpires.every((u) => u.id && u.board) && v1.umpirePicks.used.length === 0);
+    const none = await post(cPak, 'pakistan', pk({ name: 'Needs Umpires' }));
+    check('umpire picks: a series with no umpires chosen is refused, with a plain message', none.status === 400 && /every match/.test(none.body.error.message));
+    const same = await post(cPak, 'pakistan', pk({ name: 'Same Twice', umpirePicks: ['japan-01', 'japan-01', 'japan-02'] }));
+    check('umpire picks: the same umpire twice in a series gets only the one message', same.status === 400 && same.body.error.message === MSG);
+    const own = await post(cPak, 'pakistan', pk({ name: 'Own Board', umpirePicks: ['australia-01', 'japan-02', 'japan-03'] }));
+    check('umpire picks: an umpire of a board playing in the series gets only the one message', own.status === 400 && own.body.error.message === MSG);
+    const okp = await post(cPak, 'pakistan', pk({ name: 'Good Picks', umpirePicks: ['japan-01', 'japan-02', 'japan-03'] }));
+    check('umpire picks: a different umpire for every match is accepted and saved', okp.status === 201 && (await view(cPak, 'pakistan')).announced.find((x) => x.id === okp.body.series.id).umpirePicks.join() === 'japan-01,japan-02,japan-03');
+    const again = await post(cPak, 'pakistan', pk({ name: 'Second Pick Cup', opponents: ['england'], dates: ['2026-08-10', '2026-08-11', '2026-08-12'], umpirePicks: ['japan-01', 'japan-04', 'japan-05'] }));
+    check('umpire picks: the same board cannot use the same umpire again in the same month (N = 1)', again.status === 400 && again.body.error.message === MSG);
+    const next = await post(cPak, 'pakistan', pk({ name: 'September Cup', opponents: ['england'], dates: ['2026-09-02', '2026-09-03', '2026-09-04'], umpirePicks: ['japan-01', 'japan-04', 'japan-05'] }));
+    check('umpire picks: the same umpire is fine in another month', next.status === 201);
+    const edit = await sCall('PUT', `boards/pakistan/series/${okp.body.series.id}`, { cookie: cPak, body: pk({ name: 'Good Picks', umpirePicks: ['japan-01', 'japan-02', 'japan-03'] }) });
+    check('umpire picks: editing a series does not count its own old picks against it', edit.status === 200);
+    const bad2 = await sCall('PUT', `boards/pakistan/series/${okp.body.series.id}`, { cookie: cPak, body: pk({ name: 'Good Picks', umpirePicks: ['japan-01', 'japan-01', 'japan-03'] }) });
+    check('umpire picks: an edit is checked the same way', bad2.status === 400 && bad2.body.error.message === MSG);
+    await sCall('PUT', 'admin/umpire-picks', { cookie: cAdm, body: { on: false } });
+    check('umpire picks: switched off again, series go back to being announced without umpires', (await post(cPak, 'pakistan', pk({ name: 'Back To One Point Oh', opponents: ['england'], dates: ['2026-10-02', '2026-10-03', '2026-10-04'] }))).status === 201);
+  }
 }
 
 // with only the logins table imported and no series table yet, the API says so instead of crashing
@@ -1228,6 +1258,7 @@ console.log('\n— Series Announcement —');
   try { await outdated.seriesInsert({}); } catch (e) { c2 = e.code; }
   check('an out-of-date series table (missing column) is reported as such', c2 === 'series_outdated');
 }
+
 }
 
 
@@ -2742,6 +2773,29 @@ console.log('\n— wins race and ticker —');
   check('ticker: a drawn series says so, with the score', ticker[0].text === 'Pakistan 1–1 India (drawn)');
   check('ticker: each item links two boards (the winner first), a series of three boards links one', all.find((t) => t.id.includes('s2')).a === 'qatar' && all.find((t) => t.id.includes('s2')).b === 'india' && latestResults(seriesEvents({ records: [{ ...rec('Tri', 'India', 'Qatar', 'India', null, '1st - 3rd Mar', 'March'), opponents: [{ name: 'Qatar', slug: 'qatar' }, { name: 'Spain', slug: 'spain' }] }], site: [], nameOf: (x) => x }))[0].text === 'India won the Tri' && latestResults(seriesEvents({ records: [{ ...rec('Tri', 'India', 'Qatar', 'India', null, '1st - 3rd Mar', 'March'), opponents: [{ name: 'Qatar', slug: 'qatar' }, { name: 'Spain', slug: 'spain' }] }], site: [], nameOf: (x) => x }))[0].b === null);
   check('ticker: a series without a score says who beat whom; nothing dated gives nothing', latestResults(seriesEvents({ records: [], site: [{ key: 'x', at: 5, name: 'Live Cup', host: 'india', opponents: ['qatar'], winner: 'india', drawn: false, format: 'ODI' }], nameOf: (x) => x })).map((t) => t.text).join() === 'india beat qatar' && latestResults([]).length === 0);
+}
+
+// ---------- the umpires a host board chooses when announcing a series ----------
+console.log('\n— umpire picks —');
+{
+  const umpires = [{ id: 'n1', board: 'nepal' }, { id: 'n2', board: 'nepal' }, { id: 'j1', board: 'japan' }, { id: 'j2', board: 'japan' }, { id: 'i1', board: 'india' }, { id: 'q1', board: 'qatar' }, { id: 's1', board: 'spain' }];
+  const base = { dates: ['2027-03-05', '2027-03-08', '2027-04-02'], matches: 4, playing: ['india', 'qatar'], umpires };
+  const probs = (picks, used = []) => umpirePickProblems({ ...base, picks, used });
+  check('picks: N is 1 and the one message is the board\'s wording', UMPIRE_PICKS.perMonth === 1 && UMPIRE_PICK_MESSAGE === "This umpire can't host any matches in this series.");
+  check('picks: the month of each match is its own date, and the final takes the last date', matchMonths(['2027-03-05', '2027-03-08', '2027-04-02'], 4).join() === '2027-03,2027-03,2027-04,2027-04' && matchMonths([], 2).join() === ',' || matchMonths([], 2).every((m) => m === null));
+  check('picks: a different umpire for every match (from boards that are not playing) is fine', probs(['n1', 'n2', 'j1', 'j2']).length === 0);
+  const dup = probs(['n1', 'n1', 'j1', 'j2']);
+  check('picks: the same umpire twice in one series: the second match gets the message (the first is fine)', dup.length === 1 && dup[0].match === 2 && dup[0].message === UMPIRE_PICK_MESSAGE && dup[0].id === 'n1');
+  const own = probs(['i1', 'n2', 'q1', 'j2']);
+  check('picks: an umpire of a board that is playing cannot be chosen (India and Qatar play here)', own.map((x) => x.match).join() === '1,3' && own.every((x) => x.message === UMPIRE_PICK_MESSAGE));
+  check('picks: an umpire who is not an IOCF umpire gets the same message', probs(['zz', 'n2', 'j1', 'j2'])[0].message === UMPIRE_PICK_MESSAGE);
+  check('picks: a match with no umpire yet is "missing" (a different, plain message), so Send waits for it', probs([null, 'n2', 'j1', 'j2'])[0].missing === true && probs([null, 'n2', 'j1', 'j2'])[0].message === 'Choose an umpire for this match.' && probs([]).length === 4);
+  const used = [{ id: 'n1', month: '2027-03' }];
+  check('picks: the host board already used this umpire in March in another series: not again in March (N = 1)', probs(['n1', 'n2', 'j1', 'j2'], used)[0].message === UMPIRE_PICK_MESSAGE && probs(['n1', 'n2', 'j1', 'j2'], used).length === 1);
+  check('picks: but the same umpire is allowed in a different month (the final of this series is in April)', probs(['n2', 'j1', 'j2', 'n1'], used).length === 0);
+  check('picks: a pick in another month does not block this month', probs(['n1', 'n2', 'j1', 'j2'], [{ id: 'n1', month: '2027-02' }]).length === 0);
+  check('picks: a larger N would allow another use in the month (a test of the setting, not the rule)', umpirePickProblems({ ...base, picks: ['n1', 'n2', 'j1', 'j2'], used, perMonth: 2 }).length === 0);
+  check('picks: every problem is reported, each on its own match', probs(['i1', 'n1', 'n1', null]).map((x) => x.match).join() === '1,3,4');
 }
 
 console.log(`\n${failures.length ? '✗' : '✓'} ${passed} passed, ${failures.length} failed`);

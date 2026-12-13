@@ -228,7 +228,7 @@ export function Umpires({ reduced }: R) {
       </p>
       <Steps reduced={reduced} steps={[
         { title: 'Register umpires', text: 'Before the start, every board registers its umpires. A board can only retire an umpire if it still keeps at least 2.' },
-        { title: 'The administrator assigns matches', text: 'For every match the administrator picks the umpire. An umpire never hosts a match involving his own board.' },
+        { title: 'The host board picks, the administrator records', text: 'When a board announces a series it chooses an umpire for every match, a different one each time, and never an umpire of a board in the series. The same host board can use the same umpire only once a calendar month. The administrator still records who actually hosted each match.' },
         { title: 'The fee goes to the board', text: 'When the match is completed, the fee is credited to the umpire’s board. The umpire’s page shows what he earned for his board.' },
         { title: 'The month is checked', text: 'On the 1st, boards that did not have 2 active umpires in the month just ended are fined. The first month has no fines.' },
       ]} />
