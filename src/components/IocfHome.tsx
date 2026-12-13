@@ -7,6 +7,8 @@ import FoundersMessage from './FoundersMessage';
 import HowToPlay from './HowToPlay';
 import Iocf2Coming from './Iocf2Coming';
 import ThisMonth from './ThisMonth';
+import ResultsTicker from './animated/ResultsTicker';
+import { WinsRace } from './animated/WinsRace';
 import { ProfileAvatar } from './ProfileSelector';
 import { EASE } from './fx';
 
@@ -226,6 +228,15 @@ export default function IocfHome({ profileId, onSwitch }: { profileId: ProfileId
               </li>
             ))}
           </ul>
+        </section>
+
+        <ResultsTicker onSwitch={onSwitch} />
+
+        <section aria-label="The season so far" className="gutter pb-6">
+          <h2 className="mb-4 text-[11px] font-semibold tracking-[0.24em] text-[#c9a24b]">THE SEASON SO FAR · WINS RACE</h2>
+          <div className="rounded-2xl border border-white/10 bg-ink-2 p-5">
+            <WinsRace compact onOpenFull={() => { window.location.hash = '#/rankings/race'; onSwitch('rankings'); }} />
+          </div>
         </section>
 
         <ThisMonth onSwitch={onSwitch} />

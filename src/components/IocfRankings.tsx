@@ -9,7 +9,8 @@ import { rankingId } from '../data/commandCenter/rankingIds.mjs';
 import { loadPeople, loadSeriesResults, PLAYER_SCOPES, type PlayerScope, type SeriesResult } from '../data/rankingsData';
 import { store } from '../data/store';
 import { useSmoothScroll } from '../hooks/smoothScroll';
-import { useSeriesEvents } from './BoardHistory';
+import { RivalriesPage, useSeriesEvents } from './BoardHistory';
+import { RacePage } from './animated/WinsRace';
 import { Flag } from './IocfChairmen';
 import { IocfHeader } from './IocfHome';
 import { BackButton, Loading, Notice, searchInput } from './IocfPlayers';
@@ -23,7 +24,7 @@ type LeaguesModule = typeof import('../data/leagues');
 const ROUTE = '#/rankings';
 const GOLD = '#c9a24b';
 
-type TileId = 'boards' | 'credits' | 'series' | 'batting' | 'bowling' | 'fielding' | 'awards' | 'umpires' | 'leagues' | 'majors' | 'halloffame' | 'councils' | 'records';
+type TileId = 'boards' | 'credits' | 'series' | 'batting' | 'bowling' | 'fielding' | 'awards' | 'umpires' | 'leagues' | 'majors' | 'halloffame' | 'councils' | 'records' | 'rivalries' | 'race';
 const TILES: { id: TileId; title: string; blurb: string }[] = [
   { id: 'boards', title: 'Board Rankings', blurb: 'The official board rankings: Overall and each format, with movement.' },
   { id: 'credits', title: 'Board Credits', blurb: 'Every board ranked by the credits it holds.' },
@@ -38,6 +39,8 @@ const TILES: { id: TileId; title: string; blurb: string }[] = [
   { id: 'halloffame', title: 'Hall of Fame', blurb: 'The best batsman and bowler of every Hall of Fame card.' },
   { id: 'councils', title: 'Councils', blurb: 'Which boards sit in each council.' },
   { id: 'records', title: 'Records', blurb: 'Most series won, longest winning runs, whitewashes and the biggest wins in IOCF history.' },
+  { id: 'rivalries', title: 'Rivalries', blurb: 'The boards that have met most often, and the closest rivalries in IOCF history.' },
+  { id: 'race', title: 'Wins Race', blurb: 'The season replayed week by week: watch the boards climb and overtake each other.' },
 ];
 
 function readRoute(): TileId | null {
@@ -281,6 +284,8 @@ function Page({ id, data }: { id: TileId; data: Data }) {
     case 'majors': body = <MajorTitles data={data} />; break;
     case 'halloffame': body = <HallOfFame />; break;
     case 'records': body = <RecordsPage data={data} />; break;
+    case 'rivalries': body = <RivalriesPage />; break;
+    case 'race': body = <RacePage />; break;
     default: body = <Councils data={data} />;
   }
   return (

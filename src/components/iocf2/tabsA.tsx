@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
 import { FUNDING_LAKH } from '../../data/commandCenter/psp.mjs';
 import { EASE } from '../fx';
+import ReviewReplay from './ReviewReplay';
 import { Count, Example, GOLD, List, Reveal, Steps, Table, card, h3, note, p, small } from './ui';
 
 type R = { reduced: boolean };
@@ -289,6 +290,7 @@ export function Moves({ reduced }: R) {
         <h3 className={h3}>A SWAP AT ONE BORDER</h3>
         <div className="mt-4"><Swap reduced={reduced} /></div>
       </Reveal>
+      <Reveal reduced={reduced}><ReviewReplay reduced={reduced} /></Reveal>
       <div className="grid gap-4 md:grid-cols-2">
         <Reveal reduced={reduced} className={card}>
           <h3 className={h3}>HOW IT IS DECIDED</h3>

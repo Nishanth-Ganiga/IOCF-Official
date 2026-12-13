@@ -19,6 +19,7 @@ import { scoreBothSides, scoreSeries } from '../../src/data/scoring.mjs';
 import * as L from '../../src/data/commandCenter/ledger.mjs';
 import { buildUmpireRanking, hostedMatches } from '../../server/command/umpireRanking.mjs';
 import { pickXI } from '../../src/data/teamOfStats.mjs';
+import { captionFor, latestResults, raceFrames, topOf } from '../../src/data/raceFrames.mjs';
 import { UMPIRE_POINTS, matchPoints, missingPoints, rankUmpires, tally } from '../../src/data/commandCenter/umpirePoints.mjs';
 import { settleSeries as oldSettle } from '../../server/command/credits.mjs';
 import { councilMap, formatId, monthsFrom, recordEnd, recordSeries, runPreview, siteSeries } from '../../server/command/councilPreview.mjs';
@@ -2704,6 +2705,43 @@ console.log('\n— team of the league —');
   check('team: a player who is already a top batter is not picked again as the all-rounder', !names('All-rounder').some((n) => names('Batter').includes(n)));
   check('team: with too few players a place stays empty, and nothing gives an empty team', pickXI(players.slice(0, 3)).length === 3 && pickXI([]).length === 0 && pickXI(undefined).length === 0);
   check('team: no runs, wickets or dismissals means nobody is picked for that place', pickXI([pl('Z', 'A', 5, 0, 0)]).length === 0);
+}
+
+// ---------- the wins race and the results ticker ----------
+console.log('\n— wins race and ticker —');
+{
+  const rec = (name, host, opp, winner, result, dates, month) => ({ name, month, dates, host: { name: host, slug: host.toLowerCase() }, opponents: [{ name: opp, slug: opp.toLowerCase() }], winner: winner ? { slug: winner.toLowerCase() } : null, result, format: 'T20' });
+  const records = [
+    rec('S1', 'India', 'Pakistan', 'India', '3-0', '1st - 3rd Jan', 'January'),
+    rec('S2', 'Qatar', 'India', 'Qatar', '2-1', '5th - 7th Jan', 'January'),
+    rec('S3', 'Qatar', 'Pakistan', 'Qatar', '2-0', '12th - 14th Jan', 'January'),
+    rec('S4', 'Qatar', 'Spain', 'Qatar', '2-0', '19th - 21st Jan', 'January'),
+    rec('S5', 'India', 'Spain', 'India', '2-0', '26th - 28th Jan', 'January'),
+    rec('S6', 'Pakistan', 'India', null, '1-1', '2nd - 4th Feb', 'February'),
+    rec('Undated', 'India', 'Spain', 'India', '1-0', '', ''),
+  ];
+  const ev = seriesEvents({ records, site: [], nameOf: (x) => x });
+  const race = raceFrames(ev);
+  const last = race.frames[race.frames.length - 1];
+  check('race: one frame a week from the first dated series to the last, ending exactly on the last date', race.frames.length === 6 && race.frames[0].at === ev[0].at && last.at === ev[5].at);
+  check('race: the counts only grow, and the last frame has every win (India 2, Qatar 3)', race.frames.every((f, i) => i === 0 || Object.entries(race.frames[i - 1].counts).every(([k, v]) => (f.counts[k] ?? 0) >= v)) && last.counts.india === 2 && last.counts.qatar === 3);
+  check('race: a series with no date is left out and counted', race.undated === 1 && race.max === 3);
+  check('race: after the first series only the winner has a count; a drawn series gives nobody a win', race.frames[0].counts.india === 1 && !('pakistan' in last.counts));
+  check('race: "played" counts both boards of every series (India played 4 dated series, Pakistan 3)', raceFrames(ev, { measure: 'played' }).frames.slice(-1)[0].counts.india === 4 && raceFrames(ev, { measure: 'played' }).frames.slice(-1)[0].counts.pakistan === 3);
+  check('race: the top of a frame is ordered by count, then name', topOf(last, 2, race.names).map((x) => `${x.slug}:${x.count}`).join() === 'qatar:3,india:2' && topOf(race.frames[0], 5, race.names).length === 1);
+  check('race: nothing dated gives no frames, not an error', raceFrames([]).frames.length === 0 && raceFrames(seriesEvents({ records: [records[6]], site: [], nameOf: (x) => x })).frames.length === 0);
+  const names = race.names;
+  const f = (counts) => ({ at: 0, counts });
+  check('captions: a new leader is announced; the same leader is not', captionFor(f({ a: 3, b: 2 }), f({ a: 3, b: 4 }), { a: 'Alpha', b: 'Beta' }) === 'Beta takes the lead' && captionFor(f({ a: 3, b: 2 }), f({ a: 4, b: 2 }), { a: 'Alpha', b: 'Beta' }) === null);
+  check('captions: a board that moves into 2nd place is announced', captionFor(f({ a: 5, b: 3, c: 2 }), f({ a: 5, b: 3, c: 4 }), { a: 'Alpha', b: 'Beta', c: 'Gamma' }) === 'Gamma moves into 2nd');
+  check('captions: the first win of the season puts the first board on the board', captionFor(f({}), f({ a: 1 }), { a: 'Alpha' }) === 'Alpha is first on the board' && captionFor(undefined, f({ a: 1 }), {}) === null);
+  const ticker = latestResults(ev, 4);
+  const all = latestResults(ev, 50);
+  check('ticker: the newest dated series first, at most the number asked for', ticker.length === 4 && ticker[0].id.includes('s6') && latestResults(ev, 50).length === 6);
+  check('ticker: a series reads from the winner\'s side with the score (Qatar 2–1 India, though India hosted)', all.find((t) => t.id.includes('s2')).text === 'Qatar 2–1 India' && all.find((t) => t.id.includes('s2')).detail === 'T20 · S2');
+  check('ticker: a drawn series says so, with the score', ticker[0].text === 'Pakistan 1–1 India (drawn)');
+  check('ticker: each item links two boards (the winner first), a series of three boards links one', all.find((t) => t.id.includes('s2')).a === 'qatar' && all.find((t) => t.id.includes('s2')).b === 'india' && latestResults(seriesEvents({ records: [{ ...rec('Tri', 'India', 'Qatar', 'India', null, '1st - 3rd Mar', 'March'), opponents: [{ name: 'Qatar', slug: 'qatar' }, { name: 'Spain', slug: 'spain' }] }], site: [], nameOf: (x) => x }))[0].text === 'India won the Tri' && latestResults(seriesEvents({ records: [{ ...rec('Tri', 'India', 'Qatar', 'India', null, '1st - 3rd Mar', 'March'), opponents: [{ name: 'Qatar', slug: 'qatar' }, { name: 'Spain', slug: 'spain' }] }], site: [], nameOf: (x) => x }))[0].b === null);
+  check('ticker: a series without a score says who beat whom; nothing dated gives nothing', latestResults(seriesEvents({ records: [], site: [{ key: 'x', at: 5, name: 'Live Cup', host: 'india', opponents: ['qatar'], winner: 'india', drawn: false, format: 'ODI' }], nameOf: (x) => x })).map((t) => t.text).join() === 'india beat qatar' && latestResults([]).length === 0);
 }
 
 console.log(`\n${failures.length ? '✗' : '✓'} ${passed} passed, ${failures.length} failed`);

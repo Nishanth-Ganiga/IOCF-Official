@@ -187,6 +187,13 @@ All of these are read from data the site already has; none changes a number or a
 - **This month in IOCF** (home page): series played, the boards with the most series won, the biggest win, the busiest board, boards unbeaten (3 or more series) and the boards rising in the rankings, for the latest month with at least 5 finished series (`latestMonth`, `monthHighlights`). A series' month is the month it **ended**: `src/data/seriesDates.mjs` reads the end date from the sheet's dates text (so "25th - 1st Dec" under the November banner is a December series), and the server adds an `at` date to each series in `/public/series-results`.
 - **Team of the League / Team of the Tournament** (the league page and the tournament's player statistics): an eleven picked by a fixed rule (5 batters by runs, 4 bowlers by wickets, the best all-rounder, the player with most dismissals; `src/data/teamOfStats.mjs`), shown with the rule.
 
+## Animated features
+
+- **Wins Race** (a Rankings tile, and a small version on the home page): the season replayed week by week as an animated bar race of series won (or played), from the dated series (`raceFrames`, `topOf`, `captionFor` in `src/data/raceFrames.mjs`; `src/components/animated/WinsRace.tsx`). It plays once when it scrolls into view, has play/pause, replay, a date slider, speed, a "series played" switch and a table view, and announces changes of the leader. With "reduce motion" it shows the final standings and the slider steps without sliding. It pauses when the browser tab is hidden.
+- **Results ticker** (home page): a slim, slowly scrolling strip of the latest 12 finished series (`latestResults`; `src/components/animated/ResultsTicker.tsx`), each linking to the two boards' head to head. Hover, keyboard focus or its pause button stops it; with "reduce motion" it is a still strip you can swipe. The CSS is `.iocf-marquee` in `src/index.css`.
+- **Play the review** (the Promotion & relegation tab of the "IOCF 2.0 is coming" section): the worked quarterly review as four steps (rank, check, swap, new councils) with boards sliding between the councils. It runs the real review code (`proposeReview`), and a switch strengthens the Champions' bottom board to show the promotion guard stopping a swap.
+- The **Rivalries** tile of Rankings (the most played and the closest rivalries) is wired up in the same change.
+
 ## Player statistics (CSV exports)
 
 Per-player statistics come from STUMPS scorer exports kept in `All Assests/`:
