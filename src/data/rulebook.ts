@@ -446,3 +446,127 @@ export function scoreOver(bowl: number[], bat: number[]) {
 }
 
 export const RULE_COUNT = SECTIONS.reduce((n, s) => n + s.rules.length, 0);
+
+/* ------------------------------------------------------------------ IOCF T20 rules ------------------------------------------------------------------ */
+
+/** The Basic Rules corrections (B1–B5) applied to a bowler's submission, in order: cut at 6 / pad with 0, invalid characters to 0, the 4th use of a digit to 0. */
+export function basicFix(text: string): number[] {
+  const six = [...text.slice(0, 6)].map((c) => (/[0-6]/.test(c) ? Number(c) : 0));
+  while (six.length < 6) six.push(0);
+  const seen: Record<number, number> = {};
+  return six.map((d) => {
+    seen[d] = (seen[d] ?? 0) + 1;
+    return seen[d] > 3 ? 0 : d;
+  });
+}
+
+/** Power Play: the official sequence has at least 2 zeros. With fewer, the last non-zero digits become 0; with 2 or more nothing changes. */
+export function powerPlay(seq: number[]): number[] {
+  const out = [...seq];
+  let need = 2 - out.filter((d) => d === 0).length;
+  for (let i = out.length - 1; i >= 0 && need > 0; i -= 1) {
+    if (out[i] !== 0) {
+      out[i] = 0;
+      need -= 1;
+    }
+  }
+  return out;
+}
+
+export const T20_SECTIONS: Section[] = [
+  {
+    id: 't20-format',
+    num: 1,
+    title: 'T20 Match Format',
+    blurb: '20 overs, 10 wickets, and a Power Play at the start of every innings.',
+    rules: [
+      {
+        code: 'T20',
+        title: 'T20 match format',
+        points: [
+          'Each innings consists of 20 overs.',
+          'Each team has a maximum of 10 wickets.',
+          'The first 6 overs of each innings are the Power Play overs.',
+          'Overs 7 to 20 are normal overs, with no Power Play rule.',
+          'Every delivery follows the IOCF digital batting and bowling submission system and the delivery order of the Basic Rules.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 't20-powerplay',
+    num: 2,
+    title: 'Power Play Rule',
+    blurb: 'In the first 6 overs the official bowling sequence has at least 2 zeros.',
+    rules: [
+      {
+        code: 'PP1',
+        title: 'Power Play: at least 2 zeros',
+        points: [
+          'The first 6 overs of an innings are Power Play overs.',
+          'During the first 6 overs, the official bowling sequence must contain at least 2 zeros.',
+          'If the sequence has fewer than 2 zeros, it is corrected automatically. The correction only turns digits into zeros.',
+          'If the bowler submits 2 or more zeros, no correction is made: extra zeros stay exactly as the bowler sent them.',
+          'The corrected sequence becomes the official bowling sequence.',
+          'The correction must be applied before the batsman bats.',
+        ],
+        examples: [
+          { label: 'A · Exactly 2 zeros', lines: ['Submitted: 6 6 2 2 0 0', 'Official:  6 6 2 2 0 0', 'No correction required.'] },
+          { label: 'B · Only 1 zero', lines: ['Submitted: 6 6 2 2 5 0', 'Official:  6 6 2 2 0 0', 'The last non-zero digit becomes 0.'] },
+          { label: 'C · No zeros', lines: ['Submitted: 1 2 3 4 5 6', 'Official:  1 2 3 4 0 0', 'The last two non-zero digits become 0.'] },
+          { label: 'D · Another example', lines: ['Submitted: 2 4 5 6 3 1', 'Official:  2 4 5 6 0 0', 'The last two non-zero digits become 0.'] },
+          { label: 'E · More than 2 zeros stay', lines: ['Submitted: 0 0 0 4 5 6', 'Official:  0 0 0 4 5 6', 'No correction is made.'] },
+        ],
+      },
+      {
+        code: 'PP2',
+        title: 'Order of corrections',
+        points: [
+          'First, the Basic Rules corrections are applied to the submission (B1 to B5: missing digits, extra digits, invalid digits and characters, a digit used more than 3 times).',
+          'Then the Power Play correction is applied to the resulting 6-digit sequence.',
+          'A zero created by a Basic Rules correction counts as one of the zeros of the Power Play rule.',
+        ],
+        examples: [
+          { label: 'F · B1 first, then Power Play', lines: ['Submitted: 2 4 5 6 3', 'After B1:  2 4 5 6 3 0   (1 zero)', 'Official:  2 4 5 6 0 0   (the last non-zero digit becomes 0)'] },
+          { label: 'G · B5 first, then Power Play', lines: ['Submitted: 4 4 4 4 5 2', 'After B5:  4 4 4 0 5 2   (the 4th occurrence of 4 becomes 0)', 'Official:  4 4 4 0 5 0   (the last non-zero digit becomes 0)'] },
+        ],
+      },
+    ],
+  },
+  {
+    id: 't20-timing',
+    num: 3,
+    title: 'Timing (T20 Addition)',
+    blurb: 'The umpire can add time, but only when something truly exceptional happens.',
+    rules: [{ code: 'T3', title: 'Umpire authority on timing', points: ['Umpires may grant additional time only in exceptional circumstances.', 'All other timing rules, T1 and T2, are in the Basic Rules.'] }],
+  },
+  {
+    id: 't20-overs',
+    num: 4,
+    title: 'Maximum Overs per Bowler',
+    blurb: 'Four overs each, so every team needs at least five bowlers.',
+    rules: [
+      {
+        code: 'MO1',
+        title: 'Maximum overs per bowler',
+        points: ['Each bowler may bowl at most 4 overs in an innings.', 'A team therefore needs at least 5 bowlers to complete its 20 overs.', 'Overs bowled count toward the limit even if an over is not completed.'],
+      },
+    ],
+  },
+  {
+    id: 't20-principles',
+    num: 5,
+    title: 'T20 Principles',
+    blurb: 'What every T20 bowler must remember.',
+    rules: [
+      {
+        title: 'For bowlers',
+        points: [
+          'During the Power Play, the official bowling sequence must contain at least 2 zeros.',
+          'Each bowler may bowl at most 4 overs in an innings.',
+          'All other bowling rules are the Basic Rules (6 digits, 0 to 6, no digit more than 3 times).',
+        ],
+      },
+    ],
+  },
+];

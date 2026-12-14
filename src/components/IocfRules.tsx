@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
-import { RULE_COUNT, SECTIONS, scoreOver, type Rule, type Section } from '../data/rulebook';
+import { RULE_COUNT, SECTIONS, T20_SECTIONS, basicFix, powerPlay, scoreOver, type Rule, type Section } from '../data/rulebook';
 import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import { EASE } from './fx';
@@ -12,10 +12,10 @@ const GREEN = '#3fae7a';
 const ROUTE = '#/rules';
 
 /** The Rules profile: a tile for the Basic IOCF Online Cricket Rules, which opens the whole rulebook. */
-type Page = 'home' | 'basic';
-const readPage = (): Page => (window.location.hash.startsWith(`${ROUTE}/basic`) ? 'basic' : 'home');
+type Page = 'home' | 'basic' | 't20';
+const readPage = (): Page => (window.location.hash.startsWith(`${ROUTE}/t20`) ? 't20' : window.location.hash.startsWith(`${ROUTE}/basic`) ? 'basic' : 'home');
 const go = (page: Page) => {
-  window.location.hash = page === 'basic' ? `${ROUTE}/basic` : ROUTE;
+  window.location.hash = page === 'home' ? ROUTE : `${ROUTE}/${page}`;
 };
 
 export default function IocfRules({ profileId, onSwitch }: { profileId: ProfileId; onSwitch: (id: ProfileId) => void }) {
@@ -32,8 +32,8 @@ export default function IocfRules({ profileId, onSwitch }: { profileId: ProfileI
   const links = [{ id: 'top', label: 'Rules' }];
   return (
     <>
-      <IocfHeader profileId={profileId} onSwitch={onSwitch} go={() => (page === 'basic' ? go('home') : scrollTo(0, { offset: 0 }))} links={links} searchable={links} />
-      <main className="min-h-[100svh]">{page === 'basic' ? <Basic /> : <Home />}<SiteFooter /></main>
+      <IocfHeader profileId={profileId} onSwitch={onSwitch} go={() => (page !== 'home' ? go('home') : scrollTo(0, { offset: 0 }))} links={links} searchable={links} />
+      <main className="min-h-[100svh]">{page === 'basic' ? <Basic /> : page === 't20' ? <T20 /> : <Home />}<SiteFooter /></main>
     </>
   );
 }
@@ -108,6 +108,15 @@ function Home() {
               <span className="font-display text-2xl leading-tight tracking-wide text-bone">BASIC IOCF ONLINE CRICKET RULES</span>
               <span className="text-sm leading-relaxed text-mist">Gameplay, bowling and batting submissions, warnings, timing, umpiring, walkovers and fair play. {RULE_COUNT} rule groups in {SECTIONS.length} sections, with a live over simulator.</span>
               <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>OPEN THE RULEBOOK →</span>
+            </motion.button>
+          </motion.li>
+          <motion.li initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.5, duration: 0.7, ease: EASE }}>
+            <motion.button type="button" onClick={() => go('t20')} whileHover={{ y: -6, scale: 1.015 }} whileTap={{ scale: 0.98 }} className="group relative flex h-full w-full flex-col items-start gap-3 overflow-hidden rounded-2xl border border-white/10 bg-ink-2 p-6 text-left transition-colors hover:border-[#c9a24b]/70">
+              <span aria-hidden className="pointer-events-none absolute -right-4 -top-8 font-display text-[8rem] leading-none text-white/[0.04] transition duration-500 group-hover:-rotate-6 group-hover:text-[#c9a24b]/10">T20</span>
+              <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>20 OVERS · POWER PLAY</span>
+              <span className="font-display text-2xl leading-tight tracking-wide text-bone">IOCF T20 RULES</span>
+              <span className="text-sm leading-relaxed text-mist">The T20 format: 20 overs, 10 wickets, the 6-over Power Play with its two zeros, the order of corrections and the 4-over limit per bowler. Try the Power Play correction live.</span>
+              <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>OPEN THE T20 RULES →</span>
             </motion.button>
           </motion.li>
         </ul>
@@ -252,7 +261,7 @@ function RunsTable({ rows }: { rows: { balls: number; runs: number }[] }) {
 }
 
 const TONE: Record<string, string> = { W: '#e9b44c', B: '#8fb4ff', T: '#ff9f6e', U: '#c79bff', E: '#f08fb4', L: '#6fcf8e' };
-const toneOf = (code?: string) => (code ? (code.startsWith('BA') ? '#7bd3e0' : TONE[code[0]] ?? GOLD) : GOLD);
+const toneOf = (code?: string) => (code ? (code.startsWith('BA') ? '#7bd3e0' : code.startsWith('T20') ? GOLD : code.startsWith('PP') ? '#ff9f6e' : code.startsWith('MO') ? '#6fcf8e' : TONE[code[0]] ?? GOLD) : GOLD);
 
 function RuleCard({ rule, open, toggle, index }: { rule: Rule; open: boolean; toggle: () => void; index: number }) {
   const c = toneOf(rule.code);
@@ -291,27 +300,130 @@ function RuleCard({ rule, open, toggle, index }: { rule: Rule; open: boolean; to
   );
 }
 
+
+/* ---------- T20 widgets ---------- */
+
+const BOWLER_COLORS = ['#8fb4ff', '#6fcf8e', '#e9b44c', '#f08fb4', '#c79bff'];
+
+/** The 20 overs of an innings: the first 6 glow as the Power Play, and five bowlers share the rest at 4 overs each. */
+function OversStrip() {
+  return (
+    <section aria-label="The 20 overs" className="rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
+      <h2 className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>AN INNINGS, OVER BY OVER</h2>
+      <p className="mt-1 text-sm text-mist">20 overs: the first 6 are the Power Play. With a limit of 4 overs a bowler, a team needs at least 5 bowlers.</p>
+      <div className="mt-4 grid grid-cols-10 gap-1.5 sm:gap-2">
+        {Array.from({ length: 20 }, (_, i) => {
+          const pp = i < 6;
+          const bowler = i % 5; // five bowlers, 4 overs each, in turn
+          return (
+            <motion.div key={i} initial={{ opacity: 0, y: 16, scale: 0.8 }} whileInView={{ opacity: 1, y: 0, scale: 1 }} viewport={{ once: true }} transition={{ delay: i * 0.04, duration: 0.4, ease: EASE }} whileHover={{ y: -4 }} className="relative rounded-lg border px-1 py-2 text-center" style={{ borderColor: pp ? GOLD : 'rgba(255,255,255,0.14)', background: pp ? 'rgba(201,162,75,0.18)' : 'rgba(255,255,255,0.03)' }} title={`Over ${i + 1}${pp ? ' · Power Play' : ''} · Bowler ${bowler + 1}`}>
+              {pp && <motion.span aria-hidden className="absolute inset-0 rounded-lg" style={{ boxShadow: `0 0 14px ${GOLD}` }} animate={{ opacity: [0.2, 0.8, 0.2] }} transition={{ repeat: Infinity, duration: 2.4, delay: i * 0.2 }} />}
+              <p className="relative font-display text-lg text-bone sm:text-xl">{i + 1}</p>
+              <span className="relative mx-auto mt-1 block h-1.5 w-6 rounded-full" style={{ background: BOWLER_COLORS[bowler] }} />
+            </motion.div>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mist">
+        <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded border" style={{ borderColor: GOLD, background: 'rgba(201,162,75,0.3)' }} /> Power Play (overs 1 to 6)</span>
+        {BOWLER_COLORS.map((c, i) => <span key={c} className="flex items-center gap-1.5"><i className="inline-block h-1.5 w-5 rounded-full" style={{ background: c }} /> Bowler {i + 1} · 4 overs</span>)}
+      </div>
+    </section>
+  );
+}
+
+/** Type what the bowler sent and an over number: the Basic corrections come first, then the Power Play correction, shown step by step. */
+function PowerPlayDemo() {
+  const calm = useReducedMotion();
+  const [text, setText] = useState('245631');
+  const [over, setOver] = useState(3);
+  const [shownStep, setShownStep] = useState(3);
+  const timer = useRef<number>();
+  const sent = [...text.slice(0, 12)];
+  const basic = basicFix(text);
+  const isPP = over <= 6;
+  const official = isPP ? powerPlay(basic) : basic;
+  const changedBasic = basic.map((d, i) => (sent[i] !== String(d) ? i : -1)).filter((i) => i >= 0);
+  const changedPP = official.map((d, i) => (d !== basic[i] ? i : -1)).filter((i) => i >= 0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const run = () => {
+    window.clearTimeout(timer.current);
+    if (calm) return setShownStep(3);
+    setShownStep(0);
+    timer.current = window.setTimeout(() => {
+      setShownStep(1);
+      timer.current = window.setTimeout(() => {
+        setShownStep(2);
+        timer.current = window.setTimeout(() => setShownStep(3), 900);
+      }, 900);
+    }, 700);
+  };
+  const row = (label: string, cells: string[], hot: number[], colour: string, visible: boolean) => (
+    <div className="flex items-center gap-3">
+      <p className="w-28 shrink-0 text-[10px] font-semibold tracking-[0.16em] text-smoke sm:w-40">{label}</p>
+      <div className="flex gap-1.5">
+        {cells.map((c, i) => (
+          <motion.span key={i} animate={{ opacity: visible ? 1 : 0.1, rotateX: visible && hot.includes(i) ? [90, 0] : 0, backgroundColor: hot.includes(i) && visible ? `${colour}55` : 'rgba(255,255,255,0.05)', borderColor: hot.includes(i) && visible ? colour : 'rgba(255,255,255,0.15)' }} transition={{ duration: 0.45 }} className="flex h-10 w-9 items-center justify-center rounded-lg border font-display text-xl text-bone sm:h-12 sm:w-11 sm:text-2xl">{c}</motion.span>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <section aria-label="Power Play correction" className="mt-6 rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
+      <h2 className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>TRY THE POWER PLAY CORRECTION</h2>
+      <p className="mt-1 text-sm text-mist">Type what the bowler sent (even a wrong one) and pick the over. The Basic corrections (B1 to B5) come first, then in overs 1 to 6 the sequence is made to have at least 2 zeros.</p>
+      <div className="mt-4 flex flex-wrap items-end gap-4">
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">BOWLER SENT<input value={text} onChange={(e) => { setText(e.target.value.slice(0, 12)); setShownStep(3); }} aria-label="What the bowler sent" className="mt-1.5 block w-48 rounded-lg border border-white/15 bg-ink px-3 py-2.5 text-center font-display text-2xl tracking-[0.3em] text-bone outline-none focus:border-[#c9a24b]" /></label>
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">OVER NUMBER<input type="number" min={1} max={20} value={over} onChange={(e) => { setOver(Math.min(20, Math.max(1, Number(e.target.value) || 1))); setShownStep(3); }} aria-label="Over number" className="mt-1.5 block w-24 rounded-lg border border-white/15 bg-ink px-3 py-2.5 text-center font-display text-2xl text-bone outline-none focus:border-[#c9a24b]" /></label>
+        <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={run} className="rounded-lg px-6 py-3 text-xs font-bold tracking-[0.2em] text-ink" style={{ background: GOLD }}>SHOW THE STEPS</motion.button>
+        <div className="flex gap-2">
+          {['245631', '123456', '245630', '444452', '000456'].map((x) => <button key={x} type="button" onClick={() => { setText(x); setShownStep(3); }} className="rounded-md border border-white/20 px-2 py-1 font-mono text-xs text-mist transition hover:border-white/60 hover:text-bone">{x}</button>)}
+        </div>
+      </div>
+      <p className="mt-3 inline-block rounded-full border px-3 py-1 text-[11px] font-semibold tracking-[0.16em]" style={{ borderColor: isPP ? GOLD : 'rgba(255,255,255,0.2)', color: isPP ? GOLD : '#a8a8b3' }}>{isPP ? `OVER ${over} · POWER PLAY` : `OVER ${over} · NORMAL OVER (NO POWER PLAY RULE)`}</p>
+      <div className="mt-4 space-y-3">
+        {row('1 · SUBMITTED', [...text.padEnd(6, ' ').slice(0, 6)].map((c) => (c === ' ' ? '·' : c)), [], GOLD, true)}
+        {row('2 · AFTER B1 – B5', basic.map(String), changedBasic, '#8fb4ff', shownStep >= 1)}
+        {row('3 · OFFICIAL', official.map(String), changedPP, '#ff9f6e', shownStep >= 2)}
+      </div>
+      <p aria-live="polite" className="mt-4 min-h-[1.5rem] text-sm text-mist">
+        {shownStep >= 3 && (isPP ? (changedPP.length ? <>Power Play: the sequence had {basic.filter((d) => d === 0).length} zero{basic.filter((d) => d === 0).length === 1 ? '' : 's'}, so {changedPP.length} digit{changedPP.length === 1 ? '' : 's'} became 0 → <b className="text-bone">{official.join(' ')}</b></> : <>Power Play: the sequence already has at least 2 zeros, so nothing changes → <b className="text-bone">{official.join(' ')}</b></>) : <>Normal over: only the Basic corrections apply → <b className="text-bone">{official.join(' ')}</b></>)}
+      </p>
+    </section>
+  );
+}
+
+type BookProps = { sections: Section[]; eyebrow: string; title: string; tagline: string; extras: React.ReactNode; stats: [number, string][] };
+
 function Basic() {
+  return <Rulebook sections={SECTIONS} eyebrow="IOCF 2.0 · 2027 EDITION" title="BASIC IOCF ONLINE CRICKET RULES" tagline="FAIR PLAY • TRANSPARENCY • INTEGRITY • RESPECT" extras={<Simulator />} stats={[[SECTIONS.length, 'Sections'], [RULE_COUNT, 'Rule groups'], [6, 'Digits per over']]} />;
+}
+
+function T20() {
+  return <Rulebook sections={T20_SECTIONS} eyebrow="IOCF 2.0 · T20 FORMAT" title="IOCF T20 RULES" tagline="20 OVERS • 10 WICKETS • 6-OVER POWER PLAY" extras={<><OversStrip /><PowerPlayDemo /></>} stats={[[20, 'Overs'], [6, 'Power Play overs'], [4, 'Overs per bowler']]} />;
+}
+
+function Rulebook({ sections, eyebrow, title, tagline, extras, stats }: BookProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const [active, setActive] = useState(SECTIONS[0].id);
+  const [active, setActive] = useState(sections[0].id);
   const { scrollTo } = useSmoothScroll();
   const q = query.trim().toLowerCase();
   const ruleKey = (s: Section, i: number) => `${s.id}-${i}`;
 
   const shown = useMemo(
-    () => SECTIONS.map((s) => ({ s, rules: s.rules.map((r, i) => ({ r, i })).filter(({ r }) => !q || [r.code, r.title, ...r.points, ...(r.examples ?? []).flatMap((e) => e.lines)].join(' ').toLowerCase().includes(q)) })).filter((x) => x.rules.length),
-    [q],
+    () => sections.map((s) => ({ s, rules: s.rules.map((r, i) => ({ r, i })).filter(({ r }) => !q || [r.code, r.title, ...r.points, ...(r.examples ?? []).flatMap((e) => e.lines)].join(' ').toLowerCase().includes(q)) })).filter((x) => x.rules.length),
+    [q, sections],
   );
   // the section being read lights up in the quick menu
   useEffect(() => {
     const obs = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setActive(e.target.id.replace('rules-', ''))), { rootMargin: '-35% 0px -55% 0px' });
-    SECTIONS.forEach((s) => { const el = document.getElementById(`rules-${s.id}`); if (el) obs.observe(el); });
+    sections.forEach((s) => { const el = document.getElementById(`rules-${s.id}`); if (el) obs.observe(el); });
     return () => obs.disconnect();
   }, [shown.length]);
 
   const toggle = (k: string) => setOpen((o) => { const n = new Set(o); n.has(k) ? n.delete(k) : n.add(k); return n; });
-  const allKeys = SECTIONS.flatMap((s) => s.rules.map((_, i) => ruleKey(s, i)));
+  const allKeys = sections.flatMap((s) => s.rules.map((_, i) => ruleKey(s, i)));
   const jump = (id: string) => { const el = document.getElementById(`rules-${id}`); if (el) scrollTo(el.getBoundingClientRect().top + window.scrollY - 150, { offset: 0 }); };
 
   return (
@@ -321,15 +433,15 @@ function Basic() {
         <DigitRain />
         <div className="gutter relative z-[2] pb-8 pt-28">
           <button type="button" onClick={() => go('home')} className="text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← RULES</button>
-          <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4 text-[11px] font-semibold tracking-[0.3em]" style={{ color: GOLD }}>IOCF 2.0 · 2027 EDITION</motion.p>
-          <h1 className="mt-2 font-display text-[clamp(2.1rem,6vw,4.4rem)] leading-[0.95] tracking-wide text-bone" aria-label="Basic IOCF Online Cricket Rules">
-            {'BASIC IOCF ONLINE CRICKET RULES'.split(' ').map((w, i) => (
+          <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4 text-[11px] font-semibold tracking-[0.3em]" style={{ color: GOLD }}>{eyebrow}</motion.p>
+          <h1 className="mt-2 font-display text-[clamp(2.1rem,6vw,4.4rem)] leading-[0.95] tracking-wide text-bone" aria-label={title}>
+            {title.split(' ').map((w, i) => (
               <motion.span key={i} initial={{ opacity: 0, y: 28, filter: 'blur(6px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} transition={{ delay: 0.1 + i * 0.12, duration: 0.7, ease: EASE }} className="mr-[0.3em] inline-block">{w}</motion.span>
             ))}
           </h1>
-          <p className="mt-3 text-sm tracking-[0.2em] text-mist">FAIR PLAY • TRANSPARENCY • INTEGRITY • RESPECT</p>
+          <p className="mt-3 text-sm tracking-[0.2em] text-mist">{tagline}</p>
           <dl className="mt-6 grid max-w-xl grid-cols-3 gap-4">
-            {[[SECTIONS.length, 'Sections'], [RULE_COUNT, 'Rule groups'], [6, 'Digits per over']].map(([n, l]) => (
+            {stats.map(([n, l]) => (
               <div key={l as string}><dd className="font-display text-4xl" style={{ color: GOLD }}><Counter to={n as number} /></dd><dt className="text-[11px] tracking-[0.14em] text-smoke">{(l as string).toUpperCase()}</dt></div>
             ))}
           </dl>
@@ -337,7 +449,7 @@ function Basic() {
       </section>
 
       <div className="gutter pb-20">
-        <Simulator />
+        {extras}
 
         <div className="sticky top-16 z-40 -mx-1 mt-8 rounded-xl border border-white/10 bg-ink/90 px-3 py-3 backdrop-blur-md md:top-[72px]">
           <div className="flex flex-wrap items-center gap-3">
@@ -346,7 +458,7 @@ function Basic() {
             <button type="button" onClick={() => setOpen(new Set())} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-bone">COLLAPSE ALL</button>
           </div>
           <nav aria-label="Sections" className="mt-2 flex gap-2 overflow-x-auto pb-1">
-            {SECTIONS.map((s) => (
+            {sections.map((s) => (
               <button key={s.id} type="button" onClick={() => jump(s.id)} className="relative shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-[0.1em] transition" style={active === s.id ? { borderColor: GOLD, color: '#0b0b0f', background: GOLD } : { borderColor: 'rgba(255,255,255,0.15)', color: '#c9c8d0' }}>
                 {s.num}. {s.title.toUpperCase()}
               </button>
