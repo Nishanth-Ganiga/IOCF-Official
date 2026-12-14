@@ -46,6 +46,7 @@ export default function TradeWindow({ theme }: { theme: BoardTheme }) {
       </Note>
       {flash && <Note tone={flash.ok ? 'ok' : 'error'}>{flash.text}</Note>}
       <Incoming theme={theme} view={view} reload={load} onFlash={setFlash} />
+      <Released theme={theme} view={view} />
 
       {!open ? (
         <ul className="grid gap-4 sm:grid-cols-2">
@@ -214,6 +215,31 @@ function ReleaseForm({ theme, view, onDone }: { theme: BoardTheme; view: TradeBo
       {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
       <div className="mt-4"><button type="button" disabled={busy || closed || !player} onClick={() => setConfirm(true)} className={btn} style={btnGold}>SEND TO THE IOCF ADMINISTRATOR</button></div>
       {confirm && chosen && <Confirm danger text={`Release ${chosen.name}? The IOCF administrator will approve or reject it.`} yes="SEND" busy={busy} onYes={() => void send()} onNo={() => setConfirm(false)} />}
+    </Panel>
+  );
+}
+
+/** Every player a board has released (approved by the administrator): visible to all boards, so any board can sign him. */
+function Released({ theme, view }: { theme: BoardTheme; view: TradeBoardView }) {
+  const pal = paletteOf(theme);
+  const [q, setQ] = useState('');
+  const list = view.released.filter((r) => !q.trim() || `${r.playerName} ${r.boardName}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <Panel title={`RELEASED PLAYERS · ${view.released.length}`} accent={pal.highlight} right={view.released.length > 5 ? <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a player or board" aria-label="Search the released players" className={`${field} !w-56`} /> : undefined}>
+      <p className="mb-3 text-sm text-mist">Players the IOCF administrator has approved for release. Any board can sign one of them with <b className="text-bone">Sign New Player</b>.</p>
+      {!list.length ? (
+        <p className="text-sm text-smoke">{view.released.length ? 'No released player matches.' : 'No player has been released yet.'}</p>
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {list.map((r) => (
+            <li key={r.id} className="rounded-lg border border-white/10 bg-black/30 px-3 py-2.5">
+              <p className="text-sm font-semibold text-bone">{r.playerName}</p>
+              <p className="text-xs text-mist">Released by {r.boardName}{r.board === theme.slug ? ' (your board)' : ''}</p>
+              <p className="text-[11px] text-smoke">{stamp(r.releasedAt)}</p>
+            </li>
+          ))}
+        </ul>
+      )}
     </Panel>
   );
 }

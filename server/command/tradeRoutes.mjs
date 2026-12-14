@@ -130,6 +130,11 @@ export async function handleTrade({ req, who, store, BOARDS, loadDataset, json, 
       canEdit,
       roster: (await dataset()).map((p) => ({ key: p.key, name: p.name, reason: busyReason(rows, board.slug, p.key) })),
       boards: BOARDS.filter((x) => x.slug !== board.slug).map((x) => ({ slug: x.slug, name: x.name })).sort((x, y) => x.name.localeCompare(y.name)),
+      // players released by any board (approved by the administrator): every board sees them, so it can sign them
+      released: rows
+        .filter((r) => r.data.type === 'release' && r.data.status === 'approved')
+        .map((r) => ({ id: r.data.id, playerName: r.data.playerName, board: r.data.board, boardName: nameOf(r.data.board), releasedAt: r.data.decidedAt }))
+        .sort((x, y) => (y.releasedAt ?? 0) - (x.releasedAt ?? 0)),
       requests: mine,
       incoming: mine.filter((x) => (x.type === 'from' || x.type === 'to') && x.other === board.slug && x.status === 'pending').length,
       limits: { min: TRADE.minCredits, max: TRADE.maxCredits },

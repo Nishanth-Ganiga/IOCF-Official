@@ -334,7 +334,7 @@ export type TradeRequest = {
 export type TradeWindowInfo = { state: 'before' | 'open' | 'closed'; notice: string };
 export type TradeBoardView = {
   window: TradeWindowInfo & { release: { open: boolean; notice: string } }; canEdit: boolean;
-  roster: { key: string; name: string; reason: string | null }[]; boards: { slug: string; name: string }[]; requests: TradeRequest[]; incoming: number; limits: { min: number; max: number };
+  roster: { key: string; name: string; reason: string | null }[]; boards: { slug: string; name: string }[]; /** Players released by any board (approved by the administrator), newest first. */ released: { id: string; playerName: string; board: string; boardName: string; releasedAt: number | null }[]; requests: TradeRequest[]; incoming: number; limits: { min: number; max: number };
 };
 export type TradeAdminView = { window: TradeWindowInfo & { release: string }; requests: TradeRequest[]; counts: { signWaiting: number; releaseWaiting: number; tradesWaiting: number; tradesDone: number } };
 export type SeriesMatchDetails = Record<string, { winner?: { board?: string; draw?: boolean; name: string }; umpire?: { name: string; board: string }; mom?: { key: string; name: string; board: string }; bat?: { key: string; name: string; board: string }; bowl?: { key: string; name: string; board: string } }>;
