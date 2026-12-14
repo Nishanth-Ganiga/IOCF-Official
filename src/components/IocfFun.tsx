@@ -287,7 +287,7 @@ function Digit() {
         </h3>
         <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-mist">
           <li>An over is six digits, each from <b className="text-bone">0 to 6</b> — the runs of that ball.</li>
-          <li>The batsman’s and bowler’s digits are compared place by place. The first place with the <b className="text-bone">same digit</b> is where the batsman is out.</li>
+          <li>The batsman’s and bowler’s digits are compared place by place. The first place with the <b className="text-bone">same digit</b> is where the batsman is out (a 0 against a 0 is a safe ball, not a wicket).</li>
           <li>The runs are the batsman’s digits <b className="text-bone">before</b> that ball; if nothing matches, all six count.</li>
           <li>Super Over: three overs, two wickets. Each over you send six digits; the bowler’s are drawn at random. Beat the target to win.</li>
         </ul>

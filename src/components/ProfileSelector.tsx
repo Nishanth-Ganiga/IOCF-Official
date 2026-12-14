@@ -58,6 +58,15 @@ const EMBLEMS: Record<Exclude<ProfileId, 'main'>, ReactNode> = {
       <circle cx="15" cy="15" r="1.1" />
     </>
   ),
+  // open rulebook with a bookmark
+  rules: (
+    <>
+      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" />
+      <path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5" opacity="0.7" />
+      <path d="M9 7h7M9 11h7" opacity="0.8" />
+      <path d="M15 3v6l1.5-1.2L18 9V3" />
+    </>
+  ),
   // auction gavel and block
   auction: (
     <>

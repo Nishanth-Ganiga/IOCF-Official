@@ -1,0 +1,378 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
+import { RULE_COUNT, SECTIONS, scoreOver, type Rule, type Section } from '../data/rulebook';
+import type { ProfileId } from '../data/portfolio';
+import { useSmoothScroll } from '../hooks/smoothScroll';
+import { EASE } from './fx';
+import { IocfHeader } from './IocfHome';
+import SiteFooter from './SiteFooter';
+
+const GOLD = '#c9a24b';
+const GREEN = '#3fae7a';
+const ROUTE = '#/rules';
+
+/** The Rules profile: a tile for the Basic IOCF Online Cricket Rules, which opens the whole rulebook. */
+type Page = 'home' | 'basic';
+const readPage = (): Page => (window.location.hash.startsWith(`${ROUTE}/basic`) ? 'basic' : 'home');
+const go = (page: Page) => {
+  window.location.hash = page === 'basic' ? `${ROUTE}/basic` : ROUTE;
+};
+
+export default function IocfRules({ profileId, onSwitch }: { profileId: ProfileId; onSwitch: (id: ProfileId) => void }) {
+  const { scrollTo } = useSmoothScroll();
+  const [page, setPage] = useState<Page>(readPage);
+  useEffect(() => {
+    const on = () => setPage(readPage());
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  useEffect(() => {
+    scrollTo(0, { offset: 0 });
+  }, [page, scrollTo]);
+  const links = [{ id: 'top', label: 'Rules' }];
+  return (
+    <>
+      <IocfHeader profileId={profileId} onSwitch={onSwitch} go={() => (page === 'basic' ? go('home') : scrollTo(0, { offset: 0 }))} links={links} searchable={links} />
+      <main className="min-h-[100svh]">{page === 'basic' ? <Basic /> : <Home />}<SiteFooter /></main>
+    </>
+  );
+}
+
+/* ---------- animated pieces ---------- */
+
+/** Digits 0-6 drifting upwards behind the heading (still when the visitor prefers reduced motion). */
+function DigitRain() {
+  const calm = useReducedMotion();
+  const digits = useMemo(() => Array.from({ length: 26 }, (_, i) => ({ d: (i * 5 + 3) % 7, x: (i * 37) % 100, size: 14 + ((i * 11) % 26), delay: (i % 9) * 0.7, dur: 9 + ((i * 3) % 8) })), []);
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+      {digits.map((n, i) => (
+        <motion.span
+          key={i}
+          className="absolute font-display"
+          style={{ left: `${n.x}%`, bottom: '-10%', fontSize: n.size, color: i % 4 === 0 ? GOLD : GREEN, opacity: 0.16 }}
+          animate={calm ? undefined : { y: ['0vh', '-120vh'], opacity: [0, 0.22, 0] }}
+          transition={{ duration: n.dur, delay: n.delay, repeat: Infinity, ease: 'linear' }}
+        >
+          {n.d}
+        </motion.span>
+      ))}
+    </div>
+  );
+}
+
+function Counter({ to }: { to: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const seen = useInView(ref, { once: true });
+  const calm = useReducedMotion();
+  const [n, setN] = useState(calm ? to : 0);
+  useEffect(() => {
+    if (!seen || calm) return void setN(to);
+    let f = 0;
+    const id = window.setInterval(() => {
+      f += 1;
+      setN(Math.min(to, Math.round((to * f) / 24)));
+      if (f >= 24) window.clearInterval(id);
+    }, 30);
+    return () => window.clearInterval(id);
+  }, [seen, calm, to]);
+  return <span ref={ref}>{n}</span>;
+}
+
+/* ---------- the profile's home ---------- */
+
+function Home() {
+  return (
+    <>
+      <section id="top" className="relative overflow-hidden">
+        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(55%_60%_at_20%_40%,rgba(63,174,122,0.28),transparent_70%)]" />
+        <DigitRain />
+        <div className="gutter relative z-[2] pb-10 pt-28">
+          <motion.p initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }} className="text-[11px] font-semibold tracking-[0.3em]" style={{ color: GOLD }}>
+            INTERNATIONAL ONLINE CRICKET FEDERATION
+          </motion.p>
+          <motion.h1 initial={{ opacity: 0, y: 26, filter: 'blur(8px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} transition={{ duration: 0.9, ease: EASE, delay: 0.1 }} className="mt-3 font-display text-[clamp(2.6rem,8vw,6rem)] leading-[0.9] tracking-wide text-bone">
+            RULES
+          </motion.h1>
+          <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5, duration: 0.8 }} className="mt-4 max-w-2xl text-[15px] leading-relaxed text-mist">
+            The official rulebook of IOCF online cricket: how a ball is bowled and batted with numbers, what the umpire must do, and what happens when a rule is broken.
+          </motion.p>
+        </div>
+      </section>
+      <section aria-label="Rulebooks" className="gutter pb-20">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <motion.li initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.7, ease: EASE }}>
+            <motion.button type="button" onClick={() => go('basic')} whileHover={{ y: -6, scale: 1.015 }} whileTap={{ scale: 0.98 }} className="group relative flex h-full w-full flex-col items-start gap-3 overflow-hidden rounded-2xl border border-white/10 bg-ink-2 p-6 text-left transition-colors hover:border-[#c9a24b]/70">
+              <span aria-hidden className="pointer-events-none absolute -right-6 -top-8 font-display text-[9rem] leading-none text-white/[0.04] transition duration-500 group-hover:rotate-6 group-hover:text-[#c9a24b]/10">6</span>
+              <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>2027 EDITION</span>
+              <span className="font-display text-2xl leading-tight tracking-wide text-bone">BASIC IOCF ONLINE CRICKET RULES</span>
+              <span className="text-sm leading-relaxed text-mist">Gameplay, bowling and batting submissions, warnings, timing, umpiring, walkovers and fair play. {RULE_COUNT} rule groups in {SECTIONS.length} sections, with a live over simulator.</span>
+              <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>OPEN THE RULEBOOK →</span>
+            </motion.button>
+          </motion.li>
+        </ul>
+      </section>
+    </>
+  );
+}
+
+/* ---------- the rulebook ---------- */
+
+type Cell = 'idle' | 'scan' | 'safe' | 'out' | 'ran';
+const CELL_STYLE: Record<Cell, { bg: string; border: string; color: string }> = {
+  idle: { bg: 'rgba(255,255,255,0.04)', border: 'rgba(255,255,255,0.14)', color: '#e8e6e1' },
+  scan: { bg: 'rgba(201,162,75,0.28)', border: GOLD, color: '#fff' },
+  ran: { bg: 'rgba(63,174,122,0.18)', border: GREEN, color: '#e8e6e1' },
+  safe: { bg: 'rgba(143,180,255,0.22)', border: '#8fb4ff', color: '#e8e6e1' },
+  out: { bg: 'rgba(217,83,79,0.45)', border: '#d9534f', color: '#fff' },
+};
+
+/** Try an over: the digits are compared place by place, one at a time, exactly as the rules say. */
+function Simulator() {
+  const calm = useReducedMotion();
+  const [bowl, setBowl] = useState('245631');
+  const [bat, setBat] = useState('165246');
+  const [step, setStep] = useState(-1); // -1 = not played, 0-5 = comparing that place, 6 = done
+  const timer = useRef<number>();
+  const clean = (t: string) => t.replace(/[^0-6]/g, '').slice(0, 6);
+  const ok = bowl.length === 6 && bat.length === 6;
+  const b = [...bowl].map(Number);
+  const a = [...bat].map(Number);
+  const result = ok ? scoreOver(b, a) : null;
+  const stopAt = result?.outOn ?? 6; // the place the over ends at
+
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const play = () => {
+    if (!ok) return;
+    window.clearTimeout(timer.current);
+    if (calm) return setStep(6);
+    let s = 0;
+    setStep(0);
+    const tick = () => {
+      s += 1;
+      if (s >= stopAt) return setStep(6);
+      setStep(s);
+      timer.current = window.setTimeout(tick, 650);
+    };
+    timer.current = window.setTimeout(tick, 650);
+  };
+  const random = () => {
+    const rnd = () => Array.from({ length: 6 }, () => Math.floor(Math.random() * 7)).join('');
+    setBowl(rnd());
+    setBat(rnd());
+    setStep(-1);
+  };
+  const cellState = (i: number): Cell => {
+    if (step === -1 || !result) return 'idle';
+    const reached = step === 6 ? i < stopAt : i <= step;
+    if (!reached) return 'idle';
+    const match = b[i] === a[i];
+    if (match && b[i] !== 0) return step === 6 || i < step ? 'out' : 'scan';
+    if (match) return 'safe';
+    return step === 6 || i < step ? 'ran' : 'scan';
+  };
+  const input = 'w-40 rounded-lg border border-white/15 bg-ink px-3 py-2.5 text-center font-display text-2xl tracking-[0.4em] text-bone outline-none focus:border-[#c9a24b]';
+
+  return (
+    <section aria-label="Try an over" className="rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
+      <h2 className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>TRY AN OVER</h2>
+      <p className="mt-1 text-sm text-mist">Type the bowler's six digits and the batsman's six digits (0 to 6), then press Play. The first place where they match on a 1 to 6 is a wicket; 0 against 0 is a safe ball.</p>
+      <div className="mt-4 flex flex-wrap items-end gap-4">
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">BOWLER<input inputMode="numeric" value={bowl} onChange={(e) => { setBowl(clean(e.target.value)); setStep(-1); }} aria-label="Bowler's six digits" className={`${input} mt-1.5 block`} /></label>
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">BATSMAN<input inputMode="numeric" value={bat} onChange={(e) => { setBat(clean(e.target.value)); setStep(-1); }} aria-label="Batsman's six digits" className={`${input} mt-1.5 block`} /></label>
+        <motion.button type="button" whileTap={{ scale: 0.95 }} disabled={!ok} onClick={play} className="rounded-lg px-6 py-3 text-xs font-bold tracking-[0.2em] text-ink disabled:opacity-40" style={{ background: GOLD }}>PLAY THE OVER</motion.button>
+        <button type="button" onClick={random} className="rounded-lg border border-white/25 px-5 py-3 text-xs font-bold tracking-[0.2em] text-bone transition hover:border-white/60">RANDOM</button>
+      </div>
+      {!ok && <p className="mt-2 text-xs text-[#e9b44c]">Each line needs exactly six digits from 0 to 6.</p>}
+
+      <div className="mt-5 grid grid-cols-6 gap-2 sm:gap-3" role="img" aria-label="The six places of the over">
+        {Array.from({ length: 6 }, (_, i) => {
+          const st = CELL_STYLE[cellState(i)];
+          return (
+            <motion.div key={i} animate={{ backgroundColor: st.bg, borderColor: st.border, scale: cellState(i) === 'out' ? [1, 1.18, 1] : 1 }} transition={{ duration: 0.4 }} className="rounded-xl border p-2 text-center sm:p-3" style={{ color: st.color }}>
+              <p className="text-[9px] font-semibold tracking-[0.14em] text-smoke">BALL {i + 1}</p>
+              <p className="mt-1 font-display text-2xl sm:text-3xl">{ok ? b[i] : '·'}</p>
+              <p className="text-[9px] text-smoke">bowl</p>
+              <p className="mt-1 font-display text-2xl sm:text-3xl" style={{ color: GOLD }}>{ok ? a[i] : '·'}</p>
+              <p className="text-[9px] text-smoke">bat</p>
+            </motion.div>
+          );
+        })}
+      </div>
+      <div aria-live="polite" className="mt-4 min-h-[3.2rem]">
+        <AnimatePresence mode="wait">
+          {step === 6 && result && (
+            <motion.p key="done" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="font-display text-2xl tracking-wide" style={{ color: result.outOn ? '#ff7b72' : GREEN }}>
+              {result.outOn ? `OUT on ball ${result.outOn} — ${result.runs} run${result.runs === 1 ? '' : 's'} kept` : `NOT OUT — ${result.runs} runs`}
+            </motion.p>
+          )}
+          {step >= 0 && step < 6 && <motion.p key="run" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-sm text-mist">Comparing ball {step + 1}…</motion.p>}
+        </AnimatePresence>
+      </div>
+    </section>
+  );
+}
+
+/** W1 as two steps: the first violation is a warning, the second makes the player injured. */
+function Ladder() {
+  const steps = [
+    { n: '1st', t: 'Official warning', c: '#e9b44c', d: 'B3, B4, BA3 or BA4' },
+    { n: '2nd', t: 'INJURED', c: '#d9534f', d: 'out of the whole match, as batsman and bowler' },
+  ];
+  return (
+    <div className="mt-4 flex flex-wrap items-stretch gap-3">
+      {steps.map((s, i) => (
+        <motion.div key={s.n} initial={{ opacity: 0, x: -24 }} whileInView={{ opacity: 1, x: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.25, duration: 0.5, ease: EASE }} className="flex items-center gap-3">
+          <div className="rounded-xl border px-4 py-3" style={{ borderColor: s.c, background: `${s.c}1a` }}>
+            <p className="text-[10px] font-semibold tracking-[0.2em]" style={{ color: s.c }}>{s.n} VIOLATION</p>
+            <p className="font-display text-xl text-bone">{s.t}</p>
+            <p className="text-[11px] text-smoke">{s.d}</p>
+          </div>
+          {i === 0 && <motion.span animate={{ x: [0, 6, 0] }} transition={{ repeat: Infinity, duration: 1.4 }} className="text-2xl text-smoke" aria-hidden>→</motion.span>}
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+function RunsTable({ rows }: { rows: { balls: number; runs: number }[] }) {
+  return (
+    <div className="mt-4 space-y-2" role="table" aria-label="Runs awarded when the bowler is late">
+      {rows.map((r, i) => (
+        <div key={r.balls} role="row" className="flex items-center gap-3 text-sm">
+          <span className="w-20 shrink-0 text-mist">{r.balls} ball{r.balls === 1 ? '' : 's'}</span>
+          <div className="h-3 flex-1 overflow-hidden rounded-full bg-white/10">
+            <motion.div initial={{ width: 0 }} whileInView={{ width: `${(r.runs / 36) * 100}%` }} viewport={{ once: true }} transition={{ delay: i * 0.08, duration: 0.8, ease: EASE }} className="h-full rounded-full" style={{ background: `linear-gradient(90deg, ${GREEN}, ${GOLD})` }} />
+          </div>
+          <span className="w-20 shrink-0 text-right font-display text-lg text-bone">{r.runs} runs</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const TONE: Record<string, string> = { W: '#e9b44c', B: '#8fb4ff', T: '#ff9f6e', U: '#c79bff', E: '#f08fb4', L: '#6fcf8e' };
+const toneOf = (code?: string) => (code ? (code.startsWith('BA') ? '#7bd3e0' : TONE[code[0]] ?? GOLD) : GOLD);
+
+function RuleCard({ rule, open, toggle, index }: { rule: Rule; open: boolean; toggle: () => void; index: number }) {
+  const c = toneOf(rule.code);
+  return (
+    <motion.li initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-40px' }} transition={{ duration: 0.5, ease: EASE, delay: Math.min(index, 4) * 0.05 }} className="overflow-hidden rounded-xl border bg-black/30" style={{ borderColor: open ? `${c}99` : 'rgba(255,255,255,0.1)' }}>
+      <button type="button" aria-expanded={open} onClick={toggle} className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.03]">
+        {rule.code && <span className="shrink-0 rounded-md border px-2 py-0.5 font-display text-sm tracking-wider" style={{ borderColor: c, color: c, background: `${c}18` }}>{rule.code}</span>}
+        <span className="flex-1 text-sm font-semibold text-bone sm:text-base">{rule.title}</span>
+        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ duration: 0.3 }} className="text-mist" aria-hidden>▾</motion.span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.35, ease: EASE }} className="overflow-hidden">
+            <div className="border-t border-white/10 px-4 pb-4 pt-3">
+              {rule.code === 'W1' && <Ladder />}
+              <ol className="mt-3 space-y-1.5">
+                {rule.points.map((p, i) => (
+                  <motion.li key={i} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(i, 12) * 0.03 }} className="flex gap-3 text-sm leading-relaxed text-bone/90">
+                    <span className="mt-0.5 w-5 shrink-0 text-right font-display text-sm" style={{ color: c }}>{i + 1}.</span>
+                    <span>{p}</span>
+                  </motion.li>
+                ))}
+              </ol>
+              {rule.runsTable && <RunsTable rows={rule.runsTable} />}
+              {rule.examples?.map((e) => (
+                <motion.div key={e.label} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }} className="mt-3 rounded-lg border border-dashed border-white/20 bg-white/[0.03] px-3 py-2.5">
+                  <p className="text-[10px] font-semibold tracking-[0.2em]" style={{ color: c }}>{e.label.toUpperCase()}</p>
+                  {e.lines.map((l) => <p key={l} className="font-mono text-[13px] text-mist">{l}</p>)}
+                </motion.div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.li>
+  );
+}
+
+function Basic() {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [active, setActive] = useState(SECTIONS[0].id);
+  const { scrollTo } = useSmoothScroll();
+  const q = query.trim().toLowerCase();
+  const ruleKey = (s: Section, i: number) => `${s.id}-${i}`;
+
+  const shown = useMemo(
+    () => SECTIONS.map((s) => ({ s, rules: s.rules.map((r, i) => ({ r, i })).filter(({ r }) => !q || [r.code, r.title, ...r.points, ...(r.examples ?? []).flatMap((e) => e.lines)].join(' ').toLowerCase().includes(q)) })).filter((x) => x.rules.length),
+    [q],
+  );
+  // the section being read lights up in the quick menu
+  useEffect(() => {
+    const obs = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setActive(e.target.id.replace('rules-', ''))), { rootMargin: '-35% 0px -55% 0px' });
+    SECTIONS.forEach((s) => { const el = document.getElementById(`rules-${s.id}`); if (el) obs.observe(el); });
+    return () => obs.disconnect();
+  }, [shown.length]);
+
+  const toggle = (k: string) => setOpen((o) => { const n = new Set(o); n.has(k) ? n.delete(k) : n.add(k); return n; });
+  const allKeys = SECTIONS.flatMap((s) => s.rules.map((_, i) => ruleKey(s, i)));
+  const jump = (id: string) => { const el = document.getElementById(`rules-${id}`); if (el) scrollTo(el.getBoundingClientRect().top + window.scrollY - 150, { offset: 0 }); };
+
+  return (
+    <>
+      <section className="relative overflow-hidden">
+        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(55%_60%_at_20%_40%,rgba(63,174,122,0.28),transparent_70%)]" />
+        <DigitRain />
+        <div className="gutter relative z-[2] pb-8 pt-28">
+          <button type="button" onClick={() => go('home')} className="text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← RULES</button>
+          <motion.p initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="mt-4 text-[11px] font-semibold tracking-[0.3em]" style={{ color: GOLD }}>IOCF 2.0 · 2027 EDITION</motion.p>
+          <h1 className="mt-2 font-display text-[clamp(2.1rem,6vw,4.4rem)] leading-[0.95] tracking-wide text-bone" aria-label="Basic IOCF Online Cricket Rules">
+            {'BASIC IOCF ONLINE CRICKET RULES'.split(' ').map((w, i) => (
+              <motion.span key={i} initial={{ opacity: 0, y: 28, filter: 'blur(6px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} transition={{ delay: 0.1 + i * 0.12, duration: 0.7, ease: EASE }} className="mr-[0.3em] inline-block">{w}</motion.span>
+            ))}
+          </h1>
+          <p className="mt-3 text-sm tracking-[0.2em] text-mist">FAIR PLAY • TRANSPARENCY • INTEGRITY • RESPECT</p>
+          <dl className="mt-6 grid max-w-xl grid-cols-3 gap-4">
+            {[[SECTIONS.length, 'Sections'], [RULE_COUNT, 'Rule groups'], [6, 'Digits per over']].map(([n, l]) => (
+              <div key={l as string}><dd className="font-display text-4xl" style={{ color: GOLD }}><Counter to={n as number} /></dd><dt className="text-[11px] tracking-[0.14em] text-smoke">{(l as string).toUpperCase()}</dt></div>
+            ))}
+          </dl>
+        </div>
+      </section>
+
+      <div className="gutter pb-20">
+        <Simulator />
+
+        <div className="sticky top-16 z-40 -mx-1 mt-8 rounded-xl border border-white/10 bg-ink/90 px-3 py-3 backdrop-blur-md md:top-[72px]">
+          <div className="flex flex-wrap items-center gap-3">
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search a rule, a code (B3) or a word" aria-label="Search the rules" className="w-full rounded-lg border border-white/15 bg-ink px-3 py-2 text-sm text-bone outline-none focus:border-[#c9a24b] sm:w-72" />
+            <button type="button" onClick={() => setOpen(new Set(allKeys))} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-bone">EXPAND ALL</button>
+            <button type="button" onClick={() => setOpen(new Set())} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-bone">COLLAPSE ALL</button>
+          </div>
+          <nav aria-label="Sections" className="mt-2 flex gap-2 overflow-x-auto pb-1">
+            {SECTIONS.map((s) => (
+              <button key={s.id} type="button" onClick={() => jump(s.id)} className="relative shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold tracking-[0.1em] transition" style={active === s.id ? { borderColor: GOLD, color: '#0b0b0f', background: GOLD } : { borderColor: 'rgba(255,255,255,0.15)', color: '#c9c8d0' }}>
+                {s.num}. {s.title.toUpperCase()}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        {!shown.length && <p className="mt-8 rounded-2xl border border-white/10 bg-ink-2 p-6 text-center text-sm text-mist">No rule matches “{query}”.</p>}
+        <div className="mt-8 space-y-10">
+          {shown.map(({ s, rules }) => (
+            <motion.section key={s.id} id={`rules-${s.id}`} initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true, margin: '-60px' }} className="scroll-mt-40">
+              <div className="flex items-end gap-4">
+                <motion.span initial={{ scale: 0.4, opacity: 0 }} whileInView={{ scale: 1, opacity: 1 }} viewport={{ once: true }} transition={{ type: 'spring', stiffness: 220, damping: 14 }} className="font-display text-6xl leading-none" style={{ color: GOLD }}>{String(s.num).padStart(2, '0')}</motion.span>
+                <div>
+                  <h2 className="font-display text-2xl tracking-wide text-bone sm:text-3xl">{s.title.toUpperCase()}</h2>
+                  <p className="text-sm text-mist">{s.blurb}</p>
+                </div>
+              </div>
+              <motion.div initial={{ scaleX: 0 }} whileInView={{ scaleX: 1 }} viewport={{ once: true }} transition={{ duration: 0.8, ease: EASE }} style={{ originX: 0, background: `linear-gradient(90deg, ${GOLD}, transparent)` }} className="mt-3 h-px" />
+              <ul className="mt-4 space-y-3">
+                {rules.map(({ r, i }, idx) => <RuleCard key={ruleKey(s, i)} rule={r} index={idx} open={Boolean(q) || open.has(ruleKey(s, i))} toggle={() => toggle(ruleKey(s, i))} />)}
+              </ul>
+            </motion.section>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}

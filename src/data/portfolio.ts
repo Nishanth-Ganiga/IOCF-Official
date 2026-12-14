@@ -563,7 +563,7 @@ export const introSlides: IntroSlide[] = [
   },
 ];
 
-export type ProfileId = 'main' | 'chairman' | 'player' | 'umpire' | 'leagues' | 'tournaments' | 'command-center' | 'board' | 'rankings' | 'fun' | 'auction';
+export type ProfileId = 'main' | 'chairman' | 'player' | 'umpire' | 'leagues' | 'tournaments' | 'command-center' | 'board' | 'rankings' | 'fun' | 'auction' | 'rules';
 export type SectionId = 'about' | 'journey' | 'originals' | 'picks' | 'skills' | 'moments' | 'story';
 
 import { COMMAND_CENTER_ENABLED } from './features';
@@ -636,6 +636,13 @@ const allProfiles: {
     name: 'Unlimited Fun',
     blurb: 'Games, quizzes & duels made from real IOCF data',
     color: '#0f5c6e',
+    order: ['about', 'journey', 'originals', 'picks', 'skills', 'moments', 'story'],
+  },
+  {
+    id: 'rules',
+    name: 'Rules',
+    blurb: 'The official rulebook of IOCF online cricket',
+    color: '#1f5a43',
     order: ['about', 'journey', 'originals', 'picks', 'skills', 'moments', 'story'],
   },
   {

@@ -293,7 +293,7 @@ export default function HowToPlay() {
             <h3 className="text-[11px] font-semibold tracking-[0.24em] text-[#c9a24b]">THE RULES</h3>
             <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-mist">
               <li>An over is six digits, each from <b className="text-bone">0 to 6</b> — the runs of that ball.</li>
-              <li>The batsman’s digits and the bowler’s digits are compared place by place. The first place where they are the <b className="text-bone">same digit</b> is where the batsman is out.</li>
+              <li>The batsman’s digits and the bowler’s digits are compared place by place. The first place where they are the <b className="text-bone">same digit</b> is where the batsman is out (a 0 against a 0 is a safe ball, not a wicket).</li>
               <li>The runs are the batsman’s digits <b className="text-bone">before</b> that ball. If nothing matches, all six count.</li>
               <li>
                 Example: bowler <b className="text-bone">123652</b>, batsman <b className="text-bone">634251</b> → the 5th digits match, so he is out on the 5th ball, and 6 + 3 + 4 + 2 = <b className="text-bone">15 runs</b>.
