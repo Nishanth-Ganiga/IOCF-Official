@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
-import { RULE_COUNT, SECTIONS, T20_SECTIONS, basicFix, powerPlay, scoreOver, type Rule, type Section } from '../data/rulebook';
+import { ODI_PHASES, ODI_SECTIONS, RULE_COUNT, SECTIONS, T20_SECTIONS, basicFix, odiCheck, powerPlay, scoreOver, type OdiPhase, type Rule, type Section } from '../data/rulebook';
 import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import { EASE } from './fx';
@@ -12,8 +12,8 @@ const GREEN = '#3fae7a';
 const ROUTE = '#/rules';
 
 /** The Rules profile: a tile for the Basic IOCF Online Cricket Rules, which opens the whole rulebook. */
-type Page = 'home' | 'basic' | 't20';
-const readPage = (): Page => (window.location.hash.startsWith(`${ROUTE}/t20`) ? 't20' : window.location.hash.startsWith(`${ROUTE}/basic`) ? 'basic' : 'home');
+type Page = 'home' | 'basic' | 't20' | 'odi';
+const readPage = (): Page => (window.location.hash.startsWith(`${ROUTE}/odi`) ? 'odi' : window.location.hash.startsWith(`${ROUTE}/t20`) ? 't20' : window.location.hash.startsWith(`${ROUTE}/basic`) ? 'basic' : 'home');
 const go = (page: Page) => {
   window.location.hash = page === 'home' ? ROUTE : `${ROUTE}/${page}`;
 };
@@ -33,7 +33,7 @@ export default function IocfRules({ profileId, onSwitch }: { profileId: ProfileI
   return (
     <>
       <IocfHeader profileId={profileId} onSwitch={onSwitch} go={() => (page !== 'home' ? go('home') : scrollTo(0, { offset: 0 }))} links={links} searchable={links} />
-      <main className="min-h-[100svh]">{page === 'basic' ? <Basic /> : page === 't20' ? <T20 /> : <Home />}<SiteFooter /></main>
+      <main className="min-h-[100svh]">{page === 'basic' ? <Basic /> : page === 't20' ? <T20 /> : page === 'odi' ? <Odi /> : <Home />}<SiteFooter /></main>
     </>
   );
 }
@@ -117,6 +117,15 @@ function Home() {
               <span className="font-display text-2xl leading-tight tracking-wide text-bone">IOCF T20 RULES</span>
               <span className="text-sm leading-relaxed text-mist">The T20 format: 20 overs, 10 wickets, the 6-over Power Play with its two zeros, the order of corrections and the 4-over limit per bowler. Try the Power Play correction live.</span>
               <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>OPEN THE T20 RULES →</span>
+            </motion.button>
+          </motion.li>
+          <motion.li initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.65, duration: 0.7, ease: EASE }}>
+            <motion.button type="button" onClick={() => go('odi')} whileHover={{ y: -6, scale: 1.015 }} whileTap={{ scale: 0.98 }} className="group relative flex h-full w-full flex-col items-start gap-3 overflow-hidden rounded-2xl border border-white/10 bg-ink-2 p-6 text-left transition-colors hover:border-[#c9a24b]/70">
+              <span aria-hidden className="pointer-events-none absolute -right-4 -top-8 font-display text-[8rem] leading-none text-white/[0.04] transition duration-500 group-hover:rotate-6 group-hover:text-[#c9a24b]/10">ODI</span>
+              <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>50 OVERS · FIVE PHASES</span>
+              <span className="font-display text-2xl leading-tight tracking-wide text-bone">IOCF ODI RULES</span>
+              <span className="text-sm leading-relaxed text-mist">The 50-over format: the Mandatory, Bowling and Batting Powerplays, normal and Death overs, the zero correction, carry-over, team changes and Retired Hurt. Check a sequence live.</span>
+              <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>OPEN THE ODI RULES →</span>
             </motion.button>
           </motion.li>
         </ul>
@@ -393,10 +402,106 @@ function PowerPlayDemo() {
   );
 }
 
+const PHASE_COLOR: Record<OdiPhase, string> = { mandatory: GOLD, bowlingPP: '#8fb4ff', battingPP: GREEN, normal: '#9a9aa6', death: '#d9534f' };
+const phaseOf = (over: number, bowlStart: number, batStart: number): OdiPhase =>
+  over <= 10 ? 'mandatory' : over >= 41 ? 'death' : over >= bowlStart && over < bowlStart + 5 ? 'bowlingPP' : over >= batStart && over < batStart + 5 ? 'battingPP' : 'normal';
+
+/** The 50 overs in their phases; the two Powerplays are chosen (each is 5 continuous overs inside its window) and light up. */
+function OdiTimeline() {
+  const [bowlStart, setBowlStart] = useState(13);
+  const [batStart, setBatStart] = useState(23);
+  const legend: [OdiPhase, string][] = [['mandatory', 'Mandatory Powerplay (1–10)'], ['bowlingPP', 'Bowling Powerplay (5 of 11–20)'], ['battingPP', 'Batting Powerplay (5 of 21–30)'], ['normal', 'Normal overs'], ['death', 'Death overs (41–50)']];
+  const sel = 'rounded-lg border border-white/15 bg-ink px-2.5 py-1.5 text-sm text-bone outline-none focus:border-[#c9a24b]';
+  return (
+    <section aria-label="The 50 overs" className="rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
+      <h2 className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>AN INNINGS, OVER BY OVER</h2>
+      <p className="mt-1 text-sm text-mist">Choose where each Powerplay starts: the fielding team picks 5 continuous overs inside Overs 11–20, the batting team 5 inside Overs 21–30.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-mist">
+        <label className="flex items-center gap-2">Bowling Powerplay starts at over <select value={bowlStart} onChange={(e) => setBowlStart(Number(e.target.value))} className={sel} aria-label="Bowling Powerplay start">{[11, 12, 13, 14, 15, 16].map((n) => <option key={n} value={n}>{n} (overs {n}–{n + 4})</option>)}</select></label>
+        <label className="flex items-center gap-2">Batting Powerplay starts at over <select value={batStart} onChange={(e) => setBatStart(Number(e.target.value))} className={sel} aria-label="Batting Powerplay start">{[21, 22, 23, 24, 25, 26].map((n) => <option key={n} value={n}>{n} (overs {n}–{n + 4})</option>)}</select></label>
+      </div>
+      <div className="mt-4 grid grid-cols-10 gap-1.5 sm:gap-2">
+        {Array.from({ length: 50 }, (_, i) => {
+          const over = i + 1;
+          const ph = phaseOf(over, bowlStart, batStart);
+          return (
+            <motion.div key={over} layout initial={{ opacity: 0, y: 14, scale: 0.8 }} whileInView={{ opacity: 1, y: 0, scale: 1 }} viewport={{ once: true }} transition={{ delay: i * 0.015, duration: 0.35, ease: EASE }} animate={{ backgroundColor: `${PHASE_COLOR[ph]}${ph === 'normal' ? '22' : '44'}`, borderColor: PHASE_COLOR[ph] }} className="rounded-lg border py-1.5 text-center" title={`Over ${over} · ${ODI_PHASES.find((p) => p.id === ph)!.label}`}>
+              <p className="font-display text-base text-bone sm:text-lg">{over}</p>
+            </motion.div>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-mist">
+        {legend.map(([id, l]) => <span key={id} className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-2.5 rounded border" style={{ borderColor: PHASE_COLOR[id], background: `${PHASE_COLOR[id]}55` }} /> {l}</span>)}
+      </div>
+    </section>
+  );
+}
+
+/** Type what a side sent in an ODI over: the Basic corrections, the phase's zero correction, then the zero limits. */
+function OdiCheckDemo() {
+  const calm = useReducedMotion();
+  const [phase, setPhase] = useState<OdiPhase>('mandatory');
+  const [side, setSide] = useState<'batsman' | 'bowler'>('batsman');
+  const [text, setText] = useState('123456');
+  const [step, setStep] = useState(3);
+  const timer = useRef<number>();
+  const r = odiCheck(phase, side, text);
+  const sent = [...text.padEnd(6, ' ').slice(0, 6)].map((c) => (c === ' ' ? '·' : c));
+  const hotBasic = r.afterBasic.map((d, i) => (sent[i] !== String(d) ? i : -1)).filter((i) => i >= 0);
+  const hotZero = r.official.map((d, i) => (d !== r.afterBasic[i] ? i : -1)).filter((i) => i >= 0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const run = () => {
+    window.clearTimeout(timer.current);
+    if (calm) return setStep(3);
+    setStep(0);
+    const next = (n: number) => { timer.current = window.setTimeout(() => { setStep(n); if (n < 3) next(n + 1); }, 800); };
+    next(1);
+  };
+  const row = (label: string, cells: string[], hot: number[], colour: string, visible: boolean) => (
+    <div className="flex items-center gap-3">
+      <p className="w-32 shrink-0 text-[10px] font-semibold tracking-[0.16em] text-smoke sm:w-44">{label}</p>
+      <div className="flex gap-1.5">
+        {cells.map((c, i) => (
+          <motion.span key={i} animate={{ opacity: visible ? 1 : 0.1, rotateX: visible && hot.includes(i) ? [90, 0] : 0, backgroundColor: hot.includes(i) && visible ? `${colour}55` : 'rgba(255,255,255,0.05)', borderColor: hot.includes(i) && visible ? colour : 'rgba(255,255,255,0.15)' }} transition={{ duration: 0.45 }} className="flex h-10 w-9 items-center justify-center rounded-lg border font-display text-xl text-bone sm:h-12 sm:w-11 sm:text-2xl">{c}</motion.span>
+        ))}
+      </div>
+    </div>
+  );
+  const sel = 'rounded-lg border border-white/15 bg-ink px-3 py-2.5 text-sm text-bone outline-none focus:border-[#c9a24b]';
+  return (
+    <section aria-label="Check a sequence" className="mt-6 rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
+      <h2 className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>CHECK A SEQUENCE</h2>
+      <p className="mt-1 text-sm text-mist">Pick the phase and the side, type what was sent (even a wrong one). The Basic corrections come first, then the phase's zero correction, then the zero limits.</p>
+      <div className="mt-4 flex flex-wrap items-end gap-4">
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">PHASE<select value={phase} onChange={(e) => { setPhase(e.target.value as OdiPhase); setStep(3); }} className={`${sel} mt-1.5 block`} aria-label="Phase of the innings">{ODI_PHASES.map((p) => <option key={p.id} value={p.id}>{p.label} · {p.overs}</option>)}</select></label>
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">SIDE<select value={side} onChange={(e) => { setSide(e.target.value as 'batsman' | 'bowler'); setStep(3); }} className={`${sel} mt-1.5 block`} aria-label="Batsman or bowler"><option value="batsman">Batsman</option><option value="bowler">Bowler</option></select></label>
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">SENT<input value={text} onChange={(e) => { setText(e.target.value.slice(0, 12)); setStep(3); }} aria-label="What was sent" className="mt-1.5 block w-44 rounded-lg border border-white/15 bg-ink px-3 py-2.5 text-center font-display text-2xl tracking-[0.3em] text-bone outline-none focus:border-[#c9a24b]" /></label>
+        <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={run} className="rounded-lg px-6 py-3 text-xs font-bold tracking-[0.2em] text-ink" style={{ background: GOLD }}>SHOW THE STEPS</motion.button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {['123456', '123450', '000001', '000000', '1234', '010203'].map((x) => <button key={x} type="button" onClick={() => { setText(x); setStep(3); }} className="rounded-md border border-white/20 px-2 py-1 font-mono text-xs text-mist transition hover:border-white/60 hover:text-bone">{x}</button>)}
+      </div>
+      <div className="mt-4 space-y-3">
+        {row('1 · SENT', sent, [], GOLD, true)}
+        {row('2 · AFTER BASIC RULES', r.afterBasic.map(String), hotBasic, '#8fb4ff', step >= 1)}
+        {row(r.quota ? `3 · ZERO CORRECTION (${r.quota})` : '3 · NO ZERO QUOTA', r.official.map(String), hotZero, '#ff9f6e', step >= 2)}
+      </div>
+      <motion.p key={`${phase}${side}${text}${step >= 3}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: step >= 3 ? 1 : 0, y: 0 }} aria-live="polite" className="mt-4 min-h-[1.5rem] font-display text-xl tracking-wide" style={{ color: r.tone === 'bad' ? '#ff7b72' : GREEN }}>
+        {step >= 3 ? `${r.official.join(' ')} — ${r.verdict}` : ''}
+      </motion.p>
+    </section>
+  );
+}
+
 type BookProps = { sections: Section[]; eyebrow: string; title: string; tagline: string; extras: React.ReactNode; stats: [number, string][] };
 
 function Basic() {
   return <Rulebook sections={SECTIONS} eyebrow="IOCF 2.0 · 2027 EDITION" title="BASIC IOCF ONLINE CRICKET RULES" tagline="FAIR PLAY • TRANSPARENCY • INTEGRITY • RESPECT" extras={<Simulator />} stats={[[SECTIONS.length, 'Sections'], [RULE_COUNT, 'Rule groups'], [6, 'Digits per over']]} />;
+}
+
+function Odi() {
+  return <Rulebook sections={ODI_SECTIONS} eyebrow="IOCF 2.0 · 2027 · ODI FORMAT" title="IOCF ODI RULES" tagline="50 OVERS • 10 WICKETS • FIVE PHASES" extras={<><OdiTimeline /><OdiCheckDemo /></>} stats={[[50, 'Overs'], [5, 'Phases'], [10, 'Overs per bowler']]} />;
 }
 
 function T20() {
