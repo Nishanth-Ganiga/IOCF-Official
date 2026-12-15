@@ -5,6 +5,10 @@
 // To bring one back, delete his line. A name that is only a spelling variant of a current player must NOT be here: give it an alias instead
 // (playerAliases.json). The sheet's placeholder rows ("Non Striker", "Dummy") are not handled here.
 export const REMOVED_PLAYERS = [
+  // taken off the squad after the Trade Window (December 2026): England's Dileep Kumar; Rahul (Scotland) is not on Scotland's list
+  ['Dileep Kumar', 'england'],
+  ['Dileep Kumar', 'papua-new-guinea'], // (his earlier matches for Papua New Guinea)
+  ['Rahul', 'scotland'],
   // Zimbabwe's squad is exactly its tab's 22 players + Chairman and CEO: these seven are not on it (none is Kumar Jyoti Deka, Nikita Das, Akash Duwara or Anurag Nath)
   ['Jyothishman Das', 'zimbabwe'],
   ['Hirak Jyoti Das', 'zimbabwe'],

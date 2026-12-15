@@ -1342,7 +1342,7 @@
  },
  {
   "name": "Alapan Das",
-  "board": "australia",
+  "board": "nepal",
   "aliases": [
    {
     "name": "Alaphan Das"
@@ -2455,7 +2455,8 @@
    {
     "name": "Hirak",
     "boards": [
-     "netherlands"
+     "netherlands",
+     "england"
     ]
    }
   ]
