@@ -116,8 +116,8 @@ export class MemoryStore {
     return true;
   }
   /** The Major League Cricket 2027 auction (see auction.sql): keyed rows { key, kind, data, updated_at, updated_by }. */
-  async auctionList() {
-    return (this.data.auction ??= []).map((x) => ({ ...x }));
+  async auctionList({ all = false } = {}) {
+    return (this.data.auction ??= []).filter((x) => all || x.kind !== 'trade-photo').map((x) => ({ ...x })); // (the new players' full pictures are left out unless `all`: read them one at a time with auctionGet)
   }
   async auctionGet(key) {
     const r = (this.data.auction ??= []).find((x) => x.key === key);
@@ -358,11 +358,11 @@ export class KeyedRest {
     return text ? JSON.parse(text) : null;
   }
   /** Every row. Supabase returns at most 1000 rows a request, so a long table is read page by page. */
-  async list(select = '*') {
+  async list(select = '*', extra = '') {
     const PAGE = 1000;
     const out = [];
     for (let offset = 0; ; offset += PAGE) {
-      const page = (await this.req('GET', `?select=${select}&order=key.asc&limit=${PAGE}&offset=${offset}`)) ?? [];
+      const page = (await this.req('GET', `?select=${select}&order=key.asc${extra}&limit=${PAGE}&offset=${offset}`)) ?? [];
       out.push(...page);
       if (page.length < PAGE) return out;
     }
@@ -416,7 +416,7 @@ export function keyedMethods(url, serviceKey, fetchImpl) {
     // putMany asks Supabase to return nothing: a backup row is the whole file, and sending it back would double the transfer
     backupsPut: (row) => backups.putMany([row]),
     backupsDelete: (key) => backups.delete(key),
-    auctionList: () => auction.list(),
+    auctionList: ({ all = false } = {}) => auction.list('*', all ? '' : '&kind=not.eq.trade-photo'), // (the new players' full pictures are left out unless `all`: read one at a time with auctionGet)
     auctionGet: (key) => auction.get(key),
     auctionPut: (row) => auction.put(row),
     auctionDelete: (key) => auction.delete(key),

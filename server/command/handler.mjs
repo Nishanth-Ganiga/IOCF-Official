@@ -77,6 +77,7 @@ import { franchiseAttention, handleFranchise } from './franchiseRoutes.mjs';
 import { directIncoming, directPendingAll } from './directRoutes.mjs';
 import { handleSeriesMatches, smKey } from './seriesMatches.mjs';
 import { istDay as istDayOf, matchesOn, validDate } from './todayMatches.mjs';
+import { withSquadChanges } from './squadOverlay.mjs';
 import { handleTrade, tradeAdminWaiting, tradeIncoming } from './tradeRoutes.mjs';
 const MLC_HOST = 'usa';
 import { leadersProblem, squadEntries, squadLimits, squadProblem } from '../../src/data/commandCenter/squads.mjs';
@@ -216,7 +217,12 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
 
   // ---- rank movement: every ranking is re-worked out at most every 10 minutes (when someone asks), and the new ranks are compared with the old
   let refreshing = null;
-  const loadRankInput = rankInput ?? (async () => (await import('./rankInput.mjs')).loadRankingInput({ store }));
+  const baseRankInput = rankInput ?? (async () => (await import('./rankInput.mjs')).loadRankingInput({ store }));
+  // the squads as the sheet has them, with the Trade Window's releases, new players and trades on top
+  const loadRankInput = async () => {
+    const input = await baseRankInput();
+    return { ...input, dataset: await withSquadChanges(input.dataset, store) };
+  };
   function refreshRankings() {
     refreshing ??= (async () => {
       try {
@@ -459,7 +465,10 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       // IOCF 2.0 Trade Window (15–20 December 2026): new players, trades between boards, releases (server/command/tradeRoutes.mjs)
       if ((a === 'admin' && b === 'trade') || (a === 'boards' && b && c === 'trade')) {
         const out = await handleTrade({ req, who, store, BOARDS, loadDataset, json, fail, audit, now, moduleOn: async (slug) => (await enabledModules(slug)).includes('trade-window') });
-        if (out) return out;
+        if (out) {
+          if (req.method !== 'GET') datasetCache = null; // a decision changes the squads: read them afresh
+          return out;
+        }
       }
 
       // Major League Cricket 2027 auction management: the IOCF administrator and the USA Board only (server/command/auctionRoutes.mjs)

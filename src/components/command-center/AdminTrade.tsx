@@ -75,7 +75,7 @@ export default function AdminTrade({ nav, tab }: { nav: Nav; tab?: string }) {
       {!data && !error && <p className="mt-6 text-sm text-smoke" aria-busy="true">Loading…</p>}
       {data && (
         <>
-          <div className="mt-4"><Note>{data.window.notice} {data.window.release} Boards cannot act outside these dates; you always can. Trade credits are recorded here: enter them in the IOCF sheet.</Note></div>
+          <div className="mt-4"><Note>{data.window.notice} {data.window.release} Boards cannot act outside these dates; you always can. Approved new players and releases and accepted trades update the squads on the site by themselves, and an accepted trade charges the buying board and pays the selling board (pending credits: enter them in the IOCF sheet and mark them as entered under Credits).</Note></div>
           <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Tile label="New players waiting" value={data.counts.signWaiting} color={GOLD} />
             <Tile label="Releases waiting" value={data.counts.releaseWaiting} />

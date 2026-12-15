@@ -5,6 +5,7 @@ import { productionStoreFromEnv } from './loginTable.mjs';
 const PREFIX = '/api/command';
 const MAX_BODY = 16 * 1024;
 const MAX_STATS_BODY = 1_000_000; // a statistics export uploaded by the administrator
+const MAX_IMAGE_BODY = 1_000_000; // a picture: a franchise team's logo, a new player's picture in the Trade Window
 
 function readBody(req, max = MAX_BODY) {
   // Vercel has usually parsed a JSON body already
@@ -48,7 +49,7 @@ export function commandCenterRequestListener({ store = productionStoreFromEnv(),
     let body = null;
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       try {
-        body = await readBody(req, path.startsWith('/admin/series-stats/') ? MAX_STATS_BODY : MAX_BODY);
+        body = await readBody(req, path.startsWith('/admin/series-stats/') ? MAX_STATS_BODY : /\/trade\/sign\/?$|\/franchise\/[^/]+\/teams\/\d+\/?$/.test(path) ? MAX_IMAGE_BODY : MAX_BODY);
       } catch {
         res.writeHead(400, { 'content-type': 'application/json' });
         return res.end(JSON.stringify({ error: { code: 'bad_request', message: 'Invalid request.' } }));

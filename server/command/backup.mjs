@@ -55,7 +55,7 @@ export async function collect({ store }) {
   await grab('series_meta', () => store.metaList());
   await grab('rank_state', () => store.rankList());
   await grab('stadiums', () => store.stadiumList());
-  await grab('auction', () => store.auctionList());
+  await grab('auction', () => store.auctionList({ all: true })); // (including the new players' full pictures)
   for (const t of PSP_TABLES) await grab(`psp_${t}`, () => store.pspList(t));
   return { tables, errors, skipped };
 }

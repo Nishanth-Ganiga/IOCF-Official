@@ -1171,6 +1171,16 @@ console.log('\n— Series Announcement —');
           check('the request goes to the other board, which sees it with a badge; nobody else can answer it; the requester cannot accept its own request', (await askF(1000)).status === 201 && (await sCall('GET', 'boards/india/dashboard', { cookie: k.ind })).body.tradeRequests === 1 && (await TW('GET', '', undefined, k.ind, 'india')).body.incoming === 1 && (await TW('GET', '', undefined, k.pak, 'india')).status === 403);
           const rq = (await TW('GET', '', undefined, k.ind, 'india')).body.requests.find((r) => r.type === 'from');
           check('Trade from: the other board accepts and the trade is successful; a request cannot be answered twice; the player is then not available again', rq.buyer === 'england' && rq.seller === 'india' && rq.credits === 1000 && (await TW('POST', `${rq.id}/accept`, undefined, k.eng)).status === 404 && (await TW('POST', `${rq.id}/accept`, undefined, k.pak, 'india')).status === 403 && (await TW('POST', `${rq.id}/accept`, undefined, k.ind, 'india')).status === 200 && (await TW('POST', `${rq.id}/reject`, undefined, k.ind, 'india')).status === 409 && (await askF(5000)).status === 400 && (await TW('GET', '', undefined, k.eng)).body.requests.find((r) => r.id === rq.id).status === 'accepted');
+          // the outcomes reach the squads and the credits
+          {
+            const names = async (c, b) => (await TW('GET', '', undefined, c, b)).body.roster.map((p) => p.name);
+            const credits = await sStore.creditsList();
+            const buy = credits.find((x) => x.id === `trade-${rq.id}-buy`);
+            const sell = credits.find((x) => x.id === `trade-${rq.id}-sell`);
+            check('an accepted trade moves the player to the buying board\'s squad (and off the selling board\'s), and the credits are charged and paid', (await names(k.eng, 'england')).includes(rq.playerName) && !(await names(k.ind, 'india')).includes(rq.playerName) && buy && buy.board === 'england' && buy.amount === -1000 && sell && sell.board === 'india' && sell.amount === 1000 && !buy.applied_at);
+            check('an approved new player joins his board\'s squad', (await names(k.eng, 'england')).includes('New Guy'));
+            check('a traded player\'s credits are moved once: the board\'s pending credits changed by exactly the trade credits', credits.filter((x) => x.id.startsWith(`trade-${rq.id}-`)).length === 2);
+          }
           // 3. Trade to Another Board
           const askT = (credits, player = mine[0], cookie = k.eng) => TW('POST', 'to', { board: 'india', player, credits }, cookie);
           check('Trade to Another Board: the player must be one of your own, and the credits 1,000 to 200,000', (await askT(500)).status === 400 && (await askT(3000, theirs[1])).status === 400 && (await askT(3000)).status === 201);
@@ -1187,6 +1197,7 @@ console.log('\n— Series Announcement —');
           check('a release is still accepted late on 18 December (India time)', (await TW('POST', 'release', { player: mine[2] }, k.eng)).status === 201);
           const relNew = (await sCall('GET', 'admin/trade', { cookie: k.adm })).body.requests.find((r) => r.type === 'release' && r.status === 'pending');
           check('a released player is shown to every board once the administrator approves it (not before), with the board that released him', (await TW('GET', '', undefined, k.ind, 'india')).body.released.length === 0 && (await sCall('POST', `admin/trade/${relNew.id}/approve`, { cookie: k.adm })).status === 200 && await (async () => { for (const [c, b] of [[k.ind, 'india'], [k.pak, 'pakistan'], [k.eng, 'england']]) { const r = (await TW('GET', '', undefined, c, b)).body.released; if (r.length !== 1 || r[0].playerName !== relNew.playerName || r[0].boardName !== 'England' || !r[0].releasedAt) return false; } return true; })());
+          check('an approved release takes the player off his board\'s squad', !(await TW('GET', '', undefined, k.eng)).body.roster.some((p) => p.name === relNew.playerName));
           k = await at('2026-12-18T18:45:00Z'); // 19 Dec 00:15 India time
           const lateRel = await TW('POST', 'release', { player: mine[3] }, k.eng);
           check('from 19 December a release is refused (the page says why), but trades are still open until the 20th, and the administrator is not blocked', lateRel.status === 403 && lateRel.body.error.code === 'release_closed' && (await TW('GET', '', undefined, k.eng)).body.window.release.open === false && (await TW('POST', 'to', { board: 'pakistan', player: mine[3], credits: 1500 }, k.eng)).status === 201 && (await TW('POST', 'release', { player: mine[4] }, k.adm)).status === 201);
@@ -1195,6 +1206,7 @@ console.log('\n— Series Announcement —');
           k = await at('2026-12-20T18:31:00Z'); // 21 Dec 00:01 India time
           const pk = (await TW('GET', '', undefined, k.pak, 'pakistan')).body.requests.find((r) => r.type === 'to' && r.status === 'pending');
           check('after 20 December everything is closed for boards: no new request, no answer to a waiting one; the administrator still can', (await TW('GET', '', undefined, k.eng)).body.canEdit === false && (await TW('POST', 'sign', { name: 'Late Guy', photo: IMG, thumb: IMG }, k.eng)).status === 403 && (await TW('POST', `${pk.id}/accept`, undefined, k.pak, 'pakistan')).status === 403 && (await TW('POST', 'sign', { name: 'Late Guy', photo: IMG, thumb: IMG }, k.adm)).status === 201);
+          check('removing an accepted trade puts the squads back and takes the credits back', (await sCall('DELETE', `admin/trade/${rq.id}`, { cookie: k.adm })).status === 200 && (await sStore.creditsList()).filter((x) => x.id.startsWith(`trade-${rq.id}-`)).length === 0 && !(await TW('GET', '', undefined, k.eng)).body.roster.some((p) => p.name === rq.playerName) && (await TW('GET', '', undefined, k.ind, 'india')).body.roster.some((p) => p.name === rq.playerName));
           check('the administrator can remove a request', (await sCall('DELETE', `admin/trade/${pk.id}`, { cookie: k.adm })).status === 200 && (await sCall('DELETE', `admin/trade/${pk.id}`, { cookie: k.adm })).status === 404 && (await sCall('DELETE', `admin/trade/${rq.id}`, { cookie: k.eng })).status === 403);
         }
         t0 = savedClock;

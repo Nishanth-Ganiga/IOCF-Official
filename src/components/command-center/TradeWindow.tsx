@@ -273,7 +273,7 @@ function Incoming({ theme, view, reload, onFlash }: { theme: BoardTheme; view: T
           return (
             <li key={r.id} className="rounded-xl border border-white/10 bg-black/40 p-4">
               <p className="text-sm text-bone"><b>{r.boardName}</b> {r.type === 'from' ? <>asks you for <b>{r.playerName}</b> and offers <b>{cr(r.credits)}</b> credits.</> : <>offers you <b>{r.playerName}</b> for <b>{cr(r.credits)}</b> credits.</>}</p>
-              <p className="mt-1 text-xs text-smoke">{buying ? `If you accept, you get ${r.playerName} and pay ${cr(r.credits)} credits to ${r.sellerName}.` : `If you accept, ${r.playerName} leaves for ${r.buyerName} and you receive ${cr(r.credits)} credits.`} Sent {stamp(r.createdAt)}.</p>
+              <p className="mt-1 text-xs text-smoke">{buying ? `If you accept, you get ${r.playerName} and pay ${cr(r.credits)} credits to ${r.sellerName}.` : `If you accept, ${r.playerName} leaves for ${r.buyerName} and you receive ${cr(r.credits)} credits.`} Sent {stamp(r.createdAt)}. Accepting moves the player between the two squads and the credits between the two boards straight away.</p>
               {rejecting === r.id ? (
                 <div className="mt-3 space-y-2">
                   <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Reason (optional)" aria-label="Reason for rejecting" className={field} />

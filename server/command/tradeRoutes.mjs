@@ -19,6 +19,9 @@ import { randomUUID } from 'node:crypto';
 import { MAX_PHOTO_CHARS, MAX_THUMB_CHARS, TRADE, creditsProblem, releaseNotice, releaseOpen, tradeNotice, tradeState } from '../../src/data/commandCenter/tradeWindow.mjs';
 import { rosterOf } from './pspRoutes.mjs';
 
+const photoKey = (id) => `tradephoto-${id}`;
+const creditId = (id, side) => `trade-${id}-${side}`;
+
 const clean = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const IMG = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -92,7 +95,9 @@ export async function handleTrade({ req, who, store, BOARDS, loadDataset, json, 
     if (c && !row) return fail(404, 'not_found', 'Request not found.');
     if (c && d === 'photo' && method === 'GET') {
       if (row.data.type !== 'sign') return fail(404, 'not_found', 'This request has no picture.');
-      return json(200, { photo: row.data.photo ?? null });
+      // the full picture is kept in its own row (so the lists of requests stay small); an older request may still hold it inline
+      const p = await store.auctionGet(photoKey(row.data.id)).catch(() => null);
+      return json(200, { photo: p?.data?.photo ?? row.data.photo ?? null });
     }
     if (c && (d === 'approve' || d === 'reject') && method === 'POST') {
       if (row.data.type !== 'sign' && row.data.type !== 'release') return fail(400, 'invalid', 'A trade is accepted or rejected by the board it was sent to.');
@@ -103,6 +108,16 @@ export async function handleTrade({ req, who, store, BOARDS, loadDataset, json, 
       return json(200, { ok: true });
     }
     if (c && !d && method === 'DELETE') {
+      // an accepted trade moved credits: take them back (an adjustment not yet entered in the sheet is deleted; one already entered is reversed)
+      if (row.data.status === 'accepted') {
+        for (const side of ['buy', 'sell']) {
+          const adj = (await store.creditsList().catch(() => [])).find((x) => x.id === creditId(row.data.id, side));
+          if (!adj) continue;
+          if (!adj.applied_at) await store.creditsDelete(adj.id);
+          else await store.creditsInsert({ id: creditId(row.data.id, `${side}-reversal`), board: adj.board, amount: -adj.amount, reason: `Reversal: ${adj.reason}`.slice(0, 120), created_by: who.username, created_at: t });
+        }
+      }
+      await store.auctionDelete(photoKey(row.data.id)).catch(() => undefined);
       await store.auctionDelete(row.key);
       await audit('trade_removed', who, row.data.id, req, { type: row.data.type, board: nameOf(row.data.board), player: row.data.playerName, status: row.data.status });
       return json(200, { ok: true });
@@ -164,7 +179,8 @@ export async function handleTrade({ req, who, store, BOARDS, loadDataset, json, 
     if (photo.length > MAX_PHOTO_CHARS) return fail(400, 'invalid', 'The picture is too large: choose a smaller image.');
     if (!IMG.test(thumb) || thumb.length > MAX_THUMB_CHARS) return fail(400, 'invalid', 'The picture could not be prepared. Please choose it again.');
     if (rows.some((r) => r.data.type === 'sign' && r.data.board === board.slug && norm(r.data.playerName) === norm(name) && ['pending', 'approved'].includes(r.data.status))) return fail(409, 'duplicate', `${name} has already been sent for approval.`);
-    const id = await save({ type: 'sign', playerName: name, photo, thumb });
+    const id = await save({ type: 'sign', playerName: name, thumb });
+    await store.auctionPut({ key: photoKey(id), kind: 'trade-photo', data: { id, photo }, updated_at: t, updated_by: who.username });
     await audit('trade_requested', who, id, req, { type: 'sign', player: name, board: board.name, ...byAdmin });
     return json(201, { ok: true });
   }
@@ -208,6 +224,14 @@ export async function handleTrade({ req, who, store, BOARDS, loadDataset, json, 
     if (row.data.status !== 'pending') return fail(409, 'decided', 'This request has already been answered.');
     const reason = e === 'reject' ? clean(req.body?.reason, 300) || null : null;
     await store.auctionPut({ ...row, data: { ...row.data, status: e === 'accept' ? 'accepted' : 'rejected', decidedAt: t, decidedBy: who.username, reason }, updated_at: t, updated_by: who.username });
+    // an accepted trade moves the trade credits: the buying board is charged, the selling board is paid (pending adjustments until the administrator enters them in the sheet)
+    if (e === 'accept') {
+      const have = new Set((await store.creditsList().catch(() => [])).map((x) => x.id));
+      const text = `Trade Window: ${row.data.playerName} from ${nameOf(row.data.seller)} to ${nameOf(row.data.buyer)}`;
+      for (const [side, boardSlug, amount, how] of [['buy', row.data.buyer, -row.data.credits, 'bought'], ['sell', row.data.seller, row.data.credits, 'sold']]) {
+        if (!have.has(creditId(row.data.id, side))) await store.creditsInsert({ id: creditId(row.data.id, side), board: boardSlug, amount, reason: `${how === 'bought' ? 'Bought' : 'Sold'}: ${text}`.slice(0, 120), created_by: who.username, created_at: t });
+      }
+    }
     await audit(e === 'accept' ? 'trade_accepted' : 'trade_rejected', who, row.data.id, req, { player: row.data.playerName, from: nameOf(row.data.board), to: board.name, credits: row.data.credits, ...byAdmin });
     return json(200, { ok: true });
   }

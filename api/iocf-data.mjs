@@ -6,13 +6,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildFromSource, loadConfig } from '../scripts/sync/sheet.mjs';
 import { withRankHistory } from '../scripts/sync/history.mjs';
+import { productionStoreFromEnv } from '../server/command/loginTable.mjs';
+import { withSquadChanges } from '../server/command/squadOverlay.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export default async function handler(req, res) {
   try {
     const cfg = loadConfig(root);
-    const { dataset } = await buildFromSource({ sheetUrl: cfg.sheetUrl, sheetFile: '' });
+    const built = await buildFromSource({ sheetUrl: cfg.sheetUrl, sheetFile: '' });
+    // the Trade Window's releases, new players and trades are shown on the squads until the sheet itself is edited (unchanged if the store is not reachable)
+    let store = null;
+    try {
+      store = productionStoreFromEnv();
+    } catch {
+      /* no Command Center store here: the sheet's squads as they are */
+    }
+    const dataset = store ? await withSquadChanges(built.dataset, store) : built.dataset;
 
     // Rank movement compares against the last committed copy of the data (this function keeps no files of its own).
     let prior = null;
