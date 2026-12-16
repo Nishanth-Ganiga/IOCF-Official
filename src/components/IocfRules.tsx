@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
-import { ODI_PHASES, ODI_SECTIONS, RULE_COUNT, SECTIONS, T20_SECTIONS, TEST_SECTIONS, basicFix, odiCheck, powerPlay, scoreOver, testOver, type OdiPhase, type TestBall, type Rule, type Section } from '../data/rulebook';
+import { ODI_PHASES, ODI_SECTIONS, RULE_COUNT, SECTIONS, T20_SECTIONS, TEST_SECTIONS, CLUB_SECTIONS, HUNDRED_SECTIONS, hundredBatFix, hundredBowlFix, basicFix, odiCheck, powerPlay, scoreOver, testOver, type OdiPhase, type TestBall, type Rule, type Section } from '../data/rulebook';
 import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import { EASE } from './fx';
@@ -12,8 +12,8 @@ const GREEN = '#3fae7a';
 const ROUTE = '#/rules';
 
 /** The Rules profile: a tile for the Basic IOCF Online Cricket Rules, which opens the whole rulebook. */
-type Page = 'home' | 'basic' | 't20' | 'odi' | 'test';
-const readPage = (): Page => (window.location.hash.startsWith(`${ROUTE}/test`) ? 'test' : window.location.hash.startsWith(`${ROUTE}/odi`) ? 'odi' : window.location.hash.startsWith(`${ROUTE}/t20`) ? 't20' : window.location.hash.startsWith(`${ROUTE}/basic`) ? 'basic' : 'home');
+type Page = 'home' | 'basic' | 't20' | 'odi' | 'test' | 'hundred' | 'club';
+const readPage = (): Page => (window.location.hash.startsWith(`${ROUTE}/test`) ? 'test' : window.location.hash.startsWith(`${ROUTE}/hundred`) ? 'hundred' : window.location.hash.startsWith(`${ROUTE}/club`) ? 'club' : window.location.hash.startsWith(`${ROUTE}/odi`) ? 'odi' : window.location.hash.startsWith(`${ROUTE}/t20`) ? 't20' : window.location.hash.startsWith(`${ROUTE}/basic`) ? 'basic' : 'home');
 const go = (page: Page) => {
   window.location.hash = page === 'home' ? ROUTE : `${ROUTE}/${page}`;
 };
@@ -33,7 +33,7 @@ export default function IocfRules({ profileId, onSwitch }: { profileId: ProfileI
   return (
     <>
       <IocfHeader profileId={profileId} onSwitch={onSwitch} go={() => (page !== 'home' ? go('home') : scrollTo(0, { offset: 0 }))} links={links} searchable={links} />
-      <main className="min-h-[100svh]">{page === 'basic' ? <Basic /> : page === 't20' ? <T20 /> : page === 'odi' ? <Odi /> : page === 'test' ? <Test /> : <Home />}<SiteFooter /></main>
+      <main className="min-h-[100svh]">{page === 'basic' ? <Basic /> : page === 't20' ? <T20 /> : page === 'odi' ? <Odi /> : page === 'test' ? <Test /> : page === 'hundred' ? <Hundred /> : page === 'club' ? <Club /> : <Home />}<SiteFooter /></main>
     </>
   );
 }
@@ -100,7 +100,7 @@ function Home() {
         </div>
       </section>
       <section aria-label="Rulebooks" className="gutter pb-20">
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <motion.li initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.7, ease: EASE }}>
             <motion.button type="button" onClick={() => go('basic')} whileHover={{ y: -6, scale: 1.015 }} whileTap={{ scale: 0.98 }} className="group relative flex h-full w-full flex-col items-start gap-3 overflow-hidden rounded-2xl border border-white/10 bg-ink-2 p-6 text-left transition-colors hover:border-[#c9a24b]/70">
               <span aria-hidden className="pointer-events-none absolute -right-6 -top-8 font-display text-[9rem] leading-none text-white/[0.04] transition duration-500 group-hover:rotate-6 group-hover:text-[#c9a24b]/10">6</span>
@@ -135,6 +135,24 @@ function Home() {
               <span className="font-display text-2xl leading-tight tracking-wide text-bone">IOCF TEST RULES</span>
               <span className="text-sm leading-relaxed text-mist">The Test format: 3 days of 40 overs, the three free zeros in every over, the excess-zero review, the follow-on and the match points. Try an over and its reviews live.</span>
               <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>OPEN THE TEST RULES →</span>
+            </motion.button>
+          </motion.li>
+          <motion.li initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.95, duration: 0.7, ease: EASE }}>
+            <motion.button type="button" onClick={() => go('hundred')} whileHover={{ y: -6, scale: 1.015 }} whileTap={{ scale: 0.98 }} className="group relative flex h-full w-full flex-col items-start gap-3 overflow-hidden rounded-2xl border border-white/10 bg-ink-2 p-6 text-left transition-colors hover:border-[#c9a24b]/70">
+              <span aria-hidden className="pointer-events-none absolute -right-4 -top-8 font-display text-[8rem] leading-none text-white/[0.04] transition duration-500 group-hover:rotate-6 group-hover:text-[#c9a24b]/10">100</span>
+              <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>100 BALLS · 5 A OVER</span>
+              <span className="font-display text-2xl leading-tight tracking-wide text-bone">IOCF 100 BALL RULES</span>
+              <span className="text-sm leading-relaxed text-mist">The 100-ball format: 100 balls in 20 overs of 5, 10 wickets, 4 overs a bowler and the Basic rules read with 5 digits an over. Play a 5-ball over live.</span>
+              <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>OPEN THE 100 BALL RULES →</span>
+            </motion.button>
+          </motion.li>
+          <motion.li initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.1, duration: 0.7, ease: EASE }}>
+            <motion.button type="button" onClick={() => go('club')} whileHover={{ y: -6, scale: 1.015 }} whileTap={{ scale: 0.98 }} className="group relative flex h-full w-full flex-col items-start gap-3 overflow-hidden rounded-2xl border border-white/10 bg-ink-2 p-6 text-left transition-colors hover:border-[#c9a24b]/70">
+              <span aria-hidden className="pointer-events-none absolute -right-4 -top-8 font-display text-[8rem] leading-none text-white/[0.04] transition duration-500 group-hover:rotate-6 group-hover:text-[#c9a24b]/10">T10</span>
+              <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>HOME TEAM'S RULES</span>
+              <span className="font-display text-2xl leading-tight tracking-wide text-bone">IOCF T10 AND CLUB RULES</span>
+              <span className="text-sm leading-relaxed text-mist">T10 and club matches: the home team provides the rules and the Basic IOCF rules cover the rest. See how the two layers fit together.</span>
+              <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>OPEN THE T10 AND CLUB RULES →</span>
             </motion.button>
           </motion.li>
         </ul>
@@ -617,6 +635,126 @@ function TestOverDemo() {
 
 function Test() {
   return <Rulebook sections={TEST_SECTIONS} eyebrow="IOCF 2.0 · 2027 · TEST FORMAT" title="IOCF TEST RULES" tagline="3 DAYS • 40 OVERS A DAY • 3 FREE ZEROS AN OVER" extras={<><TestDays /><TestOverDemo /></>} stats={[[3, 'Days'], [40, 'Overs a day'], [3, 'Free zeros an over']]} />;
+}
+
+/** The 100-ball innings: 20 overs of 5 balls, filling in over by over with the bowler's colour. */
+function HundredStrip() {
+  return (
+    <section aria-label="The 100 balls" className="rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
+      <h2 className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>AN INNINGS, BALL BY BALL</h2>
+      <p className="mt-1 text-sm text-mist">20 overs of 5 balls make 100 balls. With a limit of 4 overs a bowler, a team needs at least 5 bowlers.</p>
+      <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-5 md:grid-cols-10">
+        {Array.from({ length: 20 }, (_, o) => (
+          <motion.div key={o} initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: o * 0.04, duration: 0.4, ease: EASE }} whileHover={{ y: -3 }} className="rounded-lg border border-white/14 bg-white/[0.03] px-1.5 py-2">
+            <p className="text-center font-display text-sm text-bone">{o + 1}</p>
+            <div className="mt-1 flex justify-center gap-[3px]">
+              {Array.from({ length: 5 }, (_, b) => (
+                <motion.i key={b} initial={{ scale: 0 }} whileInView={{ scale: 1 }} viewport={{ once: true }} transition={{ delay: o * 0.05 + b * 0.03, type: 'spring', stiffness: 300, damping: 14 }} className="block h-1.5 w-1.5 rounded-full" style={{ background: BOWLER_COLORS[o % 5] }} />
+              ))}
+            </div>
+          </motion.div>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mist">
+        {BOWLER_COLORS.map((c, i) => <span key={c} className="flex items-center gap-1.5"><i className="inline-block h-1.5 w-5 rounded-full" style={{ background: c }} /> Bowler {i + 1} · 4 overs</span>)}
+      </div>
+    </section>
+  );
+}
+
+/** A 5-ball over: the corrections with 5 digits, then the balls scored one after the other. */
+function HundredOverDemo() {
+  const calm = useReducedMotion();
+  const [bowl, setBowl] = useState('44442');
+  const [bat, setBat] = useState('61345');
+  const [shown, setShown] = useState(6);
+  const timer = useRef<number>();
+  const b = hundredBowlFix(bowl);
+  const a = hundredBatFix(bat);
+  const res = scoreOver(b, a);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const play = () => {
+    window.clearTimeout(timer.current);
+    if (calm) return setShown(6);
+    setShown(0);
+    const next = (n: number) => { timer.current = window.setTimeout(() => { setShown(n); if (n < 6) next(n + 1); }, 650); };
+    next(1);
+  };
+  const sentB = [...bowl.padEnd(5, ' ').slice(0, 5)].map((c) => (c === ' ' ? '·' : c));
+  const inp = 'mt-1.5 block w-40 rounded-lg border border-white/15 bg-ink px-3 py-2.5 font-mono text-lg tracking-[0.3em] text-bone outline-none focus:border-[#c9a24b]';
+  return (
+    <section aria-label="Try a 5-ball over" className="mt-6 rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
+      <h2 className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>TRY A 5-BALL OVER</h2>
+      <p className="mt-1 text-sm text-mist">Type 5 bowling and 5 batting digits (even wrong ones). Missing digits become 0, extra ones are cut, and a digit used more than 3 times has the extra ones counted as 0.</p>
+      <div className="mt-4 flex flex-wrap items-end gap-4">
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">BOWLING<input value={bowl} onChange={(e) => { setBowl(e.target.value.slice(0, 10)); setShown(6); }} aria-label="Bowling digits" className={inp} inputMode="numeric" /></label>
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">BATTING<input value={bat} onChange={(e) => { setBat(e.target.value.slice(0, 10)); setShown(6); }} aria-label="Batting digits" className={inp} inputMode="numeric" /></label>
+        <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={play} className="rounded-lg px-6 py-3 text-xs font-bold tracking-[0.2em] text-ink" style={{ background: GOLD }}>PLAY THE OVER</motion.button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {[['44442', '61345'], ['12345', '12345'], ['12340', '00000'], ['123', '45']].map(([x, y]) => <button key={x + y} type="button" onClick={() => { setBowl(x); setBat(y); setShown(6); }} className="rounded-md border border-white/20 px-2 py-1 font-mono text-xs text-mist transition hover:border-[#c9a24b] hover:text-bone">{x} / {y}</button>)}
+      </div>
+      <div className="mt-5 overflow-x-auto">
+        <div className="grid min-w-[360px] grid-cols-[6.5rem_repeat(5,minmax(0,1fr))] gap-1.5 text-center">
+          <p className="self-center text-left text-[10px] font-semibold tracking-[0.16em] text-smoke">BALL</p>
+          {[1, 2, 3, 4, 5].map((n) => <p key={n} className="text-[11px] font-semibold tracking-[0.12em] text-smoke">{n}</p>)}
+          <p className="self-center text-left text-[10px] font-semibold tracking-[0.16em] text-smoke">BOWLER SENT</p>
+          {sentB.map((c, i) => <p key={i} className="rounded-md border border-white/10 bg-white/[0.03] py-2 font-display text-xl text-smoke">{c}</p>)}
+          <p className="self-center text-left text-[10px] font-semibold tracking-[0.16em] text-smoke">BOWLER COUNTS</p>
+          {b.map((d, i) => <p key={i} className="rounded-md border py-2 font-display text-xl text-mist" style={{ borderColor: sentB[i] !== String(d) ? '#ff9f6e' : 'rgba(255,255,255,0.1)', background: sentB[i] !== String(d) ? 'rgba(255,159,110,0.18)' : 'rgba(255,255,255,0.04)' }}>{d}</p>)}
+          <p className="self-center text-left text-[10px] font-semibold tracking-[0.16em] text-smoke">BATSMAN</p>
+          {a.map((d, i) => {
+            const seen = shown >= i + 1;
+            const out = res.outOn === i + 1;
+            const after = res.outOn !== null && i + 1 > res.outOn;
+            const st = CELL_STYLE[!seen ? 'idle' : out ? 'out' : after ? 'idle' : 'ran'];
+            return <motion.p key={i} animate={{ opacity: seen ? (after ? 0.35 : 1) : 0.25, scale: seen && shown === i + 1 ? [1.25, 1] : 1, backgroundColor: st.bg, borderColor: st.border }} transition={{ duration: 0.35 }} className="rounded-md border py-2 font-display text-xl" style={{ color: st.color }}>{d}</motion.p>;
+          })}
+        </div>
+      </div>
+      <motion.p key={`${bowl}${bat}${shown >= 6}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: shown >= 6 ? 1 : 0, y: 0 }} aria-live="polite" className="mt-4 min-h-[1.5rem] font-display text-xl tracking-wide" style={{ color: res.outOn ? '#ff8a85' : GREEN }}>
+        {shown >= 6 ? (res.outOn ? `OUT on ball ${res.outOn} · ${res.runs} run${res.runs === 1 ? '' : 's'}` : `NOT OUT · ${res.runs} run${res.runs === 1 ? '' : 's'}`) : ''}
+      </motion.p>
+    </section>
+  );
+}
+
+function Hundred() {
+  return <Rulebook sections={HUNDRED_SECTIONS} eyebrow="IOCF 2.0 · 2027 · 100-BALL FORMAT" title="IOCF 100 BALL RULES" tagline="100 BALLS • 5 BALLS AN OVER • 10 WICKETS" extras={<><HundredStrip /><HundredOverDemo /></>} stats={[[100, 'Balls'], [5, 'Balls an over'], [4, 'Overs per bowler']]} />;
+}
+
+/** Two layers: the Basic rules underneath, and the home team's own rules on top. */
+function ClubLayers() {
+  const [host, setHost] = useState(true);
+  return (
+    <section aria-label="How the rules fit" className="rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
+      <h2 className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>HOW THE RULES FIT TOGETHER</h2>
+      <p className="mt-1 text-sm text-mist">The Basic rules are always the base. The home team’s rules sit on top; where they say nothing, the Basic rule shows through.</p>
+      <div className="relative mx-auto mt-6 max-w-xl [perspective:900px]">
+        <motion.div initial={false} animate={{ y: host ? 70 : 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 160, damping: 18 }} className="relative z-[1] rounded-xl border p-4" style={{ borderColor: GREEN, background: 'rgba(63,174,122,0.16)' }}>
+          <p className="text-[10px] font-semibold tracking-[0.2em]" style={{ color: GREEN }}>BASIC IOCF RULES · ALWAYS THE BASE</p>
+          <p className="mt-1 text-sm text-bone">Digits and corrections · warnings · timing · umpires · walkover · fair play</p>
+        </motion.div>
+        <AnimatePresence>
+          {host && (
+            <motion.div key="host" initial={{ y: -90, opacity: 0, rotateX: 50 }} animate={{ y: -50, opacity: 1, rotateX: 0 }} exit={{ y: -90, opacity: 0, rotateX: 50 }} transition={{ type: 'spring', stiffness: 150, damping: 16 }} className="absolute inset-x-3 top-0 z-[2] rounded-xl border p-4 shadow-xl" style={{ borderColor: GOLD, background: 'rgba(40,34,18,0.96)' }}>
+              <p className="text-[10px] font-semibold tracking-[0.2em]" style={{ color: GOLD }}>THE HOME TEAM’S RULES · T10 / CLUB</p>
+              <p className="mt-1 text-sm text-bone">Set by the home team for its match</p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="h-[84px]" aria-hidden />
+      </div>
+      <div className="mt-2 flex justify-center">
+        <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={() => setHost((h) => !h)} aria-pressed={host} className="rounded-lg px-5 py-2.5 text-xs font-bold tracking-[0.2em] text-ink" style={{ background: GOLD }}>{host ? 'REMOVE THE HOME RULES' : 'ADD THE HOME TEAM’S RULES'}</motion.button>
+      </div>
+      <p className="mt-3 text-center text-xs text-mist" aria-live="polite">{host ? 'The match follows the home team’s rules, and the Basic rules for everything else.' : 'With no home rules, the match is played by the Basic rules alone.'}</p>
+    </section>
+  );
+}
+
+function Club() {
+  return <Rulebook sections={CLUB_SECTIONS} eyebrow="IOCF 2.0 · 2027 · T10 AND CLUB" title="IOCF T10 AND CLUB RULES" tagline="HOME TEAM'S RULES • BASIC RULES FOR THE REST" extras={<ClubLayers />} stats={[[1, 'Home team decides'], [SECTIONS.length, 'Basic sections'], [6, 'Digits an over (default)']]} />;
 }
 
 function Basic() {

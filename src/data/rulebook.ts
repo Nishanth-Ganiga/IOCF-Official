@@ -1136,3 +1136,110 @@ export const TEST_SECTIONS: Section[] = [
     ],
   },
 ];
+
+/* ------------------------------------------------------------------ IOCF 100-ball and T10 / Club rules ------------------------------------------------------------------ */
+
+/** 100 format, bowling: the Basic corrections with 5 digits an over (B1/B2 pad or cut at 5, B3/B4 to 0, B5 the 4th use of a digit to 0). */
+export function hundredBowlFix(text: string): number[] {
+  const five = [...text.slice(0, 5)].map((c) => (/[0-6]/.test(c) ? Number(c) : 0));
+  while (five.length < 5) five.push(0);
+  const seen: Record<number, number> = {};
+  return five.map((d) => {
+    seen[d] = (seen[d] ?? 0) + 1;
+    return seen[d] > 3 ? 0 : d;
+  });
+}
+
+/** 100 format, batting: pad or cut at 5, anything that is not 0-6 counts as 0; repeats are allowed. */
+export function hundredBatFix(text: string): number[] {
+  const five = [...text.slice(0, 5)].map((c) => (/[0-6]/.test(c) ? Number(c) : 0));
+  while (five.length < 5) five.push(0);
+  return five;
+}
+
+export const HUNDRED_SECTIONS: Section[] = [
+  {
+    id: 'hundred-format',
+    num: 1,
+    title: 'Match Format',
+    blurb: '100 balls an innings, in 20 overs of 5 balls.',
+    rules: [
+      {
+        code: '100',
+        title: '100-ball format',
+        points: [
+          'Each team bats for 100 balls.',
+          'Each over has 5 balls (5 digits): 20 overs of 5 balls in an innings.',
+          'Maximum 10 wickets per innings.',
+          'Maximum 4 overs per bowler in one innings, so a team needs at least 5 bowlers.',
+          'Any Powerplay is decided by the home team.',
+          'All the other Basic IOCF rules are followed.',
+        ],
+        examples: [{ label: 'An innings', lines: ['20 overs × 5 balls = 100 balls', '5 bowlers × 4 overs = 20 overs'] }],
+      },
+    ],
+  },
+  {
+    id: 'hundred-digits',
+    num: 2,
+    title: 'Five Digits an Over',
+    blurb: 'The Basic gameplay and corrections, read with 5 digits instead of 6.',
+    rules: [
+      {
+        code: 'H1',
+        title: 'Bowling and batting digits',
+        points: [
+          'The bowler privately sends 5 digits (0 to 6) to the umpire; then the batsman sends 5 digits (0 to 6) in the group chat.',
+          'B1 / BA1: fewer than 5 digits: the missing ones count as 0. B2 / BA2: more than 5: only the first 5 count.',
+          'B3, B4, BA3, BA4: a digit outside 0 to 6, a letter, a space or a symbol counts as 0, with the Basic warnings (W1).',
+          'B5: a digit may not be used more than 3 times in an over (as in the Basic rules); the extra ones count as 0.',
+          'The first position where the bowler’s and the batsman’s digit are the same and are 1 to 6 is a wicket. 0 against 0 is a safe ball.',
+          'Runs are the unmatched batting digits before the wicket; with no match the batsman survives all 5 balls.',
+        ],
+        examples: [
+          { label: 'B5 with 5 digits', lines: ['Sent 44442 → 44402 (the 4th 4 counts as 0)'] },
+          { label: 'An over', lines: ['Bowler 12345, batsman 61345: ball 3 matches on 3: OUT, runs 6 + 1 = 7'] },
+        ],
+      },
+      {
+        code: 'H2',
+        title: 'Everything else',
+        points: [
+          'Timing (T1, T2), the umpire’s duties (U1, UTR1), EC1, L1 and L2, warnings and the walkover work as in the Basic rules.',
+          'Where the Basic rules count balls in an over, an over has 5 balls here: for T2, a bowler who misses the deadline gives 6 runs for each of the remaining balls (5 balls = 30 runs).',
+        ],
+      },
+    ],
+  },
+];
+
+export const CLUB_SECTIONS: Section[] = [
+  {
+    id: 'club-rules',
+    num: 1,
+    title: 'T10 and Club Format',
+    blurb: 'The home team provides the rules; the Basic IOCF rules fill in the rest.',
+    rules: [
+      {
+        code: 'HOME',
+        title: 'The home team sets the rules',
+        points: [
+          'For a T10 match the home team provides the rules of the match.',
+          'The same applies to the club format.',
+          'Whatever the home team does not set is played by the Basic IOCF rules.',
+          'As in the Basic rules, the umpire’s decisions are final.',
+        ],
+      },
+      {
+        code: 'BASIC',
+        title: 'The Basic rules always apply',
+        points: [
+          'Digits, corrections and warnings: B1 to B8, BA1 to BA7 and W1.',
+          'Timing: T1 and T2. The umpire’s duties: U1 and UTR1.',
+          'Edge cases and legal scenarios (EC1, L1, L2) and the walkover rule.',
+          'Fair play, transparency, integrity and respect.',
+        ],
+      },
+    ],
+  },
+];
