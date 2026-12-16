@@ -99,4 +99,7 @@ export const MERGES = [
 
 // An umpire listed under the same name on several boards is merged into one entry. It sits on the board where he officiated most, unless
 // he is named here: the board he is on now. Applies to the umpire list only.
+// Umpires who joined before their board's sheet has an umpire table: listed on the board with an empty record until the sheet has their rows.
+export const EXTRA_UMPIRES = [{ name: 'Talha Arain', board: 'Afghanistan' }];
+
 export const UMPIRE_BOARDS = { yasiniqbal: 'Bangladesh' };

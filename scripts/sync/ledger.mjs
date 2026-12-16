@@ -1,6 +1,6 @@
 // Parses the board sheets and federation-wide sheets of the IOCF workbook into boards, players, umpires and info.
 import { isHiddenBoard } from '../../src/data/hiddenBoards.mjs';
-import { MERGES, NAME_FIXES, SQUAD_ONLY_BOARDS, TRANSFERS, UMPIRE_BOARDS } from './transfers.mjs';
+import { EXTRA_UMPIRES, MERGES, NAME_FIXES, SQUAD_ONLY_BOARDS, TRANSFERS, UMPIRE_BOARDS } from './transfers.mjs';
 import { BOARD_SHEETS, boardName, cleanName, fmtn, isNum, norm, s, slug, stripEmoji, titleCase, trimChars } from './helpers.mjs';
 
 /* ---------------- extraction (raw rows) ---------------- */
@@ -395,6 +395,10 @@ export function buildLedger(book) {
       if (pt !== null) perf.points = numFix(pt);
       (umps[board] ??= []).push({ name: u.name, career, performance: perf, assignments: ass, awards: [] });
     }
+  }
+  for (const x of EXTRA_UMPIRES) {
+    const list = (umps[x.board] ??= []);
+    if (!list.some((u) => norm(u.name) === norm(x.name))) list.push({ name: x.name, career: {}, performance: {}, assignments: [], awards: [] });
   }
   for (const t of fed.tawards) {
     if ((t.award ?? '').toLowerCase().includes('umpire') && t.winner && t.board) {
