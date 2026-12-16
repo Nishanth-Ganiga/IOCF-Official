@@ -938,3 +938,201 @@ export const ODI_SECTIONS: Section[] = [
     ],
   },
 ];
+
+/* ------------------------------------------------------------------ IOCF Test rules ------------------------------------------------------------------ */
+
+/** Test batting digits: cut at 6, pad with 0, anything that is not 0-6 counts as 0 (BA1-BA4); repeats are allowed. */
+export function testBatFix(text: string): number[] {
+  const six = [...text.slice(0, 6)].map((c) => (/[0-6]/.test(c) ? Number(c) : 0));
+  while (six.length < 6) six.push(0);
+  return six;
+}
+
+export type TestBall = {
+  n: number;
+  bowl: number;
+  bat: number;
+  /** run: scored · zero: a free zero · excessSafe / excessOut: an excess zero and the result of its review · wicket: a matching non-zero digit · cancelled: never played */
+  state: 'run' | 'zero' | 'excessSafe' | 'excessOut' | 'wicket' | 'cancelled';
+  runs: number;
+  /** the number of the zero in the over (1 to 6) */
+  zeroNo?: number;
+  /** the digits of the review, bowler first */
+  review?: [number, number];
+};
+
+/**
+ * One Test over. `used` zeros were already used earlier in the over (before a wicket). A zero up to the third is free; from the fourth it is an
+ * excess zero and the umpire runs a review for it, in ball order: bowler and batsman each send 0 or 1 (`reviews[k]` for the k-th excess zero),
+ * the same digit is OUT, different digits is SAFE with a dot ball. An OUT, like a wicket, cancels the runs and reviews of the later balls.
+ */
+export function testOver(bowlText: string, batText: string, used: number, reviews: [number, number][]) {
+  const bowl = basicFix(bowlText);
+  const bat = testBatFix(batText);
+  const balls: TestBall[] = [];
+  let zeros = Math.max(0, Math.min(3, used)); // a zero already used: only zeros on balls actually faced count
+  let excess = 0;
+  let runs = 0;
+  let outOn: number | null = null;
+  bat.forEach((d, i) => {
+    const base = { n: i + 1, bowl: bowl[i], bat: d };
+    if (outOn !== null) return balls.push({ ...base, state: 'cancelled', runs: 0 });
+    if (d === 0) {
+      zeros += 1;
+      if (zeros <= 3) return balls.push({ ...base, state: 'zero', runs: 0, zeroNo: zeros });
+      const review = reviews[excess] ?? [0, 1];
+      excess += 1;
+      if (review[0] === review[1]) {
+        outOn = i + 1;
+        return balls.push({ ...base, state: 'excessOut', runs: 0, zeroNo: zeros, review });
+      }
+      return balls.push({ ...base, state: 'excessSafe', runs: 0, zeroNo: zeros, review });
+    }
+    if (d === bowl[i]) {
+      outOn = i + 1;
+      return balls.push({ ...base, state: 'wicket', runs: 0 });
+    }
+    runs += d;
+    return balls.push({ ...base, state: 'run', runs: d });
+  });
+  return { bowl, bat, balls, outOn, runs, excess, zerosAfter: zeros };
+}
+
+export const TEST_SECTIONS: Section[] = [
+  {
+    id: 'test-format',
+    num: 1,
+    title: 'Match Format',
+    blurb: 'Three days, 40 overs a day, two innings for each team.',
+    rules: [
+      {
+        code: 'TM',
+        title: 'Test match format',
+        points: [
+          'Each Test match is played over 3 days.',
+          'Each day has a scheduled allocation of 40 overs, shared by both teams: 120 overs in the match.',
+          'Each team bats in two innings, so a Test has four innings in total.',
+          'Each innings has a maximum of 10 wickets.',
+          'Maximum 15 overs per bowler in one innings.',
+          'Overs not used because an innings ended early carry on into the next innings that day.',
+          'An over still running when a day ends is completed first.',
+          'If the 120 overs are used up before a result, the match is a draw.',
+        ],
+      },
+      {
+        code: 'FO',
+        title: 'Follow-on',
+        points: [
+          'The team that batted first may ask the other team to bat again at once only if its first-innings lead is 100 runs or more.',
+          'With a lead of 99 runs or less the follow-on is not permitted.',
+          'The decision is made by the captain of the leading team before the second innings starts, within a few minutes.',
+          'If no decision is made in time, the teams bat in the normal order.',
+        ],
+      },
+      {
+        code: 'DC',
+        title: 'Declarations',
+        points: [
+          'The batting captain may declare an innings closed only between overs, before the umpire asks for the bowling digits of the next over.',
+          'A declared innings is complete, and the overs it did not use stay in the match.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'test-zeros',
+    num: 2,
+    title: 'Three Zeros Per Over',
+    blurb: 'The batting team has three free zeros in every over, shared by all the batsmen who face it.',
+    rules: [
+      {
+        code: 'Z',
+        title: 'Zero allocation',
+        points: [
+          'The batting team may use a maximum of 3 zeros per over without a review.',
+          'The allowance belongs to the whole over, not to one batsman.',
+          'The count does not reset when a wicket falls: the incoming batsman may use only the zeros that are left.',
+          'Only zeros on balls actually faced count. Zeros a dismissed batsman sent for balls never played are not counted.',
+          'Zeros made by a correction or a penalty (BA1 padding, BA3, BA4) count like any other zero.',
+          'In Test, a 000000 over is not legal: Test overrides L1, and it is three excess zeros.',
+          'The allowance starts again with the next over.',
+        ],
+        examples: [{ label: 'Zeros in one over', lines: ['1st, 2nd and 3rd zero: free', '4th zero: excess zero, a Review', '5th zero: excess zero, another Review', '6th zero: excess zero, another Review'] }],
+      },
+      {
+        code: 'ZW',
+        title: 'Zero and wicket',
+        points: [
+          'A zero against a zero is never a wicket: the batsman is NOT OUT.',
+          'A wicket is the first position where the bowler and the batsman send the same non-zero digit.',
+          'A zero against 1 to 6, or 1 to 6 against a zero, is NOT OUT.',
+        ],
+        examples: [{ label: 'Key principle', lines: ['0 against 0: NOT OUT', '1 to 6 against the same digit: OUT', 'A matching zero is not a wicket; only a matching non-zero digit is.'] }],
+      },
+    ],
+  },
+  {
+    id: 'test-review',
+    num: 3,
+    title: 'Excess Zeros and Reviews',
+    blurb: 'Every zero after the third gives the bowling team a review, run by the umpire at the end of the over.',
+    rules: [
+      {
+        code: 'RV',
+        title: 'When a review happens',
+        points: [
+          'The 4th zero in an over is an excess zero, and so is every zero after it: each one is a separate review, with no limit of one per over.',
+          'A review happens only if the batsman is still NOT OUT when that excess zero is played.',
+          'If the batsman is dismissed before an excess zero, the dismissal stands and there is no review.',
+          'Reviews are automatic: the umpire runs them at the end of the over, in ball order. The bowling team may waive a review.',
+          'A review that comes out OUT is a wicket on the excess-zero ball: the runs and reviews of the later balls are cancelled, and the new batsman faces the rest of the over using the zeros that are left.',
+        ],
+      },
+      {
+        code: 'RP',
+        title: 'Review procedure',
+        points: [
+          'The bowler privately sends the umpire 0 or 1.',
+          'The umpire then asks the batsman to send 0 or 1 publicly.',
+          'The same digit (0 + 0 or 1 + 1) is OUT, recorded on the original excess-zero ball.',
+          'Different digits (0 + 1 or 1 + 0) is SAFE: the ball is a dot ball (0 runs) and play goes on.',
+          'Only 0 and 1 are valid. A bowler’s missing, late or invalid digit means the review is lost and the batsman is SAFE.',
+          'A batsman’s missing, late or invalid digit means the batsman is OUT.',
+          'The umpire’s decision on a review is final.',
+        ],
+        examples: [{ label: 'Review results', lines: ['Bowler 0 + Batsman 0: OUT', 'Bowler 1 + Batsman 1: OUT', 'Bowler 0 + Batsman 1: SAFE, dot ball', 'Bowler 1 + Batsman 0: SAFE, dot ball'] }],
+      },
+    ],
+  },
+  {
+    id: 'test-play',
+    num: 4,
+    title: 'Time, Suspensions and Results',
+    blurb: 'When a match stops, how it ends and what the teams are paid in points.',
+    rules: [
+      {
+        code: 'SU',
+        title: 'Suspensions',
+        points: [
+          'If play stops because the umpire or a connection fails, it resumes at the same ball.',
+          'If play cannot resume within the time the umpire sets, the match is rescheduled.',
+          'Overs lost to a suspension are added to the third day.',
+        ],
+      },
+      {
+        code: 'PT',
+        title: 'Match points',
+        points: [
+          'Match win: 12 points. Draw: 6 points each.',
+          'Tie: 6 points each. Abandoned match: 3 points each, or a replay.',
+          'Walkover: 12 points to the other team and 0 to the team that did not report, with no bonus points.',
+          'Bonus +1: winning by an innings.',
+          'Bonus +1: scoring 350 or more runs in an innings (even if the match is lost or drawn).',
+          'Bonus +1: winning by 100 or more runs on the match total, with the opponents all out in both innings.',
+          'The most a winning team can score is 15 points.',
+        ],
+        examples: [{ label: 'Best result', lines: ['Win 12 + innings victory 1 + 350 runs 1 + 100-run margin 1 = 15'] }],
+      },
+    ],
+  },
+];

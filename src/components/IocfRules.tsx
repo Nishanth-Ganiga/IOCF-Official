@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
-import { ODI_PHASES, ODI_SECTIONS, RULE_COUNT, SECTIONS, T20_SECTIONS, basicFix, odiCheck, powerPlay, scoreOver, type OdiPhase, type Rule, type Section } from '../data/rulebook';
+import { ODI_PHASES, ODI_SECTIONS, RULE_COUNT, SECTIONS, T20_SECTIONS, TEST_SECTIONS, basicFix, odiCheck, powerPlay, scoreOver, testOver, type OdiPhase, type TestBall, type Rule, type Section } from '../data/rulebook';
 import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import { EASE } from './fx';
@@ -12,8 +12,8 @@ const GREEN = '#3fae7a';
 const ROUTE = '#/rules';
 
 /** The Rules profile: a tile for the Basic IOCF Online Cricket Rules, which opens the whole rulebook. */
-type Page = 'home' | 'basic' | 't20' | 'odi';
-const readPage = (): Page => (window.location.hash.startsWith(`${ROUTE}/odi`) ? 'odi' : window.location.hash.startsWith(`${ROUTE}/t20`) ? 't20' : window.location.hash.startsWith(`${ROUTE}/basic`) ? 'basic' : 'home');
+type Page = 'home' | 'basic' | 't20' | 'odi' | 'test';
+const readPage = (): Page => (window.location.hash.startsWith(`${ROUTE}/test`) ? 'test' : window.location.hash.startsWith(`${ROUTE}/odi`) ? 'odi' : window.location.hash.startsWith(`${ROUTE}/t20`) ? 't20' : window.location.hash.startsWith(`${ROUTE}/basic`) ? 'basic' : 'home');
 const go = (page: Page) => {
   window.location.hash = page === 'home' ? ROUTE : `${ROUTE}/${page}`;
 };
@@ -33,7 +33,7 @@ export default function IocfRules({ profileId, onSwitch }: { profileId: ProfileI
   return (
     <>
       <IocfHeader profileId={profileId} onSwitch={onSwitch} go={() => (page !== 'home' ? go('home') : scrollTo(0, { offset: 0 }))} links={links} searchable={links} />
-      <main className="min-h-[100svh]">{page === 'basic' ? <Basic /> : page === 't20' ? <T20 /> : page === 'odi' ? <Odi /> : <Home />}<SiteFooter /></main>
+      <main className="min-h-[100svh]">{page === 'basic' ? <Basic /> : page === 't20' ? <T20 /> : page === 'odi' ? <Odi /> : page === 'test' ? <Test /> : <Home />}<SiteFooter /></main>
     </>
   );
 }
@@ -100,7 +100,7 @@ function Home() {
         </div>
       </section>
       <section aria-label="Rulebooks" className="gutter pb-20">
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <motion.li initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.7, ease: EASE }}>
             <motion.button type="button" onClick={() => go('basic')} whileHover={{ y: -6, scale: 1.015 }} whileTap={{ scale: 0.98 }} className="group relative flex h-full w-full flex-col items-start gap-3 overflow-hidden rounded-2xl border border-white/10 bg-ink-2 p-6 text-left transition-colors hover:border-[#c9a24b]/70">
               <span aria-hidden className="pointer-events-none absolute -right-6 -top-8 font-display text-[9rem] leading-none text-white/[0.04] transition duration-500 group-hover:rotate-6 group-hover:text-[#c9a24b]/10">6</span>
@@ -126,6 +126,15 @@ function Home() {
               <span className="font-display text-2xl leading-tight tracking-wide text-bone">IOCF ODI RULES</span>
               <span className="text-sm leading-relaxed text-mist">The 50-over format: the Mandatory, Bowling and Batting Powerplays, normal and Death overs, the zero correction, carry-over, team changes and Retired Hurt. Check a sequence live.</span>
               <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>OPEN THE ODI RULES →</span>
+            </motion.button>
+          </motion.li>
+          <motion.li initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.8, duration: 0.7, ease: EASE }}>
+            <motion.button type="button" onClick={() => go('test')} whileHover={{ y: -6, scale: 1.015 }} whileTap={{ scale: 0.98 }} className="group relative flex h-full w-full flex-col items-start gap-3 overflow-hidden rounded-2xl border border-white/10 bg-ink-2 p-6 text-left transition-colors hover:border-[#c9a24b]/70">
+              <span aria-hidden className="pointer-events-none absolute -right-4 -top-8 font-display text-[8rem] leading-none text-white/[0.04] transition duration-500 group-hover:rotate-6 group-hover:text-[#c9a24b]/10">TEST</span>
+              <span className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>3 DAYS · REVIEWS</span>
+              <span className="font-display text-2xl leading-tight tracking-wide text-bone">IOCF TEST RULES</span>
+              <span className="text-sm leading-relaxed text-mist">The Test format: 3 days of 40 overs, the three free zeros in every over, the excess-zero review, the follow-on and the match points. Try an over and its reviews live.</span>
+              <span className="mt-auto text-xs font-semibold tracking-[0.2em] transition group-hover:translate-x-1" style={{ color: GOLD }}>OPEN THE TEST RULES →</span>
             </motion.button>
           </motion.li>
         </ul>
@@ -495,6 +504,120 @@ function OdiCheckDemo() {
 }
 
 type BookProps = { sections: Section[]; eyebrow: string; title: string; tagline: string; extras: React.ReactNode; stats: [number, string][] };
+
+/** Three days of 40 overs: the days fill up one after the other. */
+function TestDays() {
+  return (
+    <section aria-label="The three days" className="rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
+      <h2 className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>A TEST MATCH, DAY BY DAY</h2>
+      <p className="mt-1 text-sm text-mist">3 days of 40 overs, shared by both teams: 120 overs for four innings. Out of overs with no result is a draw.</p>
+      <div className="mt-4 space-y-3">
+        {[1, 2, 3].map((d) => (
+          <div key={d} className="flex items-center gap-3">
+            <p className="w-14 shrink-0 font-display text-lg text-bone">DAY {d}</p>
+            <div className="grid flex-1 grid-cols-[repeat(40,minmax(0,1fr))] gap-px overflow-hidden rounded">
+              {Array.from({ length: 40 }, (_, i) => (
+                <motion.span key={i} initial={{ opacity: 0, scaleY: 0.2 }} whileInView={{ opacity: 1, scaleY: 1 }} viewport={{ once: true }} transition={{ delay: (d - 1) * 0.5 + i * 0.012, duration: 0.3 }} className="h-5 origin-bottom" style={{ background: d === 3 ? 'rgba(201,162,75,0.55)' : 'rgba(63,174,122,0.5)' }} />
+              ))}
+            </div>
+            <p className="w-12 shrink-0 text-right text-xs text-smoke">40 ov</p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-mist">Overs lost to a suspension are added to day 3.</p>
+    </section>
+  );
+}
+
+const TEST_STATE: Record<TestBall['state'], { cell: Cell; label: string }> = {
+  run: { cell: 'ran', label: 'RUNS' },
+  zero: { cell: 'safe', label: 'FREE ZERO' },
+  excessSafe: { cell: 'scan', label: 'REVIEW: SAFE' },
+  excessOut: { cell: 'out', label: 'REVIEW: OUT' },
+  wicket: { cell: 'out', label: 'WICKET' },
+  cancelled: { cell: 'idle', label: 'NOT PLAYED' },
+};
+
+/** Type an over: the three free zeros, the excess zeros and their reviews are worked out ball by ball. */
+function TestOverDemo() {
+  const calm = useReducedMotion();
+  const [bowl, setBowl] = useState('123456');
+  const [bat, setBat] = useState('000000');
+  const [used, setUsed] = useState(0);
+  const [reviews, setReviews] = useState<[number, number][]>([[0, 1], [0, 1], [0, 1]]);
+  const [shown, setShown] = useState(7);
+  const timer = useRef<number>();
+  const r = testOver(bowl, bat, used, reviews);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const play = () => {
+    window.clearTimeout(timer.current);
+    if (calm) return setShown(7);
+    setShown(0);
+    const next = (n: number) => { timer.current = window.setTimeout(() => { setShown(n); if (n < 7) next(n + 1); }, 650); };
+    next(1);
+  };
+  const setDigit = (k: number, who: 0 | 1, v: number) => setReviews((all) => all.map((p, i) => (i === k ? (who === 0 ? [v, p[1]] : [p[0], v]) : p)) as [number, number][]);
+  const draw = () => { setReviews([0, 1, 2].map(() => [Math.round(Math.random()), Math.round(Math.random())]) as [number, number][]); setShown(7); };
+  const excessBalls = r.balls.filter((b) => b.review);
+  const sel = 'rounded-lg border border-white/15 bg-ink px-3 py-2.5 text-sm text-bone outline-none focus:border-[#c9a24b]';
+  const inp = 'mt-1.5 block w-40 rounded-lg border border-white/15 bg-ink px-3 py-2.5 font-mono text-lg tracking-[0.3em] text-bone outline-none focus:border-[#c9a24b]';
+  const verdict = r.outOn ? `OUT on ball ${r.outOn}${r.balls[r.outOn - 1].state === 'wicket' ? '' : ' (review)'} · ${r.runs} run${r.runs === 1 ? '' : 's'}` : `NOT OUT · ${r.runs} run${r.runs === 1 ? '' : 's'}`;
+  return (
+    <section aria-label="Try an over" className="mt-6 rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
+      <h2 className="text-[11px] font-semibold tracking-[0.24em]" style={{ color: GOLD }}>TRY AN OVER</h2>
+      <p className="mt-1 text-sm text-mist">Type the bowling and the batting digits. The first three zeros of the over are free; every zero after that is an excess zero and gets a review, worked out at the end of the over in ball order.</p>
+      <div className="mt-4 flex flex-wrap items-end gap-4">
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">BOWLING<input value={bowl} onChange={(e) => { setBowl(e.target.value.slice(0, 12)); setShown(7); }} aria-label="Bowling digits" className={inp} inputMode="numeric" /></label>
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">BATTING<input value={bat} onChange={(e) => { setBat(e.target.value.slice(0, 12)); setShown(7); }} aria-label="Batting digits" className={inp} inputMode="numeric" /></label>
+        <label className="block text-[10px] font-semibold tracking-[0.18em] text-smoke">ZEROS ALREADY USED THIS OVER<select value={used} onChange={(e) => { setUsed(Number(e.target.value)); setShown(7); }} className={`${sel} mt-1.5 block`} aria-label="Zeros already used in this over">{[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n}{n ? ' (before a wicket)' : ''}</option>)}</select></label>
+        <motion.button type="button" whileTap={{ scale: 0.95 }} onClick={play} className="rounded-lg px-6 py-3 text-xs font-bold tracking-[0.2em] text-ink" style={{ background: GOLD }}>PLAY THE OVER</motion.button>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {[['123456', '000000'], ['123456', '000123'], ['123456', '100000'], ['123456', '123456'], ['111222', '654321']].map(([b, a]) => <button key={b + a} type="button" onClick={() => { setBowl(b); setBat(a); setShown(7); }} className="rounded-md border border-white/20 px-2 py-1 font-mono text-xs text-mist transition hover:border-[#c9a24b] hover:text-bone">{b} / {a}</button>)}
+      </div>
+      <div className="mt-5 overflow-x-auto">
+        <div className="grid min-w-[420px] grid-cols-[5.5rem_repeat(6,minmax(0,1fr))] gap-1.5 text-center">
+          <p className="self-center text-left text-[10px] font-semibold tracking-[0.16em] text-smoke">BALL</p>
+          {r.balls.map((b) => <p key={b.n} className="text-[11px] font-semibold tracking-[0.12em] text-smoke">{b.n}</p>)}
+          <p className="self-center text-left text-[10px] font-semibold tracking-[0.16em] text-smoke">BOWLER</p>
+          {r.balls.map((b) => <p key={b.n} className="rounded-md border border-white/10 bg-white/[0.04] py-2 font-display text-xl text-mist">{b.bowl}</p>)}
+          <p className="self-center text-left text-[10px] font-semibold tracking-[0.16em] text-smoke">BATSMAN</p>
+          {r.balls.map((b) => {
+            const seen = shown >= b.n;
+            const st = CELL_STYLE[seen ? TEST_STATE[b.state].cell : 'idle'];
+            return <motion.p key={b.n} animate={{ opacity: seen ? (b.state === 'cancelled' ? 0.35 : 1) : 0.25, scale: seen && shown === b.n ? [1.25, 1] : 1, backgroundColor: st.bg, borderColor: st.border }} transition={{ duration: 0.35 }} className="rounded-md border py-2 font-display text-xl" style={{ color: st.color }}>{b.bat}</motion.p>;
+          })}
+          <p className="self-center text-left text-[10px] font-semibold tracking-[0.16em] text-smoke">RESULT</p>
+          {r.balls.map((b) => <motion.p key={b.n} animate={{ opacity: shown >= b.n ? 1 : 0 }} className="px-0.5 text-[9px] font-semibold leading-tight tracking-[0.06em]" style={{ color: b.state === 'excessOut' || b.state === 'wicket' ? '#ff8a85' : b.state === 'cancelled' ? '#777' : b.state === 'run' ? GREEN : b.state === 'excessSafe' ? GOLD : '#8fb4ff' }}>{TEST_STATE[b.state].label}{b.zeroNo ? <><br />zero {b.zeroNo}</> : null}{b.state === 'run' ? <><br />+{b.runs}</> : null}</motion.p>)}
+        </div>
+      </div>
+      {excessBalls.length > 0 && (
+        <div className="mt-4 space-y-2 rounded-xl border border-white/10 bg-ink p-3">
+          <p className="text-[10px] font-semibold tracking-[0.2em] text-smoke">REVIEWS, IN BALL ORDER · BOWLER AND BATSMAN EACH SEND 0 OR 1</p>
+          {excessBalls.map((b, k) => (
+            <div key={b.n} className="flex flex-wrap items-center gap-3 text-sm text-mist">
+              <span className="w-28 text-bone">Ball {b.n} · zero {b.zeroNo}</span>
+              {(['Bowler', 'Batsman'] as const).map((who, w) => (
+                <span key={who} className="flex items-center gap-1.5">{who}
+                  {[0, 1].map((v) => <button key={v} type="button" aria-pressed={reviews[k][w] === v} onClick={() => { setDigit(k, w as 0 | 1, v); setShown(7); }} className="h-7 w-7 rounded-md border font-mono text-xs transition" style={reviews[k][w] === v ? { background: GOLD, borderColor: GOLD, color: '#0b0b0f' } : { borderColor: 'rgba(255,255,255,0.2)' }}>{v}</button>)}
+                </span>
+              ))}
+              <span className="font-semibold" style={{ color: b.state === 'excessOut' ? '#ff8a85' : GOLD }}>{b.state === 'excessOut' ? 'same digit: OUT' : 'different digits: SAFE, dot ball'}</span>
+            </div>
+          ))}
+          <button type="button" onClick={draw} className="rounded-md border border-white/20 px-3 py-1.5 text-xs font-semibold tracking-[0.14em] text-mist transition hover:border-[#c9a24b] hover:text-bone">DRAW THE DIGITS AT RANDOM</button>
+        </div>
+      )}
+      <motion.p key={`${bowl}${bat}${used}${JSON.stringify(reviews)}${shown >= 7}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: shown >= 7 ? 1 : 0, y: 0 }} aria-live="polite" className="mt-4 min-h-[1.5rem] font-display text-xl tracking-wide" style={{ color: r.outOn ? '#ff8a85' : GREEN }}>
+        {shown >= 7 ? `${verdict}${r.excess ? ` · ${r.excess} excess zero${r.excess === 1 ? '' : 's'}` : ''}` : ''}
+      </motion.p>
+    </section>
+  );
+}
+
+function Test() {
+  return <Rulebook sections={TEST_SECTIONS} eyebrow="IOCF 2.0 · 2027 · TEST FORMAT" title="IOCF TEST RULES" tagline="3 DAYS • 40 OVERS A DAY • 3 FREE ZEROS AN OVER" extras={<><TestDays /><TestOverDemo /></>} stats={[[3, 'Days'], [40, 'Overs a day'], [3, 'Free zeros an over']]} />;
+}
 
 function Basic() {
   return <Rulebook sections={SECTIONS} eyebrow="IOCF 2.0 · 2027 EDITION" title="BASIC IOCF ONLINE CRICKET RULES" tagline="FAIR PLAY • TRANSPARENCY • INTEGRITY • RESPECT" extras={<Simulator />} stats={[[SECTIONS.length, 'Sections'], [RULE_COUNT, 'Rule groups'], [6, 'Digits per over']]} />;
