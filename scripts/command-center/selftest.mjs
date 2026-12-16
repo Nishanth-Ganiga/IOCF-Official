@@ -1590,7 +1590,7 @@ console.log('\n— Rank movement through the API —');
   check('the first request works the ranks out and stores them as a baseline: no moves yet (public, no sign-in)', first.status === 200 && Object.keys(first.body.moves).length === 0 && loads === 1 && first.body.updatedAt === clock2);
   clock2 += 5 * 60_000;
   await get(id);
-  check('within 10 minutes the ranks are not worked out again', loads === 1);
+  check('within an hour the ranks are not worked out again', loads === 1);
 
   // new statistics put the second player ahead
   const bumped = JSON.parse(JSON.stringify(base0));
@@ -1600,9 +1600,9 @@ console.log('\n— Rank movement through the API —');
   const [leader, runnerUp] = ordered;
   for (const t of Object.values(bumped.tournamentStats.tournaments)) for (const row of t.rows) if (String(row[fi.indexOf('name')]).toLowerCase().replace(/[^a-z0-9]/g, '') === runnerUp.split('|')[0]) row[fi.indexOf('runs')] = (row[fi.indexOf('runs')] ?? 0) + 5000;
   current = bumped;
-  clock2 += 6 * 60_000; // 11 minutes since the first run
+  clock2 += 56 * 60_000; // 61 minutes since the first run
   const second = await get(id);
-  check('after 10 minutes the ranks are worked out again, and the player who passed the leader shows a move up (the leader a move down)', loads === 2 && second.body.moves[runnerUp].by > 0 && second.body.moves[leader].by < 0);
+  check('after an hour the ranks are worked out again, and the player who passed the leader shows a move up (the leader a move down)', loads === 2 && second.body.moves[runnerUp].by > 0 && second.body.moves[leader].by < 0);
   clock2 += 9 * 86_400_000;
   check('the move is still shown after 9 days…', Object.keys((await get(id)).body.moves).length > 0);
   clock2 += 2 * 86_400_000;

@@ -254,6 +254,14 @@ android/, ios/               Capacitor projects
 
 **Stack:** React 18, TypeScript, Vite 6, Tailwind CSS 4, Framer Motion 11, Lenis, ExcelJS, Capacitor 8.
 
+## Keeping Supabase egress low (free plan)
+
+The free plan allows 5 GB of data leaving Supabase a month. To stay under it:
+- **Only changed rows are downloaded.** Each server keeps the last copy of the statistics, series, auction, rank and series-details tables in memory and reads only a small key + time-stamp list from Supabase; rows are downloaded again only when their time-stamp changed (`KeyedRest.listChanged`, `SeriesRest.seriesList` in `server/command/store.mjs`).
+- **Rankings are re-worked out at most once an hour** (`RANK_REFRESH_MS`, was 10 minutes), because each refresh reads the whole statistics table.
+- **Public statistics are cached 10 minutes** by the CDN (`s-maxage=600`, plus `stale-while-revalidate`), so many visitors cost one read.
+- Data that must stay in Supabase: accounts, series, auction/trade/franchise rows, backups. Everything else (squads, credits, results) is already in the Google Sheet.
+
 ## Deploying
 
 - **Vercel:** static site plus the `api/iocf-data` function (`vercel.json`).

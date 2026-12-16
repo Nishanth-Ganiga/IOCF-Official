@@ -324,8 +324,29 @@ export class SeriesRest {
     const text = await res.text();
     return text ? JSON.parse(text) : null;
   }
+  /** Only series that changed since the last read are downloaded (the cheap id + updated_at index is read, the rest come from memory). */
   async seriesList() {
-    return (await this.req('GET', '?select=*&order=created_at.desc')) ?? [];
+    const have = this.cache;
+    if (!have || !have.size) {
+      const rows = (await this.req('GET', '?select=*&order=created_at.desc')) ?? [];
+      this.cache = new Map(rows.map((r) => [r.id, r]));
+      return rows;
+    }
+    const index = (await this.req('GET', '?select=id,updated_at&order=created_at.desc')) ?? [];
+    const next = new Map();
+    const stale = [];
+    for (const i of index) {
+      const row = have.get(i.id);
+      if (row && row.updated_at === i.updated_at) next.set(i.id, row);
+      else stale.push(i.id);
+    }
+    for (let at = 0; at < stale.length; at += 40) {
+      const rows = (await this.req('GET', `?select=*&id=in.(${stale.slice(at, at + 40).map(encodeURIComponent).join(',')})`)) ?? [];
+      for (const r of rows) next.set(r.id, r);
+    }
+    const out = index.map((i) => next.get(i.id)).filter(Boolean);
+    this.cache = new Map(out.map((r) => [r.id, r]));
+    return out;
   }
   async seriesGet(id) {
     return (await this.req('GET', `?select=*&id=eq.${encodeURIComponent(id)}&limit=1`))?.[0] ?? null;
@@ -343,12 +364,40 @@ export class SeriesRest {
 
 /** Two small tables keyed by text: series player statistics (command_series_stats) and the formats given to earlier series (command_series_meta). */
 export class KeyedRest {
-  constructor({ url, serviceKey, fetchImpl = fetch, table, missing, code = 'stats_missing' }) {
+  constructor({ url, serviceKey, fetchImpl = fetch, table, missing, code = 'stats_missing', stamp = null }) {
     this.url = `${url.replace(/\/$/, '')}/rest/v1/${table}`;
     this.headers = { apikey: serviceKey, ...(serviceKey.startsWith('sb_') ? {} : { authorization: `Bearer ${serviceKey}` }), 'content-type': 'application/json' };
     this.fetch = fetchImpl;
     this.missing = missing;
     this.code = code;
+    this.stamp = stamp; // a column every write changes (uploaded_at / updated_at): lets list() download only the rows that changed
+    this.cache = new Map(); // extra filter -> Map(key -> row)
+  }
+  /** Every row, but only rows that changed since the last read are downloaded: the cheap key+stamp index is read, unchanged rows come from memory. */
+  async listChanged(extra = '') {
+    const have = this.cache.get(extra);
+    if (!have || !have.size) {
+      const rows = await this.listAll('*', extra);
+      this.cache.set(extra, new Map(rows.map((r) => [r.key, r])));
+      return rows;
+    }
+    const index = await this.listAll(`key,${this.stamp}`, extra);
+    const next = new Map();
+    const stale = [];
+    for (const i of index) {
+      const row = have.get(i.key);
+      if (row && row[this.stamp] === i[this.stamp]) next.set(i.key, row);
+      else stale.push(i.key);
+    }
+    for (let at = 0; at < stale.length; at += 40) {
+      const part = stale.slice(at, at + 40);
+      const list = part.map((k) => `"${String(k).replace(/"/g, '\\"')}"`).join(',');
+      const rows = (await this.req('GET', `?select=*&key=in.(${encodeURIComponent(list)})&order=key.asc`)) ?? [];
+      for (const r of rows) next.set(r.key, r);
+    }
+    const out = index.map((i) => next.get(i.key)).filter(Boolean);
+    this.cache.set(extra, new Map(out.map((r) => [r.key, r])));
+    return out;
   }
   async req(method, query, body, extra = {}) {
     const res = await this.fetch(`${this.url}${query}`, { method, headers: { ...this.headers, ...extra }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -359,6 +408,9 @@ export class KeyedRest {
   }
   /** Every row. Supabase returns at most 1000 rows a request, so a long table is read page by page. */
   async list(select = '*', extra = '') {
+    return this.stamp && select === '*' ? this.listChanged(extra) : this.listAll(select, extra);
+  }
+  async listAll(select = '*', extra = '') {
     const PAGE = 1000;
     const out = [];
     for (let offset = 0; ; offset += PAGE) {
@@ -387,11 +439,11 @@ export class KeyedRest {
 
 /** Binds the two keyed tables to the store method names used by the handler. */
 export function keyedMethods(url, serviceKey, fetchImpl) {
-  const stats = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_series_stats', missing: 'series statistics' });
-  const meta = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_series_meta', missing: 'series details' });
-  const rank = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_rank_state', missing: 'rankings' });
+  const stats = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_series_stats', missing: 'series statistics', stamp: 'uploaded_at' });
+  const meta = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_series_meta', missing: 'series details', stamp: 'updated_at' });
+  const rank = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_rank_state', missing: 'rankings', stamp: 'updated_at' });
   const stadiums = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_stadiums', missing: 'stadium requests', code: 'stadiums_missing' });
-  const auction = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_auction', missing: 'auction', code: 'auction_missing' });
+  const auction = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_auction', missing: 'auction', code: 'auction_missing', stamp: 'updated_at' });
   const backups = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_backups', missing: 'backups', code: 'backups_missing' });
   const psp = {};
   const pspTable = (t) => (psp[t] ??= new KeyedRest({ url, serviceKey, fetchImpl, table: `command_psp_${t}`, missing: 'salary program', code: 'psp_missing' }));
