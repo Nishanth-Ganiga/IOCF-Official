@@ -6,7 +6,7 @@
 name: Mirror sheet
 on:
   schedule:
-    - cron: '*/15 * * * *'
+    - cron: '17 * * * *'
   push:
     branches: [main]
   workflow_dispatch:

@@ -88,10 +88,10 @@ One-time setup:
    - on your computer: add these two lines to `~/.iocf-command-center/env` (then `npm run mirror`):
      `GOOGLE_SERVICE_ACCOUNT_JSON=<the whole key file on one line, or its base64>` and `MIRROR_SHEET_ID=<the sheet's link or id>`
    - for the live site's **Backup Sheet** button (Vercel) and the Fly server: add the same two as environment variables
-   - for the automatic job (`docs/mirror-workflow.yml`, every 15 minutes and after every push; to switch it on, copy it to `.github/workflows/mirror.yml` using GitHub's website — a push from the command line needs a token with the `workflow` scope): add `GOOGLE_SERVICE_ACCOUNT_JSON`, `MIRROR_SHEET_ID`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as repository secrets (Settings → Secrets and variables → Actions)
+   - for the automatic job (`docs/mirror-workflow.yml`, every hour and after every push; to switch it on, copy it to `.github/workflows/mirror.yml` using GitHub's website — a push from the command line needs a token with the `workflow` scope): add `GOOGLE_SERVICE_ACCOUNT_JSON`, `MIRROR_SHEET_ID`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as repository secrets (Settings → Secrets and variables → Actions)
 
 Updating it:
-- automatically every 15 minutes (the GitHub job), and a minute after any change when the site runs on the Fly server;
+- automatically every hour (the GitHub job), and a minute after any change when the site runs on the Fly server;
 - on demand: **Command Center → Backup Sheet → Update now**;
 - from a terminal: `npm run mirror` (`-- --dry-run` shows what would be written without a Google key; `-- --csv <folder>` also saves every tab as a CSV).
 

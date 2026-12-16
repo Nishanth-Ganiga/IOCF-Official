@@ -20,7 +20,7 @@ const dist = path.join(root, 'dist');
 const cacheFile = path.join(root, '.cache', 'iocf-data.json');
 const ccStore = productionStoreFromEnv();
 
-// the private mirror sheet (README → The private mirror sheet): rewritten a minute after anything on the site changes, and every 15 minutes
+// the private mirror sheet (README → The private mirror sheet): rewritten a minute after anything on the site changes, and every hour (it was every 15 minutes: each run reads the accounts, credits, stadium and activity tables whole)
 let mirrorTimer = null;
 let mirrorRunning = false;
 async function mirrorNow() {
@@ -48,7 +48,7 @@ const mirrorSoon = () => {
   mirrorTimer = setTimeout(() => void mirrorNow(), 60_000);
   mirrorTimer.unref?.();
 };
-if (mirrorConfigured()) setInterval(() => void mirrorNow(), 15 * 60_000).unref?.();
+if (mirrorConfigured()) setInterval(() => void mirrorNow(), 60 * 60_000).unref?.();
 
 // the daily backup file (server/command/backup.mjs): checked every hour, made after 10 pm India time (or when the last one is over 30 hours old)
 let backupRunning = false;
