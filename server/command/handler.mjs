@@ -362,7 +362,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       if (a === 'public' && b === 'series-stats' && !c && method === 'GET') {
         const entries = (await store.statsList()).filter((e) => e.kind !== 'tournament' && e.kind !== 'league');
         const players = aggregate(entries, BOARDS);
-        return json(200, { series: entries.length, players }, { 'cache-control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800' });
+        return json(200, { series: entries.length, players }, { 'cache-control': 'public, max-age=60, s-maxage=60' });
       }
 
       // public: how far each entry of a ranking has moved in the last 10 days
@@ -370,13 +370,13 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
         if (!/^[A-Za-z0-9._-]{1,120}$/.test(c)) return fail(400, 'invalid', 'Invalid ranking.');
         await refreshRankings().catch((e) => console.error('[command-center] rankings refresh:', e instanceof Error ? e.message : e));
         const row = await store.rankGet(c);
-        return json(200, { moves: movesOf(row?.state, now()), updatedAt: row?.updated_at ?? null }, { 'cache-control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800' });
+        return json(200, { moves: movesOf(row?.state, now()), updatedAt: row?.updated_at ?? null }, { 'cache-control': 'public, max-age=60, s-maxage=60' });
       }
 
       // public: the player statistics the administrator uploaded for a Major Tournament; they replace the bundled CSV of that tournament
       if (a === 'public' && b === 'tournament-stats' && !c && method === 'GET') {
         const entries = (await store.statsList()).filter((e) => e.kind === 'tournament');
-        return json(200, { tournaments: Object.fromEntries(entries.map((e) => [e.key.slice(5), { title: e.title, tour: e.tour, fields: e.fields, rows: e.rows, uploadedAt: e.uploaded_at }])) }, { 'cache-control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800' });
+        return json(200, { tournaments: Object.fromEntries(entries.map((e) => [e.key.slice(5), { title: e.title, tour: e.tour, fields: e.fields, rows: e.rows, uploadedAt: e.uploaded_at }])) }, { 'cache-control': 'public, max-age=30, s-maxage=30' });
       }
 
       // public: Major League Cricket 2027 – the auction (read only; the management routes below need a sign-in and the right account)
@@ -388,7 +388,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       // public: the player statistics the administrator uploaded for a franchise league (e.g. the Champions League, updated daily); they replace the bundled CSV
       if (a === 'public' && b === 'league-stats' && !c && method === 'GET') {
         const entries = (await store.statsList()).filter((e) => e.kind === 'league');
-        return json(200, { leagues: Object.fromEntries(entries.map((e) => [e.key.slice(7), { title: e.title, tour: e.tour, fields: e.fields, rows: e.rows, uploadedAt: e.uploaded_at }])) }, { 'cache-control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800' });
+        return json(200, { leagues: Object.fromEntries(entries.map((e) => [e.key.slice(7), { title: e.title, tour: e.tour, fields: e.fields, rows: e.rows, uploadedAt: e.uploaded_at }])) }, { 'cache-control': 'public, max-age=30, s-maxage=30' });
       }
 
       // public: the series announced on the site that have a recorded result, and the formats given to earlier series (the Rankings profile)
@@ -402,7 +402,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
               .map((x) => ({ key: `site-${x.id}`, name: x.name, host: x.host, opponents: x.opponents, winner: x.result_winner === 'draw' ? null : x.result_winner, drawn: x.result_winner === 'draw', at: (() => { const d = (x.dates ?? []).filter(Boolean).sort().pop(); return d ? Date.parse(`${d}T06:00:00Z`) : x.result_at ?? null; })(), format: x.club_format ? `Club · ${SERIES_CFG.clubFormats.find((f) => f.id === x.club_format)?.label ?? x.club_format}` : x.format })),
             meta: Object.fromEntries(meta.map((m) => [m.key, m.format])),
           },
-          { 'cache-control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800' },
+          { 'cache-control': 'public, max-age=60, s-maxage=60' },
         );
       }
 
@@ -418,7 +418,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           }
           return overrides[key] ?? null; // an earlier series without an override: the browser uses the format in the sheet
         };
-        return json(200, { series: entries.map((e) => ({ key: e.key, name: e.name, kind: e.kind, format: formatOf(e.key), fields: e.fields, rows: e.rows })) }, { 'cache-control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800' });
+        return json(200, { series: entries.map((e) => ({ key: e.key, name: e.name, kind: e.kind, format: formatOf(e.key), fields: e.fields, rows: e.rows })) }, { 'cache-control': 'public, max-age=60, s-maxage=60' });
       }
 
       // public: a published tournament charter, and the boards that qualify directly (the council's current seats)
@@ -428,7 +428,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
         if (!meta || !row?.data?.published) return fail(404, 'not_found', 'This charter has not been published yet.');
         const seats = await store.pspList('seats').catch(() => []);
         const directBoards = seats.filter((x) => x.council === meta.directCouncil).sort((x, y) => x.seat - y.seat).map((x) => BOARDS.find((bd) => bd.slug === x.board)?.name).filter(Boolean);
-        return json(200, { id: meta.id, name: meta.name, when: meta.when, directPlaces: meta.directPlaces, directBoards, ...row.data, updatedAt: row.updated_at }, { 'cache-control': 'public, max-age=300, s-maxage=600, stale-while-revalidate=1800' });
+        return json(200, { id: meta.id, name: meta.name, when: meta.when, directPlaces: meta.directPlaces, directBoards, ...row.data, updatedAt: row.updated_at }, { 'cache-control': 'public, max-age=60, s-maxage=60' });
       }
 
       // the scheduled daily backup (Vercel Cron calls this with "Authorization: Bearer <CRON_SECRET>"); no cookie, only the secret
