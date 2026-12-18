@@ -18,6 +18,7 @@ export default function SiteFooter() {
   return (
     <footer className="gutter border-t border-white/5 py-10 text-center text-xs text-smoke">
       One Federation. Many Roles. One Cricketing Vision.
+      <p className="mt-2 text-[11px] tracking-[0.18em] text-smoke/80">IN ASSOCIATION WITH IOSF · INTERNATIONAL ONLINE SPORTS FEDERATION</p>
       <DataStamp />
     </footer>
   );

@@ -172,6 +172,10 @@ export default function IocfHome({ profileId, onSwitch }: { profileId: ProfileId
                   <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </motion.div>
+              <motion.p variants={item} className="mt-4 text-[11px] font-semibold uppercase tracking-[0.22em] text-mist">
+                IN ASSOCIATION WITH <span className="text-[#c9a24b]">IOSF</span>
+                <span className="mt-1 block text-[10px] font-normal normal-case tracking-[0.12em] text-smoke">IOCF is a part of the International Online Sports Federation (IOSF)</span>
+              </motion.p>
             </motion.div>
 
             <motion.div
