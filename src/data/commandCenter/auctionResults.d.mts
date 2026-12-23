@@ -1,0 +1,6 @@
+export const RESULT_RULES: { squadSize: number; auctionPicks: number; auctionPurse: number; basePrice: number; preAuction: { captain: number; direct: number; marquee: number } };
+export const PRE_AUCTION_TOTAL: number;
+export const SALE_STATUSES: string[];
+export function saleProblem(x: { team: { slot: number; name: string } | undefined; sales: { slot: number; playerKey: string; playerBoard: string; price: number; status: string }[]; player: { key: string; board: string } | undefined; price: number; placed: Set<string>; pool: Set<string> }): string | null;
+export function teamFigures(sales: { price: number }[]): { picks: number; spent: number; left: number; placesLeft: number };
+export function earnedCredits<T extends { board: string; amount: number }>(lines: T[]): { board: string; amount: number; lines: T[] }[];

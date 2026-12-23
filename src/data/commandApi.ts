@@ -216,6 +216,7 @@ export type Overview = {
   matchesToday?: number;
   tradeWaiting?: number;
   directSigningsWaiting?: number;
+  auctionSalesWaiting?: number;
   /** IOCF 2.0 salary requests waiting for a decision. */
   pendingSalaryRequests?: number;
   /** Is the private mirror sheet set up on the server? */
@@ -323,6 +324,28 @@ export type DirectSigning = {
   history: { board: string; boardName: string; player: string; status: string; at: number | null; reason: string | null }[];
 };
 export type DirectView = { league: { id: string; name: string }; teams: { slot: number; name: string; logo: string | null; signing: DirectSigning | null }[]; boards: { slug: string; name: string }[] };
+/** Auction Results: the host board enters each sale, the administrator approves it; the credits go to the player's board as IOCF 2.0 credits. */
+export type ResultRules = { squadSize: number; auctionPicks: number; auctionPurse: number; basePrice: number; preAuction: { captain: number; direct: number; marquee: number }; preAuctionTotal: number };
+export type ResultSale = { playerKey: string; playerBoard: string; playerBoardName: string; playerName: string; price: number; status: 'pending' | 'approved' | 'rejected'; reason: string | null; enteredBy: string; enteredAt: number; decidedBy: string | null; decidedAt: number | null };
+export type ResultPre = { category: string; label: string; player: string | null; board: string; boardName: string; credits: number };
+export type ResultFigures = { picks: number; spent: number; left: number; placesLeft: number };
+export type ResultsHostView = {
+  league: { id: string; name: string }; locked: boolean; preConfirmed: boolean; rules: ResultRules; registered: number;
+  teams: { slot: number; name: string; logo: string | null; pre: ResultPre[]; figures: ResultFigures; sales: ResultSale[] }[];
+  rejected: (ResultSale & { slot: number; teamName: string })[];
+  players: { key: string; name: string; board: string; boardName: string }[];
+};
+export type ResultsAdminView = {
+  league: { id: string; name: string }; locked: boolean; preConfirmed: boolean; rules: ResultRules;
+  teams: { slot: number; name: string; pre: ResultPre[]; figures: ResultFigures }[];
+  sales: (ResultSale & { slot: number; teamName: string })[];
+  earned: { board: string; boardName: string; amount: number; lines: { what: string; team: string; player: string | null; amount: number }[] }[];
+};
+export type ResultsPublic = {
+  league: string; confirmed: boolean; rules: ResultRules;
+  teams: { slot: number; name: string; logo: string | null; squad: { how: string; player: string | null; boardName: string; price: number }[]; picks: number; spent: number; left: number }[];
+  earned: { board: string; boardName: string; amount: number; count: number }[];
+};
 /** IOCF 2.0 Trade Window: a new player, a trade between boards, or a release. */
 export type TradeRequest = {
   id: string; type: 'sign' | 'from' | 'to' | 'release'; status: 'pending' | 'accepted' | 'approved' | 'rejected' | 'cancelled';
@@ -524,6 +547,15 @@ export const api = {
   directCancel: (slug: string, league: string, slot: number) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/direct/${slot}`),
   directIncoming: (slug: string) => request<{ requests: DirectSigning[]; pending: number }>('GET', `/boards/${encodeURIComponent(slug)}/franchise/requests`),
   directDecide: (slug: string, league: string, slot: number, action: 'accept' | 'reject', reason?: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/requests/${league}/${slot}/${action}`, { reason }),
+  resultsView: (slug: string, league: string) => request<ResultsHostView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results`),
+  resultsSell: (slug: string, league: string, slot: number, board: string, player: string, price: number) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/${slot}`, { board, player, price }),
+  resultsWithdraw: (slug: string, league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
+  adminResults: (league: string) => request<ResultsAdminView>('GET', `/admin/franchise/${league}/results`),
+  adminResultDecide: (league: string, board: string, player: string, action: 'approve' | 'reject', reason?: string) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}/${action}`, { reason }),
+  adminResultRemove: (league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
+  adminResultsLock: (league: string, locked: boolean) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/lock`, { locked }),
+  adminResultsPre: (league: string, confirmed: boolean) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/preauction`, { confirmed }),
+  publicResults: (league: string) => request<ResultsPublic>('GET', `/public/auction/${league}/results`),
   adminDirectReset: (league: string, slot: number) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/direct/${slot}`),
   tradeBoard: (slug: string) => request<TradeBoardView>('GET', `/boards/${encodeURIComponent(slug)}/trade`),
   tradePlayers: (slug: string, board: string) => request<{ board: string; players: { key: string; name: string; reason: string | null }[] }>('GET', `/boards/${encodeURIComponent(slug)}/trade/players/${board}`),

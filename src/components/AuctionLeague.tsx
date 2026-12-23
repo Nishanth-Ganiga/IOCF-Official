@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api, type AuctionPublic } from '../data/commandApi';
+import { motion } from 'framer-motion';
+import { api, type AuctionPublic, type ResultsPublic } from '../data/commandApi';
 import { MLC, PLAYER_ROLES, SIGNINGS, TOTALS, credits, statusLabel } from '../data/commandCenter/auction.mjs';
 
 const GOLD = '#c9a24b';
@@ -47,8 +48,64 @@ export default function AuctionLeague({ name, hostName, route }: { name: string;
         {!failed && !data && <p className="text-sm text-smoke" aria-busy="true">Loading the auction…</p>}
         {data && !data.ready && <p className={`${card} text-sm text-mist`}>The auction details will appear here once the auction has been set up.</p>}
         {data?.ready && <Live data={data} />}
+        <PublicResults league={route.endsWith('emirates-elite-league-2027') ? 'eel-2027' : 'mlc-2027'} />
       </div>
     </div>
+  );
+}
+
+/** The approved auction results: each team's squad with prices and its purse, and the IOCF 2.0 credits boards earned. */
+function PublicResults({ league }: { league: string }) {
+  const [res, setRes] = useState<ResultsPublic | null>(null);
+  const [open, setOpen] = useState(0);
+  useEffect(() => {
+    setRes(null);
+    api.publicResults(league).then(setRes, () => undefined);
+  }, [league]);
+  const total = res?.teams.reduce((n, t) => n + t.picks, 0) ?? 0;
+  return (
+    <section id="mlc-results" className={`${card} scroll-mt-24`}>
+      <h2 className={h2} style={{ color: GOLD }}>AUCTION RESULTS</h2>
+      {!res ? <p className="text-sm text-mist">No result has been published yet.</p> : (
+        <>
+          <p className="mb-4 text-sm text-mist">{total} of {res.teams.length * res.rules.auctionPicks} auction places filled · each team has {credits(res.rules.auctionPurse)} credits, the lowest price is {credits(res.rules.basePrice)}.</p>
+          {!res.teams.length ? <p className="text-sm text-mist">The teams will appear here once they are announced.</p> : (
+            <ul className="grid gap-3 lg:grid-cols-2">
+              {res.teams.map((t) => {
+                const pct = Math.min(100, Math.round((t.spent / res.rules.auctionPurse) * 100));
+                const shown = open === t.slot;
+                return (
+                  <li key={t.slot} className="rounded-xl border border-white/10 bg-ink p-4">
+                    <button type="button" onClick={() => setOpen(shown ? 0 : t.slot)} aria-expanded={shown} className="flex w-full items-center gap-3 text-left">
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg">{t.logo ? <img src={t.logo} alt="" className="h-full w-full object-contain" /> : <span className="text-[10px] text-smoke">{t.slot}</span>}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-display text-xl tracking-wide text-bone">{t.name.toUpperCase()}</span>
+                        <span className="block text-xs text-mist">{t.squad.length} players · {credits(t.left)} credits left</span>
+                      </span>
+                      <span aria-hidden className="text-smoke">{shown ? '−' : '+'}</span>
+                    </button>
+                    <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10"><motion.div initial={{ width: 0 }} whileInView={{ width: `${pct}%` }} viewport={{ once: true }} transition={{ duration: 0.9 }} className="h-full rounded-full" style={{ background: GOLD }} /></div>
+                    {shown && (
+                      <div className="mt-3 overflow-x-auto">
+                        <table className="w-full"><thead><tr><th className={th}>PLAYER</th><th className={th}>BOARD</th><th className={th}>HOW</th><th className={`${th} text-right`}>CREDITS</th></tr></thead>
+                          <tbody className="divide-y divide-white/5">{t.squad.map((x, i) => <tr key={i}><td className={td}>{x.player ?? '—'}</td><td className={td}>{x.boardName}</td><td className={td}>{x.how}</td><td className={`${td} text-right`}>{credits(x.price)}</td></tr>)}</tbody></table>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {res.earned.length > 0 && (
+            <>
+              <h3 className="mb-2 mt-6 text-[11px] font-semibold tracking-[0.2em] text-smoke">IOCF 2.0 CREDITS EARNED BY BOARDS</h3>
+              <div className="flex flex-wrap gap-2">{res.earned.map((e) => <span key={e.board} className="rounded-full border border-white/15 px-3 py-1 text-xs text-mist">{e.boardName} <b className="text-bone">{credits(e.amount)}</b></span>)}</div>
+              <p className="mt-2 text-xs text-smoke">Credits go to the board of the player and count in IOCF 2.0.</p>
+            </>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -127,7 +184,6 @@ function Live({ data }: { data: AuctionPublic }) {
   const [board, setBoard] = useState('');
   const boards = useMemo(() => [...new Map(data.players.map((p) => [p.board, p.boardName])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [data.players]);
   const players = data.players.filter((p) => (!board || p.board === board) && p.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const sold = data.franchises.flatMap((f) => f.selections.map((s) => ({ f, ...s })));
   return (
     <>
       <section id="mlc-status" className={`${card} scroll-mt-24`}>
@@ -158,14 +214,6 @@ function Live({ data }: { data: AuctionPublic }) {
           </ul>
         </section>
       )}
-
-      <section id="mlc-results" className={`${card} scroll-mt-24`}>
-        <h2 className={h2} style={{ color: GOLD }}>AUCTION RESULTS</h2>
-        {!sold.length ? <p className="text-sm text-mist">No player has been selected at the auction yet.</p> : (
-          <div className="overflow-x-auto"><table className="w-full"><thead><tr><th className={th}>PLAYER</th><th className={th}>BOARD</th><th className={th}>FRANCHISE</th><th className={`${th} text-right`}>WINNING BID</th></tr></thead>
-            <tbody className="divide-y divide-white/5">{sold.map((s, i) => <tr key={i}><td className={td}>{s.player.name}</td><td className={td}>{s.player.boardName}</td><td className={td}>{s.f.name}</td><td className={`${td} text-right`}>{credits(s.price)}</td></tr>)}</tbody></table></div>
-        )}
-      </section>
 
       <section id="mlc-players" className={`${card} scroll-mt-24`}>
         <h2 className={h2} style={{ color: GOLD }}>REGISTERED AUCTION PLAYERS ({data.players.length})</h2>

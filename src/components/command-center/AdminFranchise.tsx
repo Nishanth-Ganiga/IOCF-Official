@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, type FranchiseAdmin } from '../../data/commandApi';
 import { registrationNotice, registrationState } from '../../data/commandCenter/franchiseLeagues.mjs';
 import { Badge, Confirm, GOLD, Note, Panel, Tile, errText, stamp } from './Iocf2Ui';
+import { AdminResults } from './AuctionResults';
 
 type Nav = (...parts: string[]) => void;
 
@@ -106,6 +107,7 @@ export default function AdminFranchise({ nav, league }: { nav: Nav; league?: str
                 )}
               </Panel>
             )}
+            {current.direct && <AdminResults league={current.id} leagueName={current.name} />}
             <Panel title={`${current.name.toUpperCase()} · LISTS RECEIVED`} accent={GOLD}>
               {!current.boards.filter((b) => b.status === 'submitted').length ? <p className="text-sm text-mist">No board has sent its list yet.</p> : (
                 <ul className="space-y-3">

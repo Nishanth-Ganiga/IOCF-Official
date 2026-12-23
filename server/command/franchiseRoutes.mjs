@@ -14,6 +14,7 @@ import { FRANCHISE_LEAGUES, HOST_LEAGUES, hostOf, leagueOf, overlapProblem, regi
 import { rosterOf } from './pspRoutes.mjs';
 import { teamKey, teamKind, teamsOf } from './franchiseTeams.mjs';
 import { directList, handleDirect } from './directRoutes.mjs';
+import { handleResults } from './resultsRoutes.mjs';
 
 const keyOf = (league, board) => `registration-${league}-${board}`;
 const publicRow = (r) => (r ? { status: r.data.status, players: r.data.players ?? [], submittedAt: r.data.submittedAt ?? null, submittedBy: r.data.submittedBy ?? null, updatedAt: r.updated_at ?? null, reopenedAt: r.data.reopenedAt ?? null } : null);
@@ -31,6 +32,8 @@ export async function handleFranchise({ req, who, store, BOARDS, loadDataset, js
   // Direct Signing (a host board's request for a player of another board, and that board's answer)
   const dr = await handleDirect({ req, who, store, BOARDS, loadDataset, json, fail, audit, now, moduleOn });
   if (dr) return dr;
+  const rr = await handleResults({ req, who, store, BOARDS, json, fail, audit, now, moduleOn });
+  if (rr) return rr;
   const [a, b, c, d, e, f] = req.path;
   const method = req.method;
 

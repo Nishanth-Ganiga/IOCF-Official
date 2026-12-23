@@ -75,6 +75,8 @@ import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
 import { handleAuction } from './auctionRoutes.mjs';
 import { franchiseAttention, handleFranchise } from './franchiseRoutes.mjs';
 import { directIncoming, directPendingAll } from './directRoutes.mjs';
+import { publicResults, salesWaiting } from './resultsRoutes.mjs';
+import { hostOf as hostLeagueOf } from '../../src/data/commandCenter/franchiseLeagues.mjs';
 import { handleSeriesMatches, smKey } from './seriesMatches.mjs';
 import { istDay as istDayOf, matchesOn, validDate } from './todayMatches.mjs';
 import { withSquadChanges } from './squadOverlay.mjs';
@@ -161,6 +163,12 @@ const ACTIONS = {
   direct_signing_rejected: 'Direct signing rejected',
   direct_signing_cancelled: 'Direct signing request withdrawn',
   direct_signing_reset: 'Direct signing reset',
+  auction_sale_entered: 'Auction sale entered',
+  auction_sale_approved: 'Auction sale approved',
+  auction_sale_rejected: 'Auction sale rejected',
+  auction_sale_removed: 'Auction sale removed',
+  auction_results_locked: 'Auction results locked or unlocked',
+  auction_preauction_confirmed: 'Pre-auction signings confirmed',
   mlc_team_added: 'MLC 2027 team added',
   mlc_team_edited: 'MLC 2027 team edited',
   mlc_team_removed: 'MLC 2027 team removed',
@@ -377,6 +385,17 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       if (a === 'public' && b === 'tournament-stats' && !c && method === 'GET') {
         const entries = (await store.statsList()).filter((e) => e.kind === 'tournament');
         return json(200, { tournaments: Object.fromEntries(entries.map((e) => [e.key.slice(5), { title: e.title, tour: e.tour, fields: e.fields, rows: e.rows, uploadedAt: e.uploaded_at }])) }, { 'cache-control': 'public, max-age=30, s-maxage=30' });
+      }
+
+      // public: the approved Auction Results of a franchise league (MLC 2027, EEL 2027): teams, squads with prices, purses, the 2.0 credits boards earned
+      if (a === 'public' && b === 'auction' && c && d === 'results' && !e && method === 'GET' && hostLeagueOf(c)) {
+        let rows = [];
+        try {
+          rows = await store.auctionList();
+        } catch (err) {
+          if (err?.code !== 'auction_missing') throw err;
+        }
+        return json(200, publicResults(rows, c, BOARDS), { 'cache-control': 'public, max-age=20, s-maxage=20' });
       }
 
       // public: Major League Cricket 2027 – the auction (read only; the management routes below need a sign-in and the right account)
@@ -776,6 +795,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
             pendingSalaryRequests: await pspAttention(store),
             franchiseListsSent: await franchiseAttention(store),
             directSigningsWaiting: await directPendingAll(store),
+            auctionSalesWaiting: await salesWaiting(store),
             tradeWaiting: await tradeAdminWaiting(store),
             matchesToday: await (async () => {
               try {
