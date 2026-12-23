@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BoardStats, FranchiseStats } from './PlayerCareer';
+import { AuctionTeamTag, BoardStats, FranchiseStats } from './PlayerCareer';
 import { motion } from 'framer-motion';
 import type { Board } from '../data/boards';
 import type { Entry, FormatId, Player } from '../data/players';
@@ -831,6 +831,7 @@ function PlayerProfile({ board, player, onSwitch }: { board: Board; player: Play
         </>
       )}
 
+      <AuctionTeamTag player={player} boardName={board.name} />
       <BoardStats player={player} boardName={board.name} />
       <FranchiseStats player={player} boardName={board.name} />
 

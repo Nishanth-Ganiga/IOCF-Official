@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { api, type AuctionPublic, type ResultsPublic } from '../data/commandApi';
 import { MLC, PLAYER_ROLES, SIGNINGS, TOTALS, credits, statusLabel } from '../data/commandCenter/auction.mjs';
 
@@ -58,16 +58,85 @@ export default function AuctionLeague({ name, hostName, route }: { name: string;
 function PublicResults({ league }: { league: string }) {
   const [res, setRes] = useState<ResultsPublic | null>(null);
   const [open, setOpen] = useState(0);
+  const [sold, setSold] = useState<ResultsPublic['recent'][number] | null>(null);
+  const seen = useRef<string | null>(null);
   useEffect(() => {
     setRes(null);
-    api.publicResults(league).then(setRes, () => undefined);
+    seen.current = null;
+    let live = true;
+    const pull = () => api.publicResults(league).then((r) => {
+      if (!live) return;
+      const last = r.recent[0];
+      const id = last ? `${last.player}|${last.at}` : '';
+      // the latest sale flashes up when it arrives while the page is open (not on the first load)
+      if (seen.current !== null && id && id !== seen.current) { setSold(last); window.setTimeout(() => live && setSold(null), 7000); }
+      seen.current = id;
+      setRes(r);
+    }, () => undefined);
+    void pull();
+    const timer = window.setInterval(() => { if (!document.hidden) void pull(); }, 20000);
+    return () => { live = false; window.clearInterval(timer); };
   }, [league]);
+  const card = (x: ResultsPublic['recent'][number]) => {
+    const c = document.createElement('canvas');
+    c.width = 1080; c.height = 1080;
+    const g = c.getContext('2d');
+    if (!g) return;
+    g.fillStyle = '#0b0b0f'; g.fillRect(0, 0, 1080, 1080);
+    const grad = g.createRadialGradient(240, 260, 40, 240, 260, 700); grad.addColorStop(0, 'rgba(63,174,122,0.35)'); grad.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = grad; g.fillRect(0, 0, 1080, 1080);
+    g.strokeStyle = GOLD; g.lineWidth = 4; g.strokeRect(40, 40, 1000, 1000);
+    g.textAlign = 'center'; g.fillStyle = GOLD; g.font = '600 34px sans-serif'; g.fillText('INTERNATIONAL ONLINE CRICKET FEDERATION', 540, 140);
+    g.fillStyle = '#e8e6e1'; g.font = '700 120px sans-serif'; g.fillText('SOLD!', 540, 330);
+    g.font = '700 84px sans-serif'; g.fillText(x.player.toUpperCase().slice(0, 22), 540, 520);
+    g.fillStyle = '#9a9aa5'; g.font = '400 44px sans-serif'; g.fillText(x.boardName, 540, 590);
+    g.fillStyle = GOLD; g.font = '700 150px sans-serif'; g.fillText(x.price.toLocaleString('en-US'), 540, 790);
+    g.fillStyle = '#9a9aa5'; g.font = '400 40px sans-serif'; g.fillText('CREDITS', 540, 850);
+    g.fillStyle = '#e8e6e1'; g.font = '600 56px sans-serif'; g.fillText(`to ${x.team}`, 540, 950);
+    g.fillStyle = GOLD; g.font = '500 30px sans-serif'; g.fillText(league === 'eel-2027' ? 'EMIRATES ELITE LEAGUE 2027' : 'MAJOR LEAGUE CRICKET 2027', 540, 1000);
+    const a = document.createElement('a');
+    a.href = c.toDataURL('image/png');
+    a.download = `sold-${x.player.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`;
+    a.click();
+  };
   const total = res?.teams.reduce((n, t) => n + t.picks, 0) ?? 0;
   return (
     <section id="mlc-results" className={`${card} scroll-mt-24`}>
-      <h2 className={h2} style={{ color: GOLD }}>AUCTION RESULTS</h2>
+      <h2 className={h2} style={{ color: GOLD }}>AUCTION RESULTS{res?.complete ? ' · AUCTION CLOSED' : ''}</h2>
+      <AnimatePresence>
+        {sold && (
+          <motion.div key={`${sold.player}${sold.at}`} initial={{ opacity: 0, y: -16, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10 }} role="status" className="mb-4 flex items-center gap-4 rounded-xl border border-[#c9a24b] bg-[#c9a24b]/10 p-4">
+            <motion.span animate={{ rotate: [-6, 6, -6] }} transition={{ repeat: Infinity, duration: 0.6 }} className="font-display text-4xl" style={{ color: GOLD }}>SOLD!</motion.span>
+            <span className="text-sm text-bone"><b>{sold.player}</b> ({sold.boardName}) to <b>{sold.team}</b> for <b style={{ color: GOLD }}>{credits(sold.price)}</b> credits</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {!res ? <p className="text-sm text-mist">No result has been published yet.</p> : (
         <>
+          {(res.top || res.recent.length > 0) && (
+            <div className="mb-5 grid gap-3 lg:grid-cols-3">
+              {res.top && (
+                <div className="rounded-xl border border-[#c9a24b]/50 bg-ink p-4">
+                  <p className="text-[10px] font-semibold tracking-[0.2em] text-smoke">MOST EXPENSIVE PLAYER</p>
+                  <p className="mt-1 font-display text-2xl text-bone">{res.top.player}</p>
+                  <p className="text-xs text-mist">{res.top.boardName} · {res.top.team}</p>
+                  <p className="mt-1 font-display text-3xl" style={{ color: GOLD }}>{credits(res.top.price)}</p>
+                </div>
+              )}
+              {res.recent.length > 0 && (
+                <div className="rounded-xl border border-white/10 bg-ink p-4 lg:col-span-2">
+                  <p className="text-[10px] font-semibold tracking-[0.2em] text-smoke">LATEST SALES</p>
+                  <ul className="mt-2 space-y-1.5">
+                    {res.recent.slice(0, 5).map((x) => (
+                      <motion.li key={`${x.player}${x.at}`} layout initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} className="flex items-center justify-between gap-3 text-sm">
+                        <span className="text-bone">{x.player} <span className="text-smoke">· {x.boardName} → {x.team}</span></span>
+                        <span className="flex items-center gap-3"><b style={{ color: GOLD }}>{credits(x.price)}</b><button type="button" onClick={() => card(x)} aria-label={`Download the sold card for ${x.player}`} className="text-[10px] font-semibold tracking-[0.14em] text-mist hover:text-bone">CARD ⬇</button></span>
+                      </motion.li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
           <p className="mb-4 text-sm text-mist">{total} of {res.teams.length * res.rules.auctionPicks} auction places filled · each team has {credits(res.rules.auctionPurse)} credits, the lowest price is {credits(res.rules.basePrice)}.</p>
           {!res.teams.length ? <p className="text-sm text-mist">The teams will appear here once they are announced.</p> : (
             <ul className="grid gap-3 lg:grid-cols-2">
@@ -80,7 +149,7 @@ function PublicResults({ league }: { league: string }) {
                       <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg">{t.logo ? <img src={t.logo} alt="" className="h-full w-full object-contain" /> : <span className="text-[10px] text-smoke">{t.slot}</span>}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-display text-xl tracking-wide text-bone">{t.name.toUpperCase()}</span>
-                        <span className="block text-xs text-mist">{t.squad.length} players · {credits(t.left)} credits left</span>
+                        <span className="block text-xs text-mist">{t.squad.length} of {res.rules.squadSize} players · {credits(t.left)} credits left{t.complete ? ' · complete' : ''}</span>
                       </span>
                       <span aria-hidden className="text-smoke">{shown ? '−' : '+'}</span>
                     </button>
@@ -95,6 +164,12 @@ function PublicResults({ league }: { league: string }) {
                 );
               })}
             </ul>
+          )}
+          {res.unsold.length > 0 && (
+            <>
+              <h3 className="mb-2 mt-6 text-[11px] font-semibold tracking-[0.2em] text-smoke">UNSOLD ({res.unsold.length})</h3>
+              <div className="flex flex-wrap gap-2">{res.unsold.map((u) => <span key={`${u.boardName}${u.player}`} className="rounded-full border border-white/15 px-3 py-1 text-xs text-mist">{u.player} <span className="text-smoke">· {u.boardName}</span></span>)}</div>
+            </>
           )}
           {res.earned.length > 0 && (
             <>

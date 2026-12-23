@@ -169,6 +169,8 @@ const ACTIONS = {
   auction_sale_removed: 'Auction sale removed',
   auction_results_locked: 'Auction results locked or unlocked',
   auction_preauction_confirmed: 'Pre-auction signings confirmed',
+  auction_results_completed: 'Auction closed or reopened',
+  auction_sale_price: 'Auction sale price changed',
   mlc_team_added: 'MLC 2027 team added',
   mlc_team_edited: 'MLC 2027 team edited',
   mlc_team_removed: 'MLC 2027 team removed',

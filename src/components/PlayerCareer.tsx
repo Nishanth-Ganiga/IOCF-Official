@@ -1,3 +1,4 @@
+import { api } from '../data/commandApi';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FORMAT_LABEL, formatsIn, norm, selectLines, sumLines } from '../data/careerStats.mjs';
 import { aliasNorm, aliasesOf, buildAliasIndex, squadEntriesOf } from '../data/commandCenter/aliases.mjs';
@@ -197,5 +198,40 @@ export function FranchiseStats({ player, boardName }: { player: Player; boardNam
         </>
       )}
     </section>
+  );
+}
+
+
+type AuctionTag = { league: string; team: string; how: string; price: number };
+let auctionTags: Promise<Record<string, AuctionTag[]>> | null = null;
+/** The franchise teams that signed players through the auction (MLC 2027, EEL 2027): "board|player" → teams. Loaded once. */
+function loadAuctionTags() {
+  auctionTags ??= Promise.all([['mlc-2027', 'MLC 2027'], ['eel-2027', 'EEL 2027']].map(([id, label]) => api.publicResults(id).then((r) => r.teams.flatMap((t) => t.squad.filter((x) => x.player).map((x) => ({ key: `${x.boardName}|${x.player}`, tag: { league: label, team: t.name, how: x.how, price: x.price } }))), () => [] as { key: string; tag: AuctionTag }[]))).then((lists) => {
+    const out: Record<string, AuctionTag[]> = {};
+    for (const x of lists.flat()) (out[x.key] ??= []).push(x.tag);
+    return out;
+  });
+  return auctionTags;
+}
+
+/** "MLC 2027 · New York Eagles (Captain)": shown on a player's page once a franchise team has signed him. */
+export function AuctionTeamTag({ player, boardName }: { player: Player; boardName: string }) {
+  const [tags, setTags] = useState<AuctionTag[]>([]);
+  useEffect(() => {
+    let live = true;
+    loadAuctionTags().then((all) => live && setTags(all[`${boardName}|${player.name}`] ?? []), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [player.name, boardName]);
+  if (!tags.length) return null;
+  return (
+    <div className="mt-6 flex flex-wrap gap-2" aria-label="Franchise league teams">
+      {tags.map((t) => (
+        <span key={t.league} className="rounded-full border border-[#c9a24b]/60 px-4 py-1.5 text-xs font-semibold tracking-[0.14em] text-[#c9a24b]">
+          {t.league} · {t.team.toUpperCase()} · {t.how.toUpperCase()}
+        </span>
+      ))}
+    </div>
   );
 }

@@ -330,20 +330,23 @@ export type ResultSale = { playerKey: string; playerBoard: string; playerBoardNa
 export type ResultPre = { category: string; label: string; player: string | null; board: string; boardName: string; credits: number };
 export type ResultFigures = { picks: number; spent: number; left: number; placesLeft: number };
 export type ResultsHostView = {
-  league: { id: string; name: string }; locked: boolean; preConfirmed: boolean; rules: ResultRules; registered: number;
-  teams: { slot: number; name: string; logo: string | null; pre: ResultPre[]; figures: ResultFigures; sales: ResultSale[] }[];
+  league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; registered: number;
+  teams: { slot: number; name: string; logo: string | null; pre: ResultPre[]; figures: ResultFigures; complete: boolean; missing: string[]; sales: ResultSale[] }[];
   rejected: (ResultSale & { slot: number; teamName: string })[];
-  players: { key: string; name: string; board: string; boardName: string }[];
+  players: { key: string; name: string; board: string; boardName: string; unsold: boolean }[];
 };
+export type ResultLine = { league: string; leagueName: string; board: string; boardName: string; amount: number; what: string; team: string; player: string | null; why?: string };
 export type ResultsAdminView = {
-  league: { id: string; name: string }; locked: boolean; preConfirmed: boolean; rules: ResultRules;
-  teams: { slot: number; name: string; pre: ResultPre[]; figures: ResultFigures }[];
+  league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; recorded: Record<string, { at: number; by: string; amount: number }>; unsold: number;
+  teams: { slot: number; name: string; pre: ResultPre[]; figures: ResultFigures; complete: boolean; missing: string[] }[];
   sales: (ResultSale & { slot: number; teamName: string })[];
-  earned: { board: string; boardName: string; amount: number; lines: { what: string; team: string; player: string | null; amount: number }[] }[];
+  earned: { board: string; boardName: string; amount: number; lines: ResultLine[] }[];
 };
+export type ResultsEarned = { lines: ResultLine[]; waiting: ResultLine[]; total: number; waitingTotal: number };
 export type ResultsPublic = {
-  league: string; confirmed: boolean; rules: ResultRules;
-  teams: { slot: number; name: string; logo: string | null; squad: { how: string; player: string | null; boardName: string; price: number }[]; picks: number; spent: number; left: number }[];
+  league: string; confirmed: boolean; complete: boolean; rules: ResultRules;
+  recent: { player: string; boardName: string; team: string; price: number; at: number }[]; top: { player: string; boardName: string; team: string; price: number; at: number } | null; unsold: { player: string; boardName: string }[];
+  teams: { slot: number; name: string; logo: string | null; complete: boolean; squad: { how: string; player: string | null; boardName: string; price: number }[]; picks: number; spent: number; left: number }[];
   earned: { board: string; boardName: string; amount: number; count: number }[];
 };
 /** IOCF 2.0 Trade Window: a new player, a trade between boards, or a release. */
@@ -555,6 +558,13 @@ export const api = {
   adminResultRemove: (league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
   adminResultsLock: (league: string, locked: boolean) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/lock`, { locked }),
   adminResultsPre: (league: string, confirmed: boolean) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/preauction`, { confirmed }),
+  resultsUnsold: (slug: string, league: string, board: string, player: string, on: boolean) => on
+    ? request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/unsold`, { board, player })
+    : request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/unsold/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
+  adminResultPrice: (league: string, board: string, player: string, price: number) => request<{ ok: true }>('PUT', `/admin/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}/price`, { price }),
+  adminResultsComplete: (league: string, complete: boolean, force = false) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/complete`, { complete, force }),
+  adminResultsRecorded: (league: string, board: string, recorded: boolean) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/recorded`, { board, recorded }),
+  boardEarned: (slug: string) => request<ResultsEarned>('GET', `/boards/${encodeURIComponent(slug)}/franchise/earned`),
   publicResults: (league: string) => request<ResultsPublic>('GET', `/public/auction/${league}/results`),
   adminDirectReset: (league: string, slot: number) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/direct/${slot}`),
   tradeBoard: (slug: string) => request<TradeBoardView>('GET', `/boards/${encodeURIComponent(slug)}/trade`),

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { api, type ResultsAdminView, type ResultsHostView } from '../../data/commandApi';
+import { api, type ResultsAdminView, type ResultsEarned, type ResultsHostView } from '../../data/commandApi';
 import { paletteOf, type BoardTheme } from '../../data/commandCenter/boardConfig';
 import { Badge, Confirm, GOLD, Note, Panel, btn, btnGhost, btnGold, errText, field, stamp, td, th } from './Iocf2Ui';
 
@@ -33,6 +33,8 @@ export function HostResults({ theme, league, leagueName }: { theme: BoardTheme; 
   const [price, setPrice] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [quick, setQuick] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
   const load = useCallback(() => api.resultsView(theme.slug, league).then((v) => { setView(v); setError(''); setSlot((s) => s || v.teams[0]?.slot || 0); }, (e) => setError(errText(e))), [theme.slug, league]);
   useEffect(() => {
     void load();
@@ -43,6 +45,19 @@ export function HostResults({ theme, league, leagueName }: { theme: BoardTheme; 
   if (!view) return <p className="mt-4 text-sm text-smoke" aria-busy="true">Loading…</p>;
   const chosen = view.players.find((p) => `${p.board}/${p.key}` === pick);
   const amount = Number(price);
+  const lastPending = view.teams.flatMap((t) => t.sales.filter((x) => x.status === 'pending').map((x) => ({ ...x, team: t.name }))).sort((x, y) => y.enteredAt - x.enteredAt)[0];
+  const unsoldList = view.players.filter((p) => p.unsold);
+  const markUnsold = async (p: { board: string; key: string }, on: boolean) => {
+    setBusy(true);
+    try {
+      await api.resultsUnsold(theme.slug, league, p.board, p.key, on);
+      setPick('');
+      await load();
+    } catch (e) {
+      setFlash({ ok: false, text: errText(e) });
+    }
+    setBusy(false);
+  };
   const send = async () => {
     if (!team || !chosen) return;
     setBusy(true);
@@ -54,6 +69,7 @@ export function HostResults({ theme, league, leagueName }: { theme: BoardTheme; 
       setPrice('');
       setQ('');
       await load();
+      if (quick) searchRef.current?.focus();
     } catch (e) {
       setFlash({ ok: false, text: errText(e) });
     }
@@ -86,10 +102,16 @@ export function HostResults({ theme, league, leagueName }: { theme: BoardTheme; 
           <div className="flex flex-wrap gap-2" role="tablist" aria-label="Teams">
             {view.teams.map((t) => (
               <button key={t.slot} type="button" role="tab" aria-selected={slot === t.slot} onClick={() => { setSlot(t.slot); setPick(''); setConfirm(false); }} className="rounded-full border px-3.5 py-1.5 text-xs font-semibold tracking-[0.1em] transition" style={slot === t.slot ? { background: pal.highlight, borderColor: pal.highlight, color: '#0b0b0f' } : { borderColor: 'rgba(255,255,255,0.2)', color: '#cfcfd6' }}>
-                {t.slot}. {t.name.toUpperCase()}
+                {t.complete ? '✓ ' : ''}{t.slot}. {t.name.toUpperCase()}
               </button>
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs text-mist">
+            <span>{view.teams.filter((t) => t.complete).length} of {view.teams.length} teams complete (3 pre-auction signings + {view.rules.auctionPicks} auction players).</span>
+            {lastPending && !view.locked && <button type="button" disabled={busy} onClick={() => void withdraw(lastPending.playerBoard, lastPending.playerKey)} className="font-semibold tracking-[0.14em] text-[#ff8a85] hover:underline">UNDO THE LAST SALE ({lastPending.playerName}, {lastPending.team})</button>}
+            <label className="ml-auto flex cursor-pointer items-center gap-2 font-semibold tracking-[0.14em]"><input type="checkbox" checked={quick} onChange={(e) => setQuick(e.target.checked)} /> QUICK MODE (ENTER SENDS, NO QUESTION)</label>
+          </div>
+          {team && team.missing.length > 0 && <p className="text-xs text-smoke">{team.name} still needs: {team.missing.join(' · ')}.</p>}
           {team && (
             <Panel title={`${team.name.toUpperCase()} · AUCTION PURSE`} accent={pal.highlight} right={<Badge status={team.figures.picks >= view.rules.auctionPicks ? 'approved' : 'draft'} label={`${team.figures.picks} of ${view.rules.auctionPicks} players`} />}>
               <div className="flex flex-wrap items-end justify-between gap-3">
@@ -120,16 +142,25 @@ export function HostResults({ theme, league, leagueName }: { theme: BoardTheme; 
               {!view.locked && team.figures.placesLeft > 0 && (
                 <div className="mt-5 space-y-3 rounded-xl border border-white/10 bg-ink p-4">
                   <p className="text-[11px] font-semibold tracking-[0.18em] text-smoke">ENTER A SALE · {view.players.length} REGISTERED PLAYERS NOT SOLD YET</p>
-                  <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a player or a board" aria-label="Search a player" className={field} />
+                  <input ref={searchRef} autoFocus={quick} value={q} onChange={(e) => { setQ(e.target.value); setPick(''); }} onKeyDown={(e) => { if (e.key === 'Enter' && matches[0]) { e.preventDefault(); setPick(`${matches[0].board}/${matches[0].key}`); document.getElementById('sale-price')?.focus(); } }} placeholder="Search a player or a board, then Enter" aria-label="Search a player" className={field} />
                   <select value={pick} onChange={(e) => { setPick(e.target.value); setConfirm(false); }} aria-label="Player" className={field} size={Math.min(8, Math.max(3, matches.length))}>
                     {!matches.length && <option value="" disabled>No player found</option>}
-                    {matches.map((p) => <option key={`${p.board}/${p.key}`} value={`${p.board}/${p.key}`}>{p.name} · {p.boardName}</option>)}
+                    {matches.map((p) => <option key={`${p.board}/${p.key}`} value={`${p.board}/${p.key}`}>{p.name} · {p.boardName}{p.unsold ? ' (unsold)' : ''}</option>)}
                   </select>
                   <label className="block text-[11px] font-semibold tracking-[0.16em] text-smoke">PRICE (CREDITS, FROM {fmt(view.rules.basePrice)})
-                    <input value={price} onChange={(e) => { setPrice(e.target.value.replace(/[^0-9]/g, '')); setConfirm(false); }} inputMode="numeric" placeholder={String(view.rules.basePrice)} className={field} />
+                    <input id="sale-price" value={price} onChange={(e) => { setPrice(e.target.value.replace(/[^0-9]/g, '')); setConfirm(false); }} onKeyDown={(e) => { if (e.key === 'Enter' && chosen && amount >= view.rules.basePrice) { e.preventDefault(); if (quick) void send(); else setConfirm(true); } }} inputMode="numeric" placeholder={String(view.rules.basePrice)} className={field} />
                   </label>
-                  <button type="button" disabled={busy || !chosen || !(amount >= view.rules.basePrice)} onClick={() => setConfirm(true)} className={btn} style={btnGold}>ENTER THE SALE</button>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" disabled={busy || !chosen || !(amount >= view.rules.basePrice)} onClick={() => (quick ? void send() : setConfirm(true))} className={btn} style={btnGold}>ENTER THE SALE</button>
+                    <button type="button" disabled={busy || !chosen} onClick={() => chosen && void markUnsold(chosen, true)} className={btnGhost}>MARK UNSOLD</button>
+                  </div>
                   {confirm && chosen && <Confirm text={`${team.name} buys ${chosen.name} (${chosen.boardName}) for ${fmt(amount)} credits? ${chosen.boardName} will earn ${fmt(amount)} credits (IOCF 2.0) once the administrator approves.`} yes="ENTER" busy={busy} onYes={() => void send()} onNo={() => setConfirm(false)} />}
+                </div>
+              )}
+              {unsoldList.length > 0 && (
+                <div className="mt-4 text-xs text-mist">
+                  <p className="font-semibold tracking-[0.16em] text-smoke">UNSOLD SO FAR ({unsoldList.length})</p>
+                  <ul className="mt-1 flex flex-wrap gap-2">{unsoldList.map((p) => <li key={`${p.board}/${p.key}`} className="rounded-full border border-white/15 px-3 py-1">{p.name} · {p.boardName} {!view.locked && <button type="button" disabled={busy} onClick={() => void markUnsold(p, false)} className="ml-1 font-semibold text-[#c9a24b] hover:underline">PUT BACK</button>}</li>)}</ul>
                 </div>
               )}
             </Panel>
@@ -149,6 +180,8 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
   const [rejecting, setRejecting] = useState('');
   const [reason, setReason] = useState('');
   const [removing, setRemoving] = useState('');
+  const [editing, setEditing] = useState('');
+  const [newPrice, setNewPrice] = useState('');
   const load = useCallback(() => api.adminResults(league).then((v) => { setView(v); setError(''); }, (e) => setError(errText(e))), [league]);
   useEffect(() => {
     void load();
@@ -168,17 +201,31 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
     setRejecting('');
     setReason('');
     setRemoving('');
+    setEditing('');
     setBusy(false);
+  };
+  const csv = () => {
+    const rows = [['League', 'Board', 'Credits (IOCF 2.0)', 'What', 'Team', 'Player', 'Recorded in the sheet'], ...view.earned.flatMap((e) => e.lines.map((l) => [view.league.name, e.boardName, String(l.amount), l.what, l.team, l.player ?? '', view.recorded[e.board] ? 'yes' : 'no']))];
+    const text = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    a.download = `${view.league.id}-2.0-credits.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
   };
   const waiting = view.sales.filter((s) => s.status === 'pending');
   const total = view.earned.reduce((n, x) => n + x.amount, 0);
-  const preTotal = view.teams.reduce((n, t) => n + t.pre.reduce((m, p) => m + p.credits, 0), 0);
+  const preTotal = view.teams.reduce((n, t) => n + t.pre.filter((p) => p.category !== 'direct').reduce((m, p) => m + p.credits, 0), 0);
+  const incomplete = view.teams.filter((t) => !t.complete);
   return (
     <Panel title={`AUCTION RESULTS · ${leagueName.toUpperCase()}`} accent={GOLD} right={<Badge status={waiting.length ? 'submitted' : 'approved'} label={waiting.length ? `${waiting.length} to approve` : 'Nothing waiting'} />}>
+      <p className="mb-3 text-sm text-mist">A Direct Signing pays the player&apos;s board as soon as that board accepts. The Captain and Marquee credits count when you confirm them. Every team needs all 3 pre-auction signings (the whole 97,500 purse is used) and {view.rules.auctionPicks} auction players before the auction can be closed.</p>
+      {incomplete.length > 0 && <div className="mb-3 text-xs text-mist"><p className="font-semibold tracking-[0.16em] text-smoke">STILL TO COMPLETE</p><ul className="mt-1 space-y-0.5">{incomplete.map((t) => <li key={t.slot}>{t.slot}. {t.name}: {t.missing.join(' · ')}</li>)}</ul></div>}
       <p className="mb-3 text-sm text-mist">The host board enters each sale; it counts only when you approve it. Credits go to the player&apos;s board as IOCF 2.0 credits (they are not added to the 1.0 credits).</p>
       {flash && <div className="mb-3"><Note tone={flash.ok ? 'ok' : 'error'}>{flash.text}</Note></div>}
       <div className="mb-4 flex flex-wrap gap-2">
-        <button type="button" disabled={busy} onClick={() => void act(() => api.adminResultsPre(league, !view.preConfirmed), view.preConfirmed ? 'The pre-auction credits were taken back.' : 'The pre-auction signings are confirmed: their credits now count.')} className={btnGhost}>{view.preConfirmed ? 'UNDO: PRE-AUCTION SIGNINGS CONFIRMED' : `CONFIRM THE PRE-AUCTION SIGNINGS (${fmt(preTotal)} CREDITS)`}</button>
+        <button type="button" disabled={busy} onClick={() => void act(() => api.adminResultsPre(league, !view.preConfirmed), view.preConfirmed ? 'The Captain and Marquee credits were taken back.' : 'The Captain and Marquee Player credits are confirmed: they now count.')} className={btnGhost}>{view.preConfirmed ? 'UNDO: CAPTAIN AND MARQUEE CONFIRMED' : `CONFIRM THE CAPTAINS AND MARQUEE PLAYERS (${fmt(preTotal)} CREDITS)`}</button>
+        <button type="button" disabled={busy} onClick={() => void act(() => api.adminResultsComplete(league, !view.complete, view.complete ? false : incomplete.length > 0), view.complete ? 'The auction is open again.' : 'The auction is closed.')} className={btnGhost}>{view.complete ? 'REOPEN THE AUCTION' : incomplete.length ? `CLOSE THE AUCTION ANYWAY (${incomplete.length} TEAM${incomplete.length === 1 ? '' : 'S'} INCOMPLETE)` : 'CLOSE THE AUCTION'}</button>
         <button type="button" disabled={busy} onClick={() => void act(() => api.adminResultsLock(league, !view.locked), view.locked ? 'The host board can enter sales again.' : 'The results are locked for the host board.')} className={btnGhost}>{view.locked ? 'UNLOCK THE RESULTS' : 'LOCK THE RESULTS'}</button>
       </div>
 
@@ -198,6 +245,7 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
                         <button type="button" disabled={busy} onClick={() => void act(() => api.adminResultDecide(league, s.playerBoard, s.playerKey, 'approve'), `${s.playerName} was approved.`)} className="mr-3 text-xs font-semibold tracking-[0.14em] text-[#6fcf8e] hover:underline">APPROVE</button>
                         <button type="button" disabled={busy} onClick={() => setRejecting(k)} className="mr-3 text-xs font-semibold tracking-[0.14em] text-[#ff8a85] hover:underline">REJECT</button>
                       </>}
+                      {s.status !== 'rejected' && <button type="button" disabled={busy} onClick={() => { setEditing(k); setNewPrice(String(s.price)); }} className="mr-3 text-xs font-semibold tracking-[0.14em] text-[#c9a24b] hover:underline">PRICE</button>}
                       <button type="button" disabled={busy} onClick={() => setRemoving(k)} className="text-xs font-semibold tracking-[0.14em] text-mist hover:text-[#d9534f]">REMOVE</button>
                     </td>
                   </tr>
@@ -205,6 +253,13 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
               })}
             </tbody>
           </table>
+        </div>
+      )}
+      {editing && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-ink p-3">
+          <input value={newPrice} onChange={(e) => setNewPrice(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" aria-label="New price" className={`${field} max-w-[10rem]`} />
+          <button type="button" disabled={busy || !newPrice} onClick={() => { const [b, ...p] = editing.split('/'); void act(() => api.adminResultPrice(league, b, p.join('/'), Number(newPrice)), 'The price was changed.'); }} className={btn} style={btnGold}>SAVE THE PRICE</button>
+          <button type="button" onClick={() => setEditing('')} className={btnGhost}>CANCEL</button>
         </div>
       )}
       {rejecting && (
@@ -215,12 +270,16 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
       )}
       {removing && <div className="mt-3"><Confirm danger text="Remove this sale completely? If it was approved, its credits are taken back." yes="REMOVE" busy={busy} onNo={() => setRemoving('')} onYes={() => { const [b, ...p] = removing.split('/'); void act(() => api.adminResultRemove(league, b, p.join('/')), 'The sale was removed.'); }} /></div>}
 
-      <h3 className="mb-2 mt-6 text-[11px] font-semibold tracking-[0.2em] text-smoke">IOCF 2.0 CREDITS EARNED BY BOARDS · {fmt(total)} IN ALL</h3>
+      <div className="mb-2 mt-6 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-[11px] font-semibold tracking-[0.2em] text-smoke">IOCF 2.0 CREDITS EARNED BY BOARDS · {fmt(total)} IN ALL</h3>
+        {view.earned.length > 0 && <button type="button" onClick={csv} className="text-xs font-semibold tracking-[0.14em] text-[#c9a24b] hover:underline">DOWNLOAD AS CSV</button>}
+      </div>
       {!view.earned.length ? <p className="text-sm text-mist">Nothing yet: credits count once the pre-auction signings are confirmed and a sale is approved.</p> : (
         <ul className="grid gap-3 md:grid-cols-2">
           {view.earned.map((e) => (
             <li key={e.board} className="rounded-xl border border-white/10 bg-ink p-3">
               <p className="flex items-baseline justify-between"><span className="font-display text-lg text-bone">{e.boardName.toUpperCase()}</span><span className="font-display text-xl" style={{ color: GOLD }}>{fmt(e.amount)}</span></p>
+              <label className="mt-1 flex cursor-pointer items-center gap-2 text-xs text-mist"><input type="checkbox" checked={Boolean(view.recorded[e.board])} disabled={busy} onChange={(ev) => void act(() => api.adminResultsRecorded(league, e.board, ev.target.checked), ev.target.checked ? `${e.boardName} marked as written in the sheet.` : 'The tick was removed.')} /> {view.recorded[e.board] ? `Written in the sheet (${fmt(view.recorded[e.board].amount)}${view.recorded[e.board].amount !== e.amount ? `, now ${fmt(e.amount)}: check` : ''})` : 'Not yet written in the sheet'}</label>
               <details className="mt-1 text-xs text-smoke"><summary className="cursor-pointer">{e.lines.length} line{e.lines.length === 1 ? '' : 's'}</summary>
                 <ul className="mt-1 space-y-0.5">{e.lines.map((l, i) => <li key={i}>{l.what}: {l.player ?? '—'} ({l.team}) · {fmt(l.amount)}</li>)}</ul>
               </details>
@@ -228,6 +287,26 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
           ))}
         </ul>
       )}
+    </Panel>
+  );
+}
+
+
+/** Every board: the IOCF 2.0 credits its players earned in the franchise leagues (and what is still waiting). */
+export function BoardEarned({ theme }: { theme: BoardTheme }) {
+  const pal = paletteOf(theme);
+  const [d, setD] = useState<ResultsEarned | null>(null);
+  useEffect(() => {
+    api.boardEarned(theme.slug).then(setD, () => undefined);
+  }, [theme.slug]);
+  if (!d || (!d.lines.length && !d.waiting.length)) return null;
+  return (
+    <Panel title="IOCF 2.0 CREDITS FROM THE FRANCHISE LEAGUES" accent={pal.highlight} right={<span className="font-display text-2xl" style={{ color: pal.highlight }}>{fmt(d.total)}</span>}>
+      <p className="mb-3 text-sm text-mist">Credits your players earned (Captain, Marquee Player, Direct Signing, auction). They count in IOCF 2.0, not in the current credits.</p>
+      <ul className="space-y-1.5 text-sm">
+        {d.lines.map((l, i) => <li key={`c${i}`} className="flex justify-between gap-3 text-bone"><span>{l.player ?? '—'} <span className="text-smoke">· {l.what} · {l.team} ({l.leagueName})</span></span><b>{fmt(l.amount)}</b></li>)}
+        {d.waiting.map((l, i) => <li key={`w${i}`} className="flex justify-between gap-3 text-mist"><span>{l.player ?? '—'} <span className="text-smoke">· {l.what} · {l.team} · {l.why}</span></span><b>{fmt(l.amount)}</b></li>)}
+      </ul>
     </Panel>
   );
 }

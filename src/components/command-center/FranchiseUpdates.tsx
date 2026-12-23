@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, type FranchiseBoardView } from '../../data/commandApi';
 import MlcTeams from './MlcTeams';
 import { HostDirect, IncomingRequests } from './DirectSigning';
-import { HostResults } from './AuctionResults';
+import { BoardEarned, HostResults } from './AuctionResults';
 import { FRANCHISE_LEAGUES, isHostBoard, registrationNotice, registrationProblem, registrationState } from '../../data/commandCenter/franchiseLeagues.mjs';
 import { paletteOf, type BoardTheme } from '../../data/commandCenter/boardConfig';
 import { Badge, Note, Panel, btn, btnGhost, btnGold, errText, field, stamp } from './Iocf2Ui';
@@ -17,7 +17,7 @@ export default function FranchiseUpdates({ theme, sub, go }: { theme: BoardTheme
   if (!league) {
     return (
       <div>
-        <div className="mb-5"><IncomingRequests theme={theme} /></div>
+        <div className="mb-5 space-y-4"><IncomingRequests theme={theme} /><BoardEarned theme={theme} /></div>
         <p className="mb-4 text-sm text-mist">Choose a franchise league to register your players for.</p>
         <ul className="grid gap-4 sm:grid-cols-2">
           {FRANCHISE_LEAGUES.map((l) => (
