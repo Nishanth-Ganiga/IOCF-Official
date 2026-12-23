@@ -325,7 +325,7 @@ export type DirectSigning = {
 };
 export type DirectView = { league: { id: string; name: string }; teams: { slot: number; name: string; logo: string | null; signing: DirectSigning | null }[]; boards: { slug: string; name: string }[] };
 /** Auction Results: the host board enters each sale, the administrator approves it; the credits go to the player's board as IOCF 2.0 credits. */
-export type ResultRules = { squadSize: number; auctionPicks: number; auctionPurse: number; basePrice: number; preAuction: { captain: number; direct: number; marquee: number }; preAuctionTotal: number };
+export type ResultRules = { squadSize: number; auctionPicks: number; auctionPurse: number; basePrice: number; preAuction: { captain: number; direct: number; marquee: number }; packageDeduction: number; preAuctionTotal: number };
 export type ResultSale = { playerKey: string; playerBoard: string; playerBoardName: string; playerName: string; price: number; status: 'pending' | 'approved' | 'rejected'; reason: string | null; enteredBy: string; enteredAt: number; decidedBy: string | null; decidedAt: number | null };
 export type ResultPre = { category: string; label: string; player: string | null; board: string; boardName: string; credits: number };
 export type ResultFigures = { picks: number; spent: number; left: number; placesLeft: number };
@@ -337,7 +337,7 @@ export type ResultsHostView = {
 };
 export type ResultLine = { league: string; leagueName: string; board: string; boardName: string; amount: number; what: string; team: string; player: string | null; why?: string };
 export type ResultsAdminView = {
-  league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; recorded: Record<string, { at: number; by: string; amount: number }>; unsold: number;
+  league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; recorded: Record<string, { at: number; by: string; amount: number }>; unsold: number; package: { approved: boolean; at: number | null; board: string; boardName: string; amount: number };
   teams: { slot: number; name: string; pre: ResultPre[]; figures: ResultFigures; complete: boolean; missing: string[] }[];
   sales: (ResultSale & { slot: number; teamName: string })[];
   earned: { board: string; boardName: string; amount: number; lines: ResultLine[] }[];
@@ -562,6 +562,7 @@ export const api = {
     ? request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/unsold`, { board, player })
     : request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/unsold/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
   adminResultPrice: (league: string, board: string, player: string, price: number) => request<{ ok: true }>('PUT', `/admin/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}/price`, { price }),
+  adminResultsPackage: (league: string, approved: boolean) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/package`, { approved }),
   adminResultsComplete: (league: string, complete: boolean, force = false) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/complete`, { complete, force }),
   adminResultsRecorded: (league: string, board: string, recorded: boolean) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/recorded`, { board, recorded }),
   boardEarned: (slug: string) => request<ResultsEarned>('GET', `/boards/${encodeURIComponent(slug)}/franchise/earned`),

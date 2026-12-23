@@ -13,6 +13,8 @@ export const RESULT_RULES = {
   auctionPurse: 70500,
   basePrice: 100,
   preAuction: { captain: 12000, direct: 10000, marquee: 5000 },
+  // taken from the host board's IOCF 1.0 credits when the administrator approves the league's package (those credits are the ones that become locked-in credits in 2.0)
+  packageDeduction: 100000,
 };
 export const PRE_AUCTION_TOTAL = RESULT_RULES.preAuction.captain + RESULT_RULES.preAuction.direct + RESULT_RULES.preAuction.marquee; // 27,000
 export const SALE_STATUSES = ['pending', 'approved', 'rejected'];

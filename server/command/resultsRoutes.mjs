@@ -13,6 +13,7 @@
 //                POST   /admin/franchise/:league/results/lock { locked }                 the host can no longer enter or withdraw sales
 //                PUT    /admin/franchise/:league/results/:board/:player/price { price }  change the price of a sale (approved ones too)
 //                POST   /admin/franchise/:league/results/preauction { confirmed }        confirm the Captain and Marquee Player credits (a Direct Signing pays on acceptance)
+//                POST   /admin/franchise/:league/results/package { approved }            approve the league's package: 100,000 is deducted from the host board's IOCF 1.0 credits (a pending adjustment)
 //                POST   /admin/franchise/:league/results/complete { complete, force }    close the auction (every team needs its 3 pre-auction signings and 12 auction players)
 //                POST   /admin/franchise/:league/results/recorded { board, recorded }     tick a board's 2.0 credits as written in the sheet
 //   Any board  : GET    /boards/:slug/franchise/earned                                   the 2.0 credits its players earned in the franchise leagues
@@ -26,6 +27,7 @@ import { teamsOf } from './franchiseTeams.mjs';
 export const saleKey = (league, board, player) => `sale-${league}-${board}-${player}`;
 const configKey = (league) => `results-${league}`;
 const clean = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+export const packageCreditId = (league) => `package-${league}`;
 const live = (s) => s.status === 'pending' || s.status === 'approved';
 
 /** Everything about one league's results, worked out from the rows of command_auction. */
@@ -146,6 +148,7 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
       return json(200, {
         league: { id: c, name: leagueOf(c).name }, locked: Boolean(st.cfg.locked), complete: st.complete, preConfirmed: Boolean(st.cfg.preConfirmedAt), rules: { ...RESULT_RULES, preAuctionTotal: PRE_AUCTION_TOTAL },
         recorded: st.cfg.recorded ?? {}, unsold: st.pool.filter((p) => p.unsold).length,
+        package: { approved: Boolean(st.cfg.packageApprovedAt), at: st.cfg.packageApprovedAt ?? null, board: st.host.board, boardName: st.nameOf(st.host.board), amount: RESULT_RULES.packageDeduction },
         teams: st.teamView.map((t) => ({ slot: t.slot, name: t.name, pre: t.pre, figures: t.figures, complete: t.complete, missing: t.missing })),
         sales: st.sales.map((s) => ({ ...saleOut(s, st.nameOf), slot: s.slot, teamName: s.teamName })).sort((x, y) => (y.enteredAt ?? 0) - (x.enteredAt ?? 0)),
         earned: st.earned.map((x) => ({ board: x.board, boardName: x.boardName, amount: x.amount, lines: x.lines })),
@@ -163,6 +166,23 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
       await store.auctionPut({ key: configKey(c), kind: 'results-config', data: { ...st.cfg, preConfirmedAt: confirmed ? t : null, preConfirmedBy: confirmed ? who.username : null }, updated_at: t, updated_by: who.username });
       await audit('auction_preauction_confirmed', who, c, req, { confirmed });
       return json(200, { ok: true, confirmed });
+    }
+    if (e === 'package' && !f && method === 'POST') {
+      const approved = Boolean(req.body?.approved);
+      const id = packageCreditId(c);
+      const adj = (await store.creditsList().catch(() => [])).find((x) => x.id === id);
+      if (approved) {
+        if (st.cfg.packageApprovedAt) return fail(409, 'exists', 'The package is already approved.');
+        if (!adj) await store.creditsInsert({ id, board: st.host.board, amount: -RESULT_RULES.packageDeduction, reason: `${leagueOf(c).name}: franchise package ${RESULT_RULES.packageDeduction.toLocaleString('en-US')} (1.0 credits, becomes locked-in)`.slice(0, 120), created_by: who.username, created_at: t });
+      } else {
+        if (!st.cfg.packageApprovedAt) return fail(409, 'not_approved', 'The package is not approved.');
+        // not yet entered in the sheet: the pending deduction is simply removed; already entered: a reversal is added
+        if (adj && !adj.applied_at) await store.creditsDelete(adj.id);
+        else if (adj) await store.creditsInsert({ id: `${id}-reversal`, board: adj.board, amount: -adj.amount, reason: `Reversal: ${adj.reason}`.slice(0, 120), created_by: who.username, created_at: t });
+      }
+      await store.auctionPut({ key: configKey(c), kind: 'results-config', data: { ...st.cfg, packageApprovedAt: approved ? t : null, packageApprovedBy: approved ? who.username : null }, updated_at: t, updated_by: who.username });
+      await audit('auction_package', who, c, req, { approved, board: st.host.board, amount: RESULT_RULES.packageDeduction });
+      return json(200, { ok: true, approved });
     }
     if (e === 'complete' && !f && method === 'POST') {
       const complete = Boolean(req.body?.complete);
