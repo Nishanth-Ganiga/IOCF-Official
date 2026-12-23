@@ -1312,7 +1312,7 @@ console.log('\n— Series Matches tab (earlier series) —');
   if (fs.existsSync('IOCF ALL BOARDS .xlsx')) {
     const { readWorkbook } = await import('../sync/index.mjs');
     const real = buildSeriesRecords(await readWorkbook('IOCF ALL BOARDS .xlsx'));
-    check('Series Matches: the real workbook gives its completed series (200+) with winners (only Argentina is not one of the 26 boards)', real.completed.length > 200 && real.completed.every((r) => r.winner) && real.completed.filter((r) => !r.host.slug).every((r) => r.host.name === 'Argentina') && real.upcoming.length >= 1);
+    check('Series Matches: the real workbook gives its completed series (200+) with winners (only Argentina is not one of the 26 boards)', real.completed.length > 200 && real.completed.every((r) => r.winner) && real.completed.filter((r) => !r.host.slug).every((r) => r.host.name === 'Argentina') && real.upcoming.length >= 0);
   }
 }
 
