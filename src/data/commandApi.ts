@@ -335,14 +335,14 @@ export type ResultsHostView = {
   rejected: (ResultSale & { slot: number; teamName: string })[];
   players: { key: string; name: string; board: string; boardName: string; unsold: boolean }[];
 };
-export type ResultLine = { league: string; leagueName: string; board: string; boardName: string; amount: number; what: string; team: string; player: string | null; why?: string };
+export type ResultLine = { league: string; leagueName: string; board: string; boardName: string; amount: number; what: string; team: string; player: string | null; why?: string; from?: string };
 export type ResultsAdminView = {
-  league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; recorded: Record<string, { at: number; by: string; amount: number }>; unsold: number; package: { approved: boolean; at: number | null; board: string; boardName: string; amount: number };
+  league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; unsold: number; charges: ResultLine[]; package: { approved: boolean; at: number | null; board: string; boardName: string; amount: number };
   teams: { slot: number; name: string; pre: ResultPre[]; figures: ResultFigures; complete: boolean; missing: string[] }[];
   sales: (ResultSale & { slot: number; teamName: string })[];
   earned: { board: string; boardName: string; amount: number; lines: ResultLine[] }[];
 };
-export type ResultsEarned = { lines: ResultLine[]; waiting: ResultLine[]; total: number; waitingTotal: number };
+export type ResultsEarned = { lines: ResultLine[]; waiting: ResultLine[]; charges: ResultLine[]; total: number; waitingTotal: number; chargesTotal: number };
 export type ResultsPublic = {
   league: string; confirmed: boolean; complete: boolean; rules: ResultRules;
   recent: { player: string; boardName: string; team: string; price: number; at: number }[]; top: { player: string; boardName: string; team: string; price: number; at: number } | null; unsold: { player: string; boardName: string }[];
@@ -564,7 +564,6 @@ export const api = {
   adminResultPrice: (league: string, board: string, player: string, price: number) => request<{ ok: true }>('PUT', `/admin/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}/price`, { price }),
   adminResultsPackage: (league: string, approved: boolean) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/package`, { approved }),
   adminResultsComplete: (league: string, complete: boolean, force = false) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/complete`, { complete, force }),
-  adminResultsRecorded: (league: string, board: string, recorded: boolean) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/recorded`, { board, recorded }),
   boardEarned: (slug: string) => request<ResultsEarned>('GET', `/boards/${encodeURIComponent(slug)}/franchise/earned`),
   publicResults: (league: string) => request<ResultsPublic>('GET', `/public/auction/${league}/results`),
   adminDirectReset: (league: string, slot: number) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/direct/${slot}`),

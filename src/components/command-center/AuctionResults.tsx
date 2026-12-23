@@ -205,7 +205,7 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
     setBusy(false);
   };
   const csv = () => {
-    const rows = [['League', 'Board', 'Credits (IOCF 2.0)', 'What', 'Team', 'Player', 'Recorded in the sheet'], ...view.earned.flatMap((e) => e.lines.map((l) => [view.league.name, e.boardName, String(l.amount), l.what, l.team, l.player ?? '', view.recorded[e.board] ? 'yes' : 'no']))];
+    const rows = [['League', 'Board', 'Credits (IOCF 2.0)', 'What', 'Team', 'Player'], ...view.earned.flatMap((e) => e.lines.map((l) => [view.league.name, e.boardName, String(l.amount), l.what, l.team, l.player ?? ''])), ...view.charges.map((c) => [view.league.name, c.boardName, String(c.amount), c.what, '', `charged to ${c.from}`])];
     const text = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
@@ -222,8 +222,8 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
       <p className="mb-3 text-sm text-mist">A Direct Signing pays the player&apos;s board as soon as that board accepts. The Captain and Marquee credits count when you confirm them. Every team needs all 3 pre-auction signings (the whole 97,500 purse is used) and {view.rules.auctionPicks} auction players before the auction can be closed.</p>
       <div className="mb-4 rounded-xl border border-white/10 bg-ink p-3 text-sm text-mist">
         <p className="text-[11px] font-semibold tracking-[0.18em] text-smoke">LEAGUE PACKAGE · {fmt(view.package.amount)} FROM THE {view.package.boardName.toUpperCase()} BOARD</p>
-        <p className="mt-1">When you approve the package, {fmt(view.package.amount)} is deducted from {view.package.boardName}&apos;s <b className="text-bone">IOCF 1.0 credits</b> (the credits that become locked-in credits in 2.0), not from its 2.0 credits. It appears as a pending adjustment in Board Credits: enter it in the sheet and mark it applied.</p>
-        <button type="button" disabled={busy} onClick={() => void act(() => api.adminResultsPackage(league, !view.package.approved), view.package.approved ? 'The package was withdrawn and the pending deduction removed.' : `The package is approved: ${fmt(view.package.amount)} is a pending deduction on ${view.package.boardName}.`)} className={`${btnGhost} mt-2`}>{view.package.approved ? `PACKAGE APPROVED ${stamp(view.package.at)} · WITHDRAW IT` : `APPROVE THE PACKAGE (DEDUCT ${fmt(view.package.amount)})`}</button>
+        <p className="mt-1">When you approve the package, {fmt(view.package.amount)} is charged to {view.package.boardName}&apos;s <b className="text-bone">locked-in credits</b> (the part of its IOCF 1.0 closing balance that is locked at the start of 2.0), as an IOCF 2.0 charge. It is kept here for the 2.0 ledger; nothing is added to the 1.0 credits or the sheet.</p>
+        <button type="button" disabled={busy} onClick={() => void act(() => api.adminResultsPackage(league, !view.package.approved), view.package.approved ? 'The package was withdrawn and the charge removed.' : `The package is approved: ${fmt(view.package.amount)} will be charged to ${view.package.boardName}'s locked-in credits.`)} className={`${btnGhost} mt-2`}>{view.package.approved ? `PACKAGE APPROVED ${stamp(view.package.at)} · WITHDRAW IT` : `APPROVE THE PACKAGE (CHARGE ${fmt(view.package.amount)})`}</button>
       </div>
       {incomplete.length > 0 && <div className="mb-3 text-xs text-mist"><p className="font-semibold tracking-[0.16em] text-smoke">STILL TO COMPLETE</p><ul className="mt-1 space-y-0.5">{incomplete.map((t) => <li key={t.slot}>{t.slot}. {t.name}: {t.missing.join(' · ')}</li>)}</ul></div>}
       <p className="mb-3 text-sm text-mist">The host board enters each sale; it counts only when you approve it. Credits go to the player&apos;s board as IOCF 2.0 credits (they are not added to the 1.0 credits).</p>
@@ -284,7 +284,6 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
           {view.earned.map((e) => (
             <li key={e.board} className="rounded-xl border border-white/10 bg-ink p-3">
               <p className="flex items-baseline justify-between"><span className="font-display text-lg text-bone">{e.boardName.toUpperCase()}</span><span className="font-display text-xl" style={{ color: GOLD }}>{fmt(e.amount)}</span></p>
-              <label className="mt-1 flex cursor-pointer items-center gap-2 text-xs text-mist"><input type="checkbox" checked={Boolean(view.recorded[e.board])} disabled={busy} onChange={(ev) => void act(() => api.adminResultsRecorded(league, e.board, ev.target.checked), ev.target.checked ? `${e.boardName} marked as written in the sheet.` : 'The tick was removed.')} /> {view.recorded[e.board] ? `Written in the sheet (${fmt(view.recorded[e.board].amount)}${view.recorded[e.board].amount !== e.amount ? `, now ${fmt(e.amount)}: check` : ''})` : 'Not yet written in the sheet'}</label>
               <details className="mt-1 text-xs text-smoke"><summary className="cursor-pointer">{e.lines.length} line{e.lines.length === 1 ? '' : 's'}</summary>
                 <ul className="mt-1 space-y-0.5">{e.lines.map((l, i) => <li key={i}>{l.what}: {l.player ?? '—'} ({l.team}) · {fmt(l.amount)}</li>)}</ul>
               </details>
@@ -304,12 +303,13 @@ export function BoardEarned({ theme }: { theme: BoardTheme }) {
   useEffect(() => {
     api.boardEarned(theme.slug).then(setD, () => undefined);
   }, [theme.slug]);
-  if (!d || (!d.lines.length && !d.waiting.length)) return null;
+  if (!d || (!d.lines.length && !d.waiting.length && !d.charges.length)) return null;
   return (
     <Panel title="IOCF 2.0 CREDITS FROM THE FRANCHISE LEAGUES" accent={pal.highlight} right={<span className="font-display text-2xl" style={{ color: pal.highlight }}>{fmt(d.total)}</span>}>
       <p className="mb-3 text-sm text-mist">Credits your players earned (Captain, Marquee Player, Direct Signing, auction). They count in IOCF 2.0, not in the current credits.</p>
       <ul className="space-y-1.5 text-sm">
         {d.lines.map((l, i) => <li key={`c${i}`} className="flex justify-between gap-3 text-bone"><span>{l.player ?? '—'} <span className="text-smoke">· {l.what} · {l.team} ({l.leagueName})</span></span><b>{fmt(l.amount)}</b></li>)}
+        {d.charges.map((l, i) => <li key={`h${i}`} className="flex justify-between gap-3 text-[#ff8a85]"><span>{l.what} <span className="text-smoke">· {l.leagueName} · charged to your {l.from}</span></span><b>{fmt(l.amount)}</b></li>)}
         {d.waiting.map((l, i) => <li key={`w${i}`} className="flex justify-between gap-3 text-mist"><span>{l.player ?? '—'} <span className="text-smoke">· {l.what} · {l.team} · {l.why}</span></span><b>{fmt(l.amount)}</b></li>)}
       </ul>
     </Panel>

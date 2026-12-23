@@ -13,9 +13,8 @@
 //                POST   /admin/franchise/:league/results/lock { locked }                 the host can no longer enter or withdraw sales
 //                PUT    /admin/franchise/:league/results/:board/:player/price { price }  change the price of a sale (approved ones too)
 //                POST   /admin/franchise/:league/results/preauction { confirmed }        confirm the Captain and Marquee Player credits (a Direct Signing pays on acceptance)
-//                POST   /admin/franchise/:league/results/package { approved }            approve the league's package: 100,000 is deducted from the host board's IOCF 1.0 credits (a pending adjustment)
+//                POST   /admin/franchise/:league/results/package { approved }            approve the league's package: 100,000 is charged to the host board's locked-in credits (an IOCF 2.0 charge, no sheet)
 //                POST   /admin/franchise/:league/results/complete { complete, force }    close the auction (every team needs its 3 pre-auction signings and 12 auction players)
-//                POST   /admin/franchise/:league/results/recorded { board, recorded }     tick a board's 2.0 credits as written in the sheet
 //   Any board  : GET    /boards/:slug/franchise/earned                                   the 2.0 credits its players earned in the franchise leagues
 //   Public     : GET    /public/auction/:league/results                                  the approved results only (see publicResults)
 //
@@ -27,7 +26,6 @@ import { teamsOf } from './franchiseTeams.mjs';
 export const saleKey = (league, board, player) => `sale-${league}-${board}-${player}`;
 const configKey = (league) => `results-${league}`;
 const clean = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
-export const packageCreditId = (league) => `package-${league}`;
 const live = (s) => s.status === 'pending' || s.status === 'approved';
 
 /** Everything about one league's results, worked out from the rows of command_auction. */
@@ -81,7 +79,9 @@ export function resultsState(rows, league, BOARDS) {
     for (const s of t.approved) lines.push({ ...base, board: s.playerBoard, boardName: nameOf(s.playerBoard), amount: s.price, what: 'Auction', team: t.name, player: s.playerName });
     for (const s of t.sales.filter((x) => x.status === 'pending')) waiting.push({ ...base, board: s.playerBoard, boardName: nameOf(s.playerBoard), amount: s.price, what: 'Auction', team: t.name, player: s.playerName, why: 'waiting for approval' });
   }
-  return { waiting, unsold, complete: Boolean(cfg.completedAt), host, teams, teamView, sales, pool, placed, poolIds, cfg, earned: earnedCredits(lines).map((e) => ({ ...e, boardName: nameOf(e.board) })), nameOf };
+  // charges to a board's 2.0 credits: the league package, taken from the host board's locked-in credits
+  const charges = cfg.packageApprovedAt ? [{ ...base, board: host.board, boardName: nameOf(host.board), amount: -RESULT_RULES.packageDeduction, what: 'League package', from: 'locked-in credits' }] : [];
+  return { charges, waiting, unsold, complete: Boolean(cfg.completedAt), host, teams, teamView, sales, pool, placed, poolIds, cfg, earned: earnedCredits(lines).map((e) => ({ ...e, boardName: nameOf(e.board) })), nameOf };
 }
 
 const saleOut = (s, nameOf) => ({ playerKey: s.playerKey, playerBoard: s.playerBoard, playerBoardName: nameOf(s.playerBoard), playerName: s.playerName, price: s.price, status: s.status, reason: s.reason ?? null, enteredBy: s.enteredBy, enteredAt: s.enteredAt, decidedBy: s.decidedBy ?? null, decidedAt: s.decidedAt ?? null });
@@ -129,12 +129,14 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
     const rows = await store.auctionList();
     const counted = [];
     const waiting = [];
+    const charges = [];
     for (const l of FRANCHISE_LEAGUES.filter((x) => hostOf(x.id))) {
       const st = resultsState(rows, l.id, BOARDS);
       counted.push(...(st.earned.find((x) => x.board === board.slug)?.lines ?? []));
       waiting.push(...st.waiting.filter((x) => x.board === board.slug));
+      charges.push(...st.charges.filter((x) => x.board === board.slug));
     }
-    return json(200, { lines: counted, waiting, total: counted.reduce((n, x) => n + x.amount, 0), waitingTotal: waiting.reduce((n, x) => n + x.amount, 0) });
+    return json(200, { lines: counted, waiting, charges, total: counted.reduce((n, x) => n + x.amount, 0), waitingTotal: waiting.reduce((n, x) => n + x.amount, 0), chargesTotal: charges.reduce((n, x) => n + x.amount, 0) });
   }
 
   // ---- the administrator
@@ -147,7 +149,8 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
     if (!e && method === 'GET') {
       return json(200, {
         league: { id: c, name: leagueOf(c).name }, locked: Boolean(st.cfg.locked), complete: st.complete, preConfirmed: Boolean(st.cfg.preConfirmedAt), rules: { ...RESULT_RULES, preAuctionTotal: PRE_AUCTION_TOTAL },
-        recorded: st.cfg.recorded ?? {}, unsold: st.pool.filter((p) => p.unsold).length,
+        unsold: st.pool.filter((p) => p.unsold).length,
+        charges: st.charges,
         package: { approved: Boolean(st.cfg.packageApprovedAt), at: st.cfg.packageApprovedAt ?? null, board: st.host.board, boardName: st.nameOf(st.host.board), amount: RESULT_RULES.packageDeduction },
         teams: st.teamView.map((t) => ({ slot: t.slot, name: t.name, pre: t.pre, figures: t.figures, complete: t.complete, missing: t.missing })),
         sales: st.sales.map((s) => ({ ...saleOut(s, st.nameOf), slot: s.slot, teamName: s.teamName })).sort((x, y) => (y.enteredAt ?? 0) - (x.enteredAt ?? 0)),
@@ -168,18 +171,11 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
       return json(200, { ok: true, confirmed });
     }
     if (e === 'package' && !f && method === 'POST') {
+      // the 100,000 is charged to the host board's LOCKED-IN credits (the part of its IOCF 1.0 closing balance above 100,000, locked at the start of 2.0): an
+      // IOCF 2.0 charge kept here for the 2.0 ledger (locked credits are charged first). It never touches the 1.0 credits or the sheet.
       const approved = Boolean(req.body?.approved);
-      const id = packageCreditId(c);
-      const adj = (await store.creditsList().catch(() => [])).find((x) => x.id === id);
-      if (approved) {
-        if (st.cfg.packageApprovedAt) return fail(409, 'exists', 'The package is already approved.');
-        if (!adj) await store.creditsInsert({ id, board: st.host.board, amount: -RESULT_RULES.packageDeduction, reason: `${leagueOf(c).name}: franchise package ${RESULT_RULES.packageDeduction.toLocaleString('en-US')} (1.0 credits, becomes locked-in)`.slice(0, 120), created_by: who.username, created_at: t });
-      } else {
-        if (!st.cfg.packageApprovedAt) return fail(409, 'not_approved', 'The package is not approved.');
-        // not yet entered in the sheet: the pending deduction is simply removed; already entered: a reversal is added
-        if (adj && !adj.applied_at) await store.creditsDelete(adj.id);
-        else if (adj) await store.creditsInsert({ id: `${id}-reversal`, board: adj.board, amount: -adj.amount, reason: `Reversal: ${adj.reason}`.slice(0, 120), created_by: who.username, created_at: t });
-      }
+      if (approved && st.cfg.packageApprovedAt) return fail(409, 'exists', 'The package is already approved.');
+      if (!approved && !st.cfg.packageApprovedAt) return fail(409, 'not_approved', 'The package is not approved.');
       await store.auctionPut({ key: configKey(c), kind: 'results-config', data: { ...st.cfg, packageApprovedAt: approved ? t : null, packageApprovedBy: approved ? who.username : null }, updated_at: t, updated_by: who.username });
       await audit('auction_package', who, c, req, { approved, board: st.host.board, amount: RESULT_RULES.packageDeduction });
       return json(200, { ok: true, approved });
@@ -191,15 +187,6 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
       await store.auctionPut({ key: configKey(c), kind: 'results-config', data: { ...st.cfg, completedAt: complete ? t : null, completedBy: complete ? who.username : null }, updated_at: t, updated_by: who.username });
       await audit('auction_results_completed', who, c, req, { complete, forced: Boolean(complete && open.length) });
       return json(200, { ok: true, complete });
-    }
-    if (e === 'recorded' && !f && method === 'POST') {
-      const board = String(req.body?.board ?? '');
-      if (!BOARDS.some((x) => x.slug === board)) return fail(400, 'invalid', 'Choose a board.');
-      const recorded = { ...(st.cfg.recorded ?? {}) };
-      if (req.body?.recorded) recorded[board] = { at: t, by: who.username, amount: st.earned.find((x) => x.board === board)?.amount ?? 0 };
-      else delete recorded[board];
-      await store.auctionPut({ key: configKey(c), kind: 'results-config', data: { ...st.cfg, recorded }, updated_at: t, updated_by: who.username });
-      return json(200, { ok: true });
     }
     if (e && f && g === 'price' && method === 'PUT') {
       const row = rows.find((r) => r.key === saleKey(c, e, f));
