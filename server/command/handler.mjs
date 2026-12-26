@@ -163,6 +163,7 @@ const ACTIONS = {
   direct_signing_rejected: 'Direct signing rejected',
   direct_signing_cancelled: 'Direct signing request withdrawn',
   direct_signing_reset: 'Direct signing reset',
+  direct_signing_changed: 'Direct signing changed (an accepted one was cancelled)',
   auction_sale_entered: 'Auction sale entered',
   auction_sale_approved: 'Auction sale approved',
   auction_sale_rejected: 'Auction sale rejected',

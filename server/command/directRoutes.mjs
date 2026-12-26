@@ -12,7 +12,7 @@
 //   Admin      : DELETE /admin/franchise/:league/direct/:slot                       reset a team's signing (any state)
 //
 // State: rows `dsign-<league>-<slot>` { kind: 'direct-signing', data } in the command_auction table (auction.sql), one per team.
-import { FRANCHISE_LEAGUES, hostOf, leagueOf } from '../../src/data/commandCenter/franchiseLeagues.mjs';
+import { FRANCHISE_LEAGUES, REGISTRATION, hostOf, leagueOf, registrationState } from '../../src/data/commandCenter/franchiseLeagues.mjs';
 import { rosterOf } from './pspRoutes.mjs';
 import { teamsOf } from './franchiseTeams.mjs';
 
@@ -119,7 +119,10 @@ export async function handleDirect({ req, who, store, BOARDS, loadDataset, json,
   const teams = teamsOf(rows, d);
   const sign = directList(rows, BOARDS).filter((x) => x.league === d);
   const others = BOARDS.filter((x) => x.slug !== league.board).map((x) => ({ slug: x.slug, name: x.name })).sort((x, y) => x.name.localeCompare(y.name));
-  const view = () => ({ league: { id: d, name: leagueOf(d).name }, teams: teams.map((t) => ({ slot: t.slot, name: t.name, logo: t.logo, signing: sign.find((x) => x.slot === t.slot) ?? null })), boards: others });
+  // a signing (waiting or accepted) can be withdrawn and changed until player registration starts; after that it is frozen (a team with none can still ask)
+  const frozen = who.role !== 'admin' && registrationState(now()) !== 'before';
+  const freezeNotice = `A Direct Signing could be changed until registration started on ${REGISTRATION.opensLabel}. Now it stays; ask the IOCF administrator to reset it.`;
+  const view = () => ({ league: { id: d, name: leagueOf(d).name }, frozen, freezeNotice: frozen ? freezeNotice : null, teams: teams.map((t) => ({ slot: t.slot, name: t.name, logo: t.logo, signing: sign.find((x) => x.slot === t.slot) ?? null })), boards: others });
 
   if (!f && method === 'GET') return json(200, view());
 
@@ -152,10 +155,12 @@ export async function handleDirect({ req, who, store, BOARDS, loadDataset, json,
     return json(201, { ok: true });
   }
   if (method === 'DELETE') {
-    if (!cur || cur.data.status !== 'pending') return fail(409, 'not_pending', 'Only a request that is still waiting can be withdrawn.');
+    if (!cur || !live(cur.data)) return fail(409, 'nothing', 'This team has no signing or request to change.');
+    if (frozen) return fail(403, 'frozen', freezeNotice);
     const t = now();
-    await store.auctionPut({ ...cur, data: { ...cur.data, status: 'cancelled', decidedAt: t, decidedBy: who.username }, updated_at: t, updated_by: who.username });
-    await audit('direct_signing_cancelled', who, key, req, { team: cur.data.teamName, player: cur.data.playerName });
+    const was = cur.data.status;
+    await store.auctionPut({ ...cur, data: { ...cur.data, status: 'cancelled', decidedAt: t, decidedBy: who.username, cancelledFrom: was }, updated_at: t, updated_by: who.username });
+    await audit(was === 'accepted' ? 'direct_signing_changed' : 'direct_signing_cancelled', who, key, req, { team: cur.data.teamName, player: cur.data.playerName, was });
     return json(200, { ok: true });
   }
   return fail(404, 'not_found', 'Not found.');

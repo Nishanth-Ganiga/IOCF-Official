@@ -323,7 +323,7 @@ export type DirectSigning = {
   playerKey: string; playerName: string; status: 'pending' | 'accepted' | 'rejected' | 'cancelled'; requestedAt: number; requestedBy: string; decidedAt: number | null; decidedBy: string | null; reason: string | null;
   history: { board: string; boardName: string; player: string; status: string; at: number | null; reason: string | null }[];
 };
-export type DirectView = { league: { id: string; name: string }; teams: { slot: number; name: string; logo: string | null; signing: DirectSigning | null }[]; boards: { slug: string; name: string }[] };
+export type DirectView = { league: { id: string; name: string }; teams: { slot: number; name: string; logo: string | null; signing: DirectSigning | null }[]; boards: { slug: string; name: string }[]; /** True once registration has started: a set signing can no longer be changed by the host. */ frozen?: boolean; freezeNotice?: string };
 /** Auction Results: the host board enters each sale, the administrator approves it; the credits go to the player's board as IOCF 2.0 credits. */
 export type ResultRules = { squadSize: number; auctionPicks: number; auctionPurse: number; basePrice: number; preAuction: { captain: number; direct: number; marquee: number }; packageDeduction: number; preAuctionTotal: number };
 export type ResultSale = { playerKey: string; playerBoard: string; playerBoardName: string; playerName: string; price: number; status: 'pending' | 'approved' | 'rejected'; reason: string | null; enteredBy: string; enteredAt: number; decidedBy: string | null; decidedAt: number | null };
@@ -378,7 +378,7 @@ export type TodayMatches = {
   leagues: { league: string; short: string | null; leagueStatus: string; no: number; of: number; stage: string | null; teams: string[]; venue: string | null; umpire: string | null; winner: string | null; played: boolean }[];
 };
 export type MlcTeam = { slot: number; name: string; logo: string | null; captain: string | null; captainName: string | null; marquee: string | null; marqueeName: string | null; updatedAt: number | null; updatedBy: string | null };
-export type MlcTeamsView = { roster: { key: string; name: string }[]; slots: number; teams: MlcTeam[]; canEdit: boolean };
+export type MlcTeamsView = { roster: { key: string; name: string }[]; slots: number; teams: MlcTeam[]; canEdit: boolean; /** True once registration has started: a set Captain/Marquee Player is locked for the host. */ frozen?: boolean; freezeNotice?: string };
 export type FranchiseAdmin = {
   totalBoards: number;
   leagues: { id: string; name: string; short: string; direct: DirectSigning[] | null; hostBoard: { slug: string; name: string } | null; teams: MlcTeam[] | null; submittedBoards: number; totalPlayers: number; boards: (FranchiseList & { slug: string; name: string })[]; notSent: { slug: string; name: string; draft: boolean }[] }[];

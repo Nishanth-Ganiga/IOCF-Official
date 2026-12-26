@@ -80,6 +80,8 @@ function TeamCard({ slug, league, n, view, team, accent, onView, onFlash }: { sl
   // players already used by the other teams are not offered
   const used = new Map(view.teams.filter((t) => t.slot !== n).flatMap((t) => [t.captain, t.marquee].filter(Boolean).map((k) => [k as string, t.name] as const)));
   const free = view.roster.filter((p) => !used.has(p.key)).sort((a, b) => a.name.localeCompare(b.name));
+  const lockCap = Boolean(view.frozen && team?.captain);
+  const lockMar = Boolean(view.frozen && team?.marquee);
   const complete = Boolean(team?.name && team.logo && team.captain && team.marquee);
   const dirty = (team?.name ?? '') !== name || (team?.captain ?? '') !== captain || (team?.marquee ?? '') !== marquee || logo !== undefined;
 
@@ -133,21 +135,22 @@ function TeamCard({ slug, league, n, view, team, accent, onView, onFlash }: { sl
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="block text-[11px] font-semibold tracking-[0.16em] text-smoke">CAPTAIN
-          <select value={captain} onChange={(e) => setCaptain(e.target.value)} className={field}>
+          <select value={captain} disabled={lockCap} onChange={(e) => setCaptain(e.target.value)} className={field}>
             <option value="">Choose the Captain…</option>
             {free.filter((p) => p.key !== marquee).map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
           </select>
         </label>
         <label className="block text-[11px] font-semibold tracking-[0.16em] text-smoke">MARQUEE PLAYER
-          <select value={marquee} onChange={(e) => setMarquee(e.target.value)} className={field}>
+          <select value={marquee} disabled={lockMar} onChange={(e) => setMarquee(e.target.value)} className={field}>
             <option value="">Choose the Marquee Player…</option>
             {free.filter((p) => p.key !== captain).map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
           </select>
         </label>
       </div>
+      {(lockCap || lockMar) && view.freezeNotice && <p className="mt-2 text-xs text-smoke">{view.freezeNotice}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" disabled={busy || !dirty || name.trim().length < 3} onClick={() => void save()} className={btn} style={btnGold}>{busy ? 'SAVING…' : 'SAVE TEAM'}</button>
-        {team && <button type="button" onClick={() => setRemoving(true)} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-[#d9534f]">CLEAR TEAM</button>}
+        {team && !(lockCap || lockMar) && <button type="button" onClick={() => setRemoving(true)} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-[#d9534f]">CLEAR TEAM</button>}
       </div>
       {removing && <Confirm danger text={`Clear Team ${n} (${team?.name})? Its name, logo, Captain and Marquee Player are removed.`} yes="CLEAR" busy={busy} onYes={() => void remove()} onNo={() => setRemoving(false)} />}
     </Panel>

@@ -33,7 +33,7 @@ export function HostDirect({ theme, league, leagueName }: { theme: BoardTheme; l
         <ul className="grid gap-4 lg:grid-cols-2">
           {view.teams.map((t) => (
             <li key={t.slot}>
-              <TeamSigning slug={theme.slug} league={league} team={t} boards={view.boards} accent={pal.highlight} reload={load} onFlash={setFlash} />
+              <TeamSigning slug={theme.slug} league={league} team={t} frozen={view.frozen} freezeNotice={view.freezeNotice} boards={view.boards} accent={pal.highlight} reload={load} onFlash={setFlash} />
             </li>
           ))}
         </ul>
@@ -42,7 +42,7 @@ export function HostDirect({ theme, league, leagueName }: { theme: BoardTheme; l
   );
 }
 
-function TeamSigning({ slug, league, team, boards, accent, reload, onFlash }: { slug: string; league: string; team: DirectView['teams'][number]; boards: DirectView['boards']; accent: string; reload: () => Promise<void>; onFlash: (f: { ok: boolean; text: string } | null) => void }) {
+function TeamSigning({ slug, league, team, frozen, freezeNotice, boards, accent, reload, onFlash }: { slug: string; league: string; team: DirectView['teams'][number]; frozen?: boolean; freezeNotice?: string; boards: DirectView['boards']; accent: string; reload: () => Promise<void>; onFlash: (f: { ok: boolean; text: string } | null) => void }) {
   const s = team.signing;
   const open = !s || s.status === 'rejected' || s.status === 'cancelled'; // a new request can be made
   const [board, setBoard] = useState('');
@@ -93,6 +93,15 @@ function TeamSigning({ slug, league, team, boards, accent, reload, onFlash }: { 
         <div className="mt-3">
           <button type="button" disabled={busy} onClick={() => setCancel(true)} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-[#d9534f]">WITHDRAW THE REQUEST</button>
           {cancel && <Confirm danger text={`Withdraw the request to ${s.playerBoardName} for ${s.playerName}?`} yes="WITHDRAW" busy={busy} onYes={() => void run(() => api.directCancel(slug, league, team.slot), 'The request was withdrawn.')} onNo={() => setCancel(false)} />}
+        </div>
+      )}
+
+      {s?.status === 'accepted' && (
+        <div className="mt-3">
+          {frozen ? <p className="text-xs text-smoke">{freezeNotice}</p> : <>
+            <button type="button" disabled={busy} onClick={() => setCancel(true)} className="text-xs font-semibold tracking-[0.16em] text-mist hover:text-[#d9534f]">CHANGE THE SIGNING</button>
+            {cancel && <Confirm danger text={`Cancel the signing of ${s.playerName}? ${s.playerBoardName} will no longer earn the 10,000 credits and you can ask another player (until registration starts).`} yes="CANCEL SIGNING" busy={busy} onYes={() => void run(() => api.directCancel(slug, league, team.slot), 'The signing was cancelled. You can ask another player.')} onNo={() => setCancel(false)} />}
+          </>}
         </div>
       )}
 
