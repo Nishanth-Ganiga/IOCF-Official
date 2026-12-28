@@ -227,6 +227,20 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
   }
 
   // ---- the host board of a league
+  // who has registered for this league: the host board (and the administrator) read every sent list, read only
+  if (a === 'boards' && b && c === 'franchise' && hostOf(d) && e === 'registered' && !f && method === 'GET') {
+    const hb = hostOf(d);
+    if (b !== hb.board) return fail(403, 'forbidden', `Only the hosting board (${hb.boardName}) sees who registered for ${leagueOf(d).name}.`);
+    if (who.role !== 'admin' && who.board_slug !== b) return fail(403, 'forbidden', 'You do not have access to this board.');
+    if (who.role !== 'admin' && !(await moduleOn(b))) return fail(403, 'module_disabled', 'This module is not enabled for your board.');
+    const regs = (await store.auctionList()).filter((r) => r.kind === 'registration' && r.data.league === d);
+    const boards = BOARDS.map((bd) => {
+      const r = regs.find((x) => x.data.board === bd.slug)?.data;
+      const sent = r?.status === 'submitted';
+      return { slug: bd.slug, name: bd.name, status: sent ? 'sent' : r ? 'draft' : 'none', submittedAt: sent ? r.submittedAt ?? null : null, players: sent ? (r.players ?? []).map((p) => ({ key: p.key, name: p.name })).sort((x, y) => x.name.localeCompare(y.name)) : [] };
+    }).sort((x, y) => (y.players.length - x.players.length) || x.name.localeCompare(y.name));
+    return json(200, { league: { id: d, name: leagueOf(d).name }, boards, boardsSent: boards.filter((x) => x.status === 'sent').length, boardsTotal: boards.length, players: boards.reduce((n, x) => n + x.players.length, 0) });
+  }
   if (a !== 'boards' || !b || c !== 'franchise' || !hostOf(d) || e !== 'results') return null;
   const board = BOARDS.find((x) => x.slug === b);
   if (!board) return fail(404, 'not_found', 'Board not found.');

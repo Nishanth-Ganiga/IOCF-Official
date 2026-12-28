@@ -323,6 +323,7 @@ export type DirectSigning = {
   playerKey: string; playerName: string; status: 'pending' | 'accepted' | 'rejected' | 'cancelled'; requestedAt: number; requestedBy: string; decidedAt: number | null; decidedBy: string | null; reason: string | null;
   history: { board: string; boardName: string; player: string; status: string; at: number | null; reason: string | null }[];
 };
+export type RegisteredView = { league: { id: string; name: string }; boards: { slug: string; name: string; status: 'sent' | 'draft' | 'none'; submittedAt: number | null; players: { key: string; name: string }[] }[]; boardsSent: number; boardsTotal: number; players: number };
 export type DirectView = { league: { id: string; name: string }; teams: { slot: number; name: string; logo: string | null; signing: DirectSigning | null }[]; boards: { slug: string; name: string }[]; /** True once registration has started: a set signing can no longer be changed by the host. */ frozen?: boolean; freezeNotice?: string };
 /** Auction Results: the host board enters each sale, the administrator approves it; the credits go to the player's board as IOCF 2.0 credits. */
 export type ResultRules = { squadSize: number; auctionPicks: number; auctionPurse: number; basePrice: number; preAuction: { captain: number; direct: number; marquee: number }; packageDeduction: number; preAuctionTotal: number };
@@ -550,6 +551,7 @@ export const api = {
   directCancel: (slug: string, league: string, slot: number) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/direct/${slot}`),
   directIncoming: (slug: string) => request<{ requests: DirectSigning[]; pending: number }>('GET', `/boards/${encodeURIComponent(slug)}/franchise/requests`),
   directDecide: (slug: string, league: string, slot: number, action: 'accept' | 'reject', reason?: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/requests/${league}/${slot}/${action}`, { reason }),
+  registeredView: (slug: string, league: string) => request<RegisteredView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registered`),
   resultsView: (slug: string, league: string) => request<ResultsHostView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results`),
   resultsSell: (slug: string, league: string, slot: number, board: string, player: string, price: number) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/${slot}`, { board, player, price }),
   resultsWithdraw: (slug: string, league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
