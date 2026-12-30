@@ -330,11 +330,12 @@ export type ResultRules = { squadSize: number; squadMax: number; auctionPicks: n
 export type ResultSale = { playerKey: string; playerBoard: string; playerBoardName: string; playerName: string; price: number; status: 'pending' | 'approved' | 'rejected'; reason: string | null; enteredBy: string; enteredAt: number; decidedBy: string | null; decidedAt: number | null };
 export type ResultPre = { category: string; label: string; player: string | null; board: string; boardName: string; credits: number };
 export type ResultFigures = { picks: number; spent: number; left: number; placesLeft: number; canBuy: number };
-export type ResultExtra = { playerKey: string; playerBoard: string; playerBoardName: string; playerName: string; credits: number };
+export type ResultExtra = { playerKey: string; playerBoard: string; playerBoardName: string; playerName: string; category: string; label: string; credits: number };
+export type ExtraCategory = { id: string; label: string; credits: number; max: number; boards: 'any' | 'other' | 'host' };
 export type ResultsHostView = {
   league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; registered: number;
   teams: { slot: number; name: string; logo: string | null; pre: ResultPre[]; figures: ResultFigures; complete: boolean; missing: string[]; sales: ResultSale[]; extras: ResultExtra[] }[];
-  extra: { perTeam: number; credits: number; open: boolean; notice: string | null } | null;
+  extra: { categories: ExtraCategory[]; hostBoard: string; open: boolean; notice: string | null } | null;
   rejected: (ResultSale & { slot: number; teamName: string })[];
   players: { key: string; name: string; board: string; boardName: string; unsold: boolean }[];
 };
@@ -557,7 +558,7 @@ export const api = {
   registeredView: (slug: string, league: string) => request<RegisteredView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registered`),
   resultsView: (slug: string, league: string) => request<ResultsHostView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results`),
   resultsSell: (slug: string, league: string, slot: number, board: string, player: string, price: number) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/${slot}`, { board, player, price }),
-  extraAdd: (slot: string, league: string, team: number, board: string, player: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slot)}/franchise/${league}/results/extra/${team}`, { board, player }),
+  extraAdd: (slot: string, league: string, team: number, board: string, player: string, category: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slot)}/franchise/${league}/results/extra/${team}`, { board, player, category }),
   extraRemove: (slot: string, league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slot)}/franchise/${league}/results/extra/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
   adminAuctionDate: (league: string, date: string | null) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/auctiondate`, { date }),
   adminExtraRemove: (league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/results/extra/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),

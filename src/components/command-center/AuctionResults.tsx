@@ -172,42 +172,55 @@ export function HostResults({ theme, league, leagueName }: { theme: BoardTheme; 
   );
 }
 
-/** Major League Cricket 2027: two more direct signings per team once registration is completed (5,000 credits each to the player's board). */
+/** Signings before the auction, from the registered players: MLC two Extra Direct Signings (5,000), EEL a Wildcard Player (6,500, another board) and a Rookie (1,000, UAE only). Paid from the team's auction purse. */
 function ExtraSignings({ theme, league, view, team, reload, onFlash }: { theme: BoardTheme; league: string; view: ResultsHostView; team: ResultsHostView['teams'][number]; reload: () => Promise<unknown>; onFlash: (f: { ok: boolean; text: string } | null) => void }) {
   const pal = paletteOf(theme);
   const ex = view.extra!;
+  const [cat, setCat] = useState('');
   const [pick, setPick] = useState('');
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
-  const list = view.players.filter((p) => !q.trim() || `${p.name} ${p.boardName}`.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 80);
+  const room = ex.categories.filter((c) => team.extras.filter((x) => x.category === c.id).length < c.max);
+  const chosen = room.find((c) => c.id === cat) ?? room[0];
+  const total = ex.categories.reduce((n, c) => n + c.max, 0);
+  const rule = (c: { boards: string }) => (c.boards === 'other' ? 'a player of another board' : c.boards === 'host' ? `a player of the ${ex.hostBoard.toUpperCase()} board only` : 'a registered player of any board');
+  const list = view.players.filter((p) => (!chosen || chosen.boards === 'any' || (chosen.boards === 'host') === (p.board === ex.hostBoard)) && (!q.trim() || `${p.name} ${p.boardName}`.toLowerCase().includes(q.trim().toLowerCase()))).slice(0, 80);
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
     onFlash(null);
     try { await fn(); onFlash({ ok: true, text: ok }); setPick(''); setQ(''); await reload(); } catch (e) { onFlash({ ok: false, text: errText(e) }); }
     setBusy(false);
   };
-  const left = ex.perTeam - team.extras.length;
   return (
-    <Panel title={`${team.name.toUpperCase()} · EXTRA DIRECT SIGNINGS`} accent={pal.highlight} right={<Badge status={team.extras.length >= ex.perTeam ? 'approved' : 'draft'} label={`${team.extras.length} of ${ex.perTeam}`} />}>
-      <p className="text-sm text-mist">Once player registration is completed each team can sign <b className="text-bone">{ex.perTeam}</b> more players straight from the registered players of any board. Each signing earns the player&apos;s board <b className="text-bone">{fmt(ex.credits)}</b> credits (IOCF 2.0) and is <b className="text-bone">paid from the team&apos;s auction purse</b>. No board needs to accept. The squad stays within {view.rules.squadMax} players.</p>
-      {ex.notice && !ex.open && <div className="mt-3"><Note tone="warn">🔒 {ex.notice}</Note></div>}
+    <Panel title={`${team.name.toUpperCase()} · ${league === 'eel-2027' ? 'WILDCARD AND ROOKIE' : 'EXTRA DIRECT SIGNINGS'}`} accent={pal.highlight} right={<Badge status={team.extras.length >= total ? 'approved' : 'draft'} label={`${team.extras.length} of ${total}`} />}>
+      <p className="text-sm text-mist">
+        Before the auction, once player registration is completed, each team signs straight from the registered players:{' '}
+        {ex.categories.map((c, i) => <span key={c.id}>{i ? ' and ' : ''}{c.max > 1 ? `${c.max} × ` : ''}<b className="text-bone">{c.label}</b> ({fmt(c.credits)} credits, {rule(c)})</span>)}.
+        Each signing earns the player&apos;s board its credits (IOCF 2.0) and is <b className="text-bone">paid from the team&apos;s auction purse</b>. No board or administrator needs to accept. The squad stays within {view.rules.squadMax} players.
+      </p>
+      {ex.notice && <div className="mt-3"><Note tone={ex.open ? 'info' : 'warn'}>{ex.open ? '' : '🔒 '}{ex.notice}</Note></div>}
       <ul className="mt-3 space-y-2">
         {team.extras.map((x) => (
           <li key={`${x.playerBoard}/${x.playerKey}`} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-black/40 px-3 py-2 text-sm">
-            <span className="text-bone">{x.playerName} <span className="text-smoke">({x.playerBoardName}) · {fmt(x.credits)} credits</span></span>
-            {!view.locked && <button type="button" disabled={busy} onClick={() => void run(() => api.extraRemove(theme.slug, league, x.playerBoard, x.playerKey), 'The signing was removed.')} className="text-xs font-semibold tracking-[0.14em] text-mist hover:text-[#d9534f]">REMOVE</button>}
+            <span className="text-bone"><b>{x.label}</b>: {x.playerName} <span className="text-smoke">({x.playerBoardName}) · {fmt(x.credits)} credits</span></span>
+            {!view.locked && ex.open && <button type="button" disabled={busy} onClick={() => void run(() => api.extraRemove(theme.slug, league, x.playerBoard, x.playerKey), 'The signing was removed.')} className="text-xs font-semibold tracking-[0.14em] text-mist hover:text-[#d9534f]">REMOVE</button>}
           </li>
         ))}
-        {team.extras.length === 0 && <li className="text-sm text-smoke">No extra signing yet.</li>}
+        {team.extras.length === 0 && <li className="text-sm text-smoke">No signing yet.</li>}
       </ul>
-      {ex.open && !view.locked && left > 0 && (
+      {ex.open && !view.locked && chosen && (
         <div className="mt-4 space-y-3">
+          {room.length > 1 && (
+            <select value={chosen.id} onChange={(e) => { setCat(e.target.value); setPick(''); }} className={field} aria-label="Which signing">
+              {room.map((c) => <option key={c.id} value={c.id}>{c.label} · {fmt(c.credits)} credits</option>)}
+            </select>
+          )}
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a registered player or board…" className={field} />
           <select value={pick} onChange={(e) => setPick(e.target.value)} className={field}>
-            <option value="">Choose the player…</option>
+            <option value="">Choose the {chosen.label}…</option>
             {list.map((p) => <option key={`${p.board}/${p.key}`} value={`${p.board}/${p.key}`}>{p.name} ({p.boardName})</option>)}
           </select>
-          <button type="button" disabled={busy || !pick} onClick={() => { const [b, k] = pick.split('/'); void run(() => api.extraAdd(theme.slug, league, team.slot, b, k), 'The player was signed for the team.'); }} className={btn} style={btnGold}>{busy ? 'SAVING…' : `SIGN FOR ${team.name.toUpperCase()}`}</button>
+          <button type="button" disabled={busy || !pick} onClick={() => { const [b, k] = pick.split('/'); void run(() => api.extraAdd(theme.slug, league, team.slot, b, k, chosen.id), `The ${chosen.label} was signed for ${team.name}.`); }} className={btn} style={btnGold}>{busy ? 'SAVING…' : `SIGN THE ${chosen.label.toUpperCase()}`}</button>
         </div>
       )}
     </Panel>
@@ -219,7 +232,7 @@ function AuctionDateField({ league, current, busy, act }: { league: string; curr
   const [date, setDate] = useState(current ?? '');
   return (
     <div className="mb-4 rounded-xl border border-white/10 bg-black/40 p-4">
-      <p className="text-[11px] font-semibold tracking-[0.18em] text-smoke">AUCTION DATE · the extra direct signings end the day before it</p>
+      <p className="text-[11px] font-semibold tracking-[0.18em] text-smoke">AUCTION DATE · the signings before the auction end the day before it</p>
       <div className="mt-2 flex flex-wrap items-center gap-3">
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Auction date" className={`${field} max-w-[14rem]`} />
         <button type="button" disabled={busy || date === (current ?? '')} onClick={() => void act(() => api.adminAuctionDate(league, date || null), date ? `The auction date is ${date}. Extra direct signings end the day before.` : 'The auction date was cleared: extra direct signings stay open.')} className={btnGhost}>SAVE DATE</button>
@@ -292,13 +305,13 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
         <button type="button" disabled={busy} onClick={() => void act(() => api.adminResultsLock(league, !view.locked), view.locked ? 'The host board can enter sales again.' : 'The results are locked for the host board.')} className={btnGhost}>{view.locked ? 'UNLOCK THE RESULTS' : 'LOCK THE RESULTS'}</button>
       </div>
 
-      {league === 'mlc-2027' && <AuctionDateField league={league} current={view.auctionDate} busy={busy} act={act} />}
+      {(league === 'mlc-2027' || league === 'eel-2027') && <AuctionDateField league={league} current={view.auctionDate} busy={busy} act={act} />}
       {(view.extras?.length ?? 0) > 0 && (
         <div className="rounded-xl border border-white/10 bg-black/40 p-4">
-          <p className="text-[11px] font-semibold tracking-[0.18em] text-smoke">EXTRA DIRECT SIGNINGS ({view.extras!.length}) · no approval needed, each earns the player&apos;s board 5,000</p>
+          <p className="text-[11px] font-semibold tracking-[0.18em] text-smoke">SIGNINGS BEFORE THE AUCTION ({view.extras!.length}) · no approval needed, each earns the player&apos;s board its credits</p>
           <ul className="mt-2 space-y-1.5 text-sm">
             {view.extras!.map((x) => (
-              <li key={`${x.playerBoard}/${x.playerKey}`} className="flex flex-wrap items-center justify-between gap-2"><span className="text-bone">{x.slot}. {x.teamName}: {x.playerName} <span className="text-smoke">({x.playerBoardName})</span></span><button type="button" disabled={busy} onClick={() => void act(() => api.adminExtraRemove(league, x.playerBoard, x.playerKey), `${x.playerName} was removed from the extra signings.`)} className="text-xs font-semibold tracking-[0.14em] text-mist hover:text-[#d9534f]">REMOVE</button></li>
+              <li key={`${x.playerBoard}/${x.playerKey}`} className="flex flex-wrap items-center justify-between gap-2"><span className="text-bone">{x.slot}. {x.teamName}: <b>{x.label}</b> {x.playerName} ({fmt(x.credits)}) <span className="text-smoke">({x.playerBoardName})</span></span><button type="button" disabled={busy} onClick={() => void act(() => api.adminExtraRemove(league, x.playerBoard, x.playerKey), `${x.playerName} was removed from the extra signings.`)} className="text-xs font-semibold tracking-[0.14em] text-mist hover:text-[#d9534f]">REMOVE</button></li>
             ))}
           </ul>
         </div>
