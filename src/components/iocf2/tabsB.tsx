@@ -312,7 +312,7 @@ export function Leagues({ reduced }: R) {
           <div className="mt-3">
             <List items={[
               <>Hosted by the <b className="text-bone">USA</b> and the <b className="text-bone">UAE</b>. Both run Package 5, in T20, over 15 days.</>,
-              <>8 franchises with a squad of 15 each: 120 players.</>,
+              <>8 franchises with a squad of 15 to 18 each (the team’s wish): 120 to 144 players.</>,
               <>Each franchise signs a <b className="text-bone">Captain (12,000)</b> and a <b className="text-bone">Marquee Player (5,000)</b> from the host board and a <b className="text-bone">Direct Signing (10,000)</b> from another board. Then it buys 12 more at the auction with a purse of 70,500, within a total of 97,500.</>,
               <>Credits for every signing and sale go to the <b className="text-bone">player’s board</b>.</>,
               <>The package is worth 12 lakh in total: 780,000 for signings and the auction, 300,000 for awards and 120,000 for the three contests.</>,
@@ -332,7 +332,7 @@ export function Leagues({ reduced }: R) {
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <Example reduced={reduced} title="a team prize">
-          <p>The Champions prize of 130,000 is shared by the squad of 15: <b className="text-bone">8,666 each, and 8,676 for the captain</b> (who gets the remainder). Each player’s share goes to his own board.</p>
+          <p>The Champions prize of 130,000 is shared equally by <b className="text-bone">all the players in the team</b>, and the captain gets any remainder. For a squad of 15 that is <b className="text-bone">8,666 each, and 8,676 for the captain</b>; for 18 players it is 7,222 each, and 7,226 for the captain. Each player’s share goes to his own board.</p>
         </Example>
         <Example reduced={reduced} title="the match award fund">
           <p>The host board’s 100,000 is shared out exactly over the fixture. With 40 matches that is 2,500 a match; with 30 matches it is 3,300 for the first 20 and 3,400 for the last 10. Each match splits 50% to Man of the Match and 25% each to Best Batsman and Best Bowler, credited to the winners’ boards. A match with no result moves its share to the final.</p>
