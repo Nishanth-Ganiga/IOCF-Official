@@ -189,7 +189,7 @@ function ExtraSignings({ theme, league, view, team, reload, onFlash }: { theme: 
   const left = ex.perTeam - team.extras.length;
   return (
     <Panel title={`${team.name.toUpperCase()} · EXTRA DIRECT SIGNINGS`} accent={pal.highlight} right={<Badge status={team.extras.length >= ex.perTeam ? 'approved' : 'draft'} label={`${team.extras.length} of ${ex.perTeam}`} />}>
-      <p className="text-sm text-mist">Once player registration is completed each team can sign <b className="text-bone">{ex.perTeam}</b> more players straight from the registered players of any board. Each signing earns the player&apos;s board <b className="text-bone">{fmt(ex.credits)}</b> credits (IOCF 2.0). No board needs to accept, and it does not use the auction purse. The squad stays within {view.rules.squadMax} players.</p>
+      <p className="text-sm text-mist">Once player registration is completed each team can sign <b className="text-bone">{ex.perTeam}</b> more players straight from the registered players of any board. Each signing earns the player&apos;s board <b className="text-bone">{fmt(ex.credits)}</b> credits (IOCF 2.0) and is <b className="text-bone">paid from the team&apos;s auction purse</b>. No board needs to accept. The squad stays within {view.rules.squadMax} players.</p>
       {ex.notice && !ex.open && <div className="mt-3"><Note tone="warn">🔒 {ex.notice}</Note></div>}
       <ul className="mt-3 space-y-2">
         {team.extras.map((x) => (

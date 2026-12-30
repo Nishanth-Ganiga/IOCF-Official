@@ -20,7 +20,7 @@ export const RESULT_RULES = {
 };
 // Major League Cricket 2027 only: once player registration is completed each team may sign TWO more players directly from the registered players
 // (any board). Each signing pays the player's board 5,000 (IOCF 2.0 credits). They are extra to the 12 auction players, count in the squad (at most 18),
-// need no board's answer and do not touch the auction purse.
+// need no board's answer, and the 5,000 is DEDUCTED from the team's auction purse (70,500).
 export const EXTRA_SIGNING = { league: 'mlc-2027', perTeam: 2, credits: 5000 };
 export const PRE_AUCTION_TOTAL = RESULT_RULES.preAuction.captain + RESULT_RULES.preAuction.direct + RESULT_RULES.preAuction.marquee; // 27,000
 export const SALE_STATUSES = ['pending', 'approved', 'rejected'];
@@ -36,7 +36,7 @@ const sum = (list) => list.reduce((n, x) => n + x, 0);
  *   placed  : Set of "board/key" of players already placed (Captain, Marquee, Direct Signing)
  *   pool    : Set of "board/key" of the players registered for this league (lists the boards sent)
  */
-export function saleProblem({ team, sales, player, price, placed, pool }) {
+export function saleProblem({ team, sales, player, price, placed, pool, extras = 0 }) {
   if (!team) return 'Choose the team.';
   if (!player) return 'Choose the player.';
   const id = `${player.board}/${player.key}`;
@@ -47,7 +47,7 @@ export function saleProblem({ team, sales, player, price, placed, pool }) {
   if (!Number.isInteger(price) || price < RESULT_RULES.basePrice) return `The lowest price is ${RESULT_RULES.basePrice} credits (whole credits).`;
   const mine = sales.filter((s) => s.slot === team.slot);
   if (mine.length >= RESULT_RULES.auctionMax) return `${team.name} already has the most auction players allowed (${RESULT_RULES.auctionMax}, a squad of ${RESULT_RULES.squadMax}).`;
-  const left = RESULT_RULES.auctionPurse - sum(mine.map((s) => s.price));
+  const left = RESULT_RULES.auctionPurse - sum(mine.map((s) => s.price)) - extras * EXTRA_SIGNING.credits; // extra direct signings are paid from the same purse
   // the team must keep the lowest price for each of the places it still has to fill to reach the smallest squad (the extra places are optional)
   const keep = Math.max(0, RESULT_RULES.auctionPicks - mine.length - 1) * RESULT_RULES.basePrice;
   const most = left - keep;
@@ -59,7 +59,7 @@ export function saleProblem({ team, sales, player, price, placed, pool }) {
  * Why an extra direct signing cannot be entered (or null).
  *   extras : the team's extra signings so far; sold : the team's live auction sales (pending or approved); placed/pool as for saleProblem.
  */
-export function extraProblem({ league, team, extras, sold, player, placed, pool, taken }) {
+export function extraProblem({ league, team, extras, sold, spent = 0, player, placed, pool, taken }) {
   if (league !== EXTRA_SIGNING.league) return 'Extra direct signings are only for Major League Cricket 2027.';
   if (!team) return 'Choose the team.';
   if (!player) return 'Choose a registered player.';
@@ -69,12 +69,16 @@ export function extraProblem({ league, team, extras, sold, player, placed, pool,
   if (taken.has(id)) return 'This player is already sold (or waiting for the administrator).';
   if (extras >= EXTRA_SIGNING.perTeam) return `${team.name} already has its ${EXTRA_SIGNING.perTeam} extra direct signings.`;
   if (sold + extras >= RESULT_RULES.auctionMax) return `${team.name} would have more than ${RESULT_RULES.squadMax} players.`;
+  // the 5,000 comes out of the auction purse: the team must still keep the lowest price for each place it has to fill to reach 12 auction players
+  const left = RESULT_RULES.auctionPurse - spent - extras * EXTRA_SIGNING.credits;
+  const keep = Math.max(0, RESULT_RULES.auctionPicks - sold) * RESULT_RULES.basePrice;
+  if (left - EXTRA_SIGNING.credits < keep) return `${team.name} cannot afford it: ${left.toLocaleString('en-US')} credits left in its auction purse, ${EXTRA_SIGNING.credits.toLocaleString('en-US')} for the signing and ${RESULT_RULES.basePrice} to keep for each of the ${Math.max(0, RESULT_RULES.auctionPicks - sold)} auction places still to fill.`;
   return null;
 }
 
 /** The figures of one team from its sales (pending ones are counted as spent, so the host cannot overspend while waiting). */
-export function teamFigures(sales) {
-  const spent = sum(sales.map((s) => s.price));
+export function teamFigures(sales, extras = 0) {
+  const spent = sum(sales.map((s) => s.price)) + extras * EXTRA_SIGNING.credits;
   return { picks: sales.length, spent, left: RESULT_RULES.auctionPurse - spent, placesLeft: Math.max(0, RESULT_RULES.auctionPicks - sales.length), canBuy: RESULT_RULES.auctionMax - sales.length };
 }
 

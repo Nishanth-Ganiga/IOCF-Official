@@ -66,7 +66,7 @@ export function resultsState(rows, league, BOARDS) {
     if (!direct) missing.push('Direct Signing');
     if (!t.marquee) missing.push('Marquee Player');
     if (approved.length < RESULT_RULES.auctionPicks) missing.push(`${RESULT_RULES.auctionPicks - approved.length} auction player${RESULT_RULES.auctionPicks - approved.length === 1 ? '' : 's'}`);
-    return { slot: t.slot, name: t.name, logo: t.logo, pre, extras: extras.filter((x) => x.slot === t.slot), sales: mine, approved, figures: teamFigures(mine), approvedFigures: teamFigures(approved), missing, complete: missing.length === 0 };
+    return { slot: t.slot, name: t.name, logo: t.logo, pre, extras: extras.filter((x) => x.slot === t.slot), sales: mine, approved, figures: teamFigures(mine, extras.filter((x) => x.slot === t.slot).length), approvedFigures: teamFigures(approved, extras.filter((x) => x.slot === t.slot).length), missing, complete: missing.length === 0 };
   });
   // the IOCF 2.0 credits: the pre-auction signings once the administrator confirmed them, and every approved sale
   // (a Direct Signing pays the player's board as soon as that board accepts; the Captain and the Marquee Player when the administrator confirms them)
@@ -207,7 +207,7 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
       const price = Number(req.body?.price);
       const team = st.teams.find((x) => x.slot === row.data.slot);
       const others = st.sales.filter((x) => x._key !== row.key && live(x)).map((x) => ({ slot: x.slot, playerKey: x.playerKey, playerBoard: x.playerBoard, price: x.price, status: x.status }));
-      const problem = saleProblem({ team, sales: others, player: { key: f, board: e }, price, placed: st.placed, pool: st.poolIds });
+      const problem = saleProblem({ team, sales: others, player: { key: f, board: e }, price, placed: st.placed, pool: st.poolIds, extras: st.extras.filter((x) => x.slot === row.data.slot).length });
       if (problem) return fail(400, 'invalid', problem);
       await store.auctionPut({ ...row, data: { ...row.data, price, history: [...(row.data.history ?? []), { team: row.data.teamName, price: row.data.price, status: row.data.status, reason: 'price changed', at: t }] }, updated_at: t, updated_by: who.username });
       await audit('auction_sale_price', who, row.key, req, { league: c, team: row.data.teamName, player: row.data.playerName, from: row.data.price, to: price });
@@ -221,7 +221,7 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
       if (g === 'approve') {
         // approving must not break the purse (another approval may have used it)
         const others = st.sales.filter((s) => s._key !== row.key && s.slot === row.data.slot && live(s));
-        const spent = others.reduce((n, s) => n + s.price, 0) + row.data.price;
+        const spent = others.reduce((n, s) => n + s.price, 0) + row.data.price + st.extras.filter((x) => x.slot === row.data.slot).length * EXTRA_SIGNING.credits;
         if (spent > RESULT_RULES.auctionPurse) return fail(409, 'purse', `${row.data.teamName} would spend more than its ${RESULT_RULES.auctionPurse.toLocaleString('en-US')} credit auction purse.`);
       }
       await store.auctionPut({ ...row, data: { ...row.data, status: g === 'approve' ? 'approved' : 'rejected', decidedAt: t, decidedBy: who.username, reason }, updated_at: t, updated_by: who.username });
@@ -289,7 +289,7 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
     const player = st.pool.find((p) => p.board === pb && p.key === pk);
     const mineSold = st.sales.filter((s) => s.slot === team.slot && live(s)).length;
     const takenSales = new Set(st.sales.filter(live).map((s) => `${s.playerBoard}/${s.playerKey}`));
-    const problem = extraProblem({ league: d, team, extras: st.extras.filter((x) => x.slot === team.slot).length, sold: mineSold, player: player ? { key: pk, board: pb } : undefined, placed: st.placed, pool: st.poolIds, taken: takenSales });
+    const problem = extraProblem({ league: d, team, extras: st.extras.filter((x) => x.slot === team.slot).length, sold: mineSold, spent: st.sales.filter((s) => s.slot === team.slot && live(s)).reduce((n, s) => n + s.price, 0), player: player ? { key: pk, board: pb } : undefined, placed: st.placed, pool: st.poolIds, taken: takenSales });
     if (problem) return fail(400, 'invalid', problem);
     const key = extraKey(d, pb, pk);
     await store.auctionPut({ key, kind: 'extra-signing', data: { league: d, slot: team.slot, teamName: team.name, playerBoard: pb, playerKey: pk, playerName: player.name, credits: EXTRA_SIGNING.credits, enteredAt: t, enteredBy: who.username }, updated_at: t, updated_by: who.username });
@@ -329,7 +329,7 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
     const player = st.pool.find((p) => p.board === pb && p.key === pk);
     const price = Number(req.body?.price);
     const live2 = st.sales.filter(live).map((s) => ({ slot: s.slot, playerKey: s.playerKey, playerBoard: s.playerBoard, price: s.price, status: s.status }));
-    const problem = saleProblem({ team, sales: live2, player: player ? { key: pk, board: pb } : undefined, price, placed: st.placed, pool: st.poolIds });
+    const problem = saleProblem({ team, sales: live2, player: player ? { key: pk, board: pb } : undefined, price, placed: st.placed, pool: st.poolIds, extras: st.extras.filter((x) => x.slot === slot).length });
     if (problem) return fail(400, 'invalid', problem);
     const nExtra = st.extras.filter((x) => x.slot === slot).length;
     if (nExtra && live2.filter((s) => s.slot === slot).length + nExtra >= RESULT_RULES.auctionMax) return fail(400, 'invalid', `${team.name} has ${nExtra} extra direct signing${nExtra === 1 ? '' : 's'}, so it can buy ${RESULT_RULES.auctionMax - nExtra} auction players at most (a squad of ${RESULT_RULES.squadMax}).`);
