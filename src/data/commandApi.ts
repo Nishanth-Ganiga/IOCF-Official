@@ -326,10 +326,10 @@ export type DirectSigning = {
 export type RegisteredView = { league: { id: string; name: string }; boards: { slug: string; name: string; status: 'sent' | 'draft' | 'none'; submittedAt: number | null; players: { key: string; name: string }[] }[]; boardsSent: number; boardsTotal: number; players: number };
 export type DirectView = { league: { id: string; name: string }; teams: { slot: number; name: string; logo: string | null; signing: DirectSigning | null }[]; boards: { slug: string; name: string }[]; /** True once registration has started: a set signing can no longer be changed by the host. */ frozen?: boolean; freezeNotice?: string };
 /** Auction Results: the host board enters each sale, the administrator approves it; the credits go to the player's board as IOCF 2.0 credits. */
-export type ResultRules = { squadSize: number; auctionPicks: number; auctionPurse: number; basePrice: number; preAuction: { captain: number; direct: number; marquee: number }; packageDeduction: number; preAuctionTotal: number };
+export type ResultRules = { squadSize: number; squadMax: number; auctionPicks: number; auctionMax: number; auctionPurse: number; basePrice: number; preAuction: { captain: number; direct: number; marquee: number }; packageDeduction: number; preAuctionTotal: number };
 export type ResultSale = { playerKey: string; playerBoard: string; playerBoardName: string; playerName: string; price: number; status: 'pending' | 'approved' | 'rejected'; reason: string | null; enteredBy: string; enteredAt: number; decidedBy: string | null; decidedAt: number | null };
 export type ResultPre = { category: string; label: string; player: string | null; board: string; boardName: string; credits: number };
-export type ResultFigures = { picks: number; spent: number; left: number; placesLeft: number };
+export type ResultFigures = { picks: number; spent: number; left: number; placesLeft: number; canBuy: number };
 export type ResultsHostView = {
   league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; registered: number;
   teams: { slot: number; name: string; logo: string | null; pre: ResultPre[]; figures: ResultFigures; complete: boolean; missing: string[]; sales: ResultSale[] }[];

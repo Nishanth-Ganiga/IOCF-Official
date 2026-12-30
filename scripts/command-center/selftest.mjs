@@ -1169,6 +1169,13 @@ console.log('\n— Series Announcement —');
           const cUsR = await sLogin('board', sc('USA'));
           const cUaeR = await sLogin('board', sc('UAE'));
           const R2 = (m, tail, body, cookie, board = 'usa', league = 'mlc-2027') => sCall(m, `boards/${board}/franchise/${league}/results${tail ? `/${tail}` : ''}`, { body, cookie });
+          {
+            const { saleProblem: sp, RESULT_RULES: RR, teamFigures: tf } = await import('../../src/data/commandCenter/auctionResults.mjs');
+            const mk = (n, price = 100) => Array.from({ length: n }, (_, i) => ({ slot: 1, playerKey: `p${i}`, playerBoard: 'b', price, status: 'approved' }));
+            const pl = (k) => ({ key: k, board: 'b' }); const pool = new Set(['b/new']); const tm = { slot: 1, name: 'T' };
+            check('a squad is 15 to 18 players, the team\'s wish: a team may buy 12 to 15 auction players, and the 13th to 15th are allowed but the 16th is refused', RR.squadSize === 15 && RR.squadMax === 18 && RR.auctionPicks === 12 && RR.auctionMax === 15 && sp({ team: tm, sales: mk(12), player: pl('new'), price: 100, placed: new Set(), pool }) === null && sp({ team: tm, sales: mk(14), player: pl('new'), price: 100, placed: new Set(), pool }) === null && /most auction players/.test(sp({ team: tm, sales: mk(15), player: pl('new'), price: 100, placed: new Set(), pool })));
+            check('the purse keeps 100 only for the places needed to reach the smallest squad; the extra places are optional', sp({ team: tm, sales: mk(12, 5800), player: pl('new'), price: 100, placed: new Set(), pool }) === null && tf(mk(12)).placesLeft === 0 && tf(mk(12)).canBuy === 3 && tf(mk(5)).placesLeft === 7 && /at most/.test(sp({ team: tm, sales: mk(5, 100), player: pl('new'), price: 70000, placed: new Set(), pool })));
+          }
           const RG = (cookie, board = 'usa', league = 'mlc-2027') => sCall('GET', `boards/${board}/franchise/${league}/registered`, { cookie });
           const rg = await RG(cUsR);
           check('the hosting board sees who registered for its league (sent lists only, with the boards still to send); another board, the wrong host and a signed-out visitor are refused', rg.status === 200 && rg.body.boardsSent >= 1 && rg.body.players >= 3 && rg.body.boards.every((b) => b.status === 'sent' || b.players.length === 0) && (await RG(cEng)).status === 403 && (await RG(cUsR, 'usa', 'eel-2027')).status === 403 && (await RG('')).status === 401 && (await RG(cAdm)).status === 200);

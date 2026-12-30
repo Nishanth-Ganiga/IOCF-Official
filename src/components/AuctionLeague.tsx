@@ -137,7 +137,7 @@ function PublicResults({ league }: { league: string }) {
               )}
             </div>
           )}
-          <p className="mb-4 text-sm text-mist">{total} of {res.teams.length * res.rules.auctionPicks} auction places filled · each team has {credits(res.rules.auctionPurse)} credits, the lowest price is {credits(res.rules.basePrice)}.</p>
+          <p className="mb-4 text-sm text-mist">{total} auction players bought (each team needs {res.rules.auctionPicks}, up to {res.rules.auctionMax}) · each team has {credits(res.rules.auctionPurse)} credits, the lowest price is {credits(res.rules.basePrice)}.</p>
           {!res.teams.length ? <p className="text-sm text-mist">The teams will appear here once they are announced.</p> : (
             <ul className="grid gap-3 lg:grid-cols-2">
               {res.teams.map((t) => {
@@ -149,7 +149,7 @@ function PublicResults({ league }: { league: string }) {
                       <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg">{t.logo ? <img src={t.logo} alt="" className="h-full w-full object-contain" /> : <span className="text-[10px] text-smoke">{t.slot}</span>}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block font-display text-xl tracking-wide text-bone">{t.name.toUpperCase()}</span>
-                        <span className="block text-xs text-mist">{t.squad.length} of {res.rules.squadSize} players · {credits(t.left)} credits left{t.complete ? ' · complete' : ''}</span>
+                        <span className="block text-xs text-mist">{t.squad.length} of {res.rules.squadSize}–{res.rules.squadMax} players · {credits(t.left)} credits left{t.complete ? ' · complete' : ''}</span>
                       </span>
                       <span aria-hidden className="text-smoke">{shown ? '−' : '+'}</span>
                     </button>
@@ -193,7 +193,7 @@ function Fixed({ name, hostName }: { name: string; hostName: string }) {
         <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
           {[
             ['League', name], ['Hosted by', hostName], ['Format', `${MLC.format} Franchise League`],
-            ['Participating franchises', String(MLC.franchises)], ['Players per franchise', String(MLC.squadSize)], ['Total player capacity', `${TOTALS.squadPlaces} players`],
+            ['Participating franchises', String(MLC.franchises)], ['Players per franchise', '15 to 18 (the team\'s wish)'], ['Total player capacity', `${TOTALS.squadPlaces} to ${MLC.franchises * 18} players`],
           ].map(([k, v]) => (
             <div key={k}><dt className="text-[10px] font-semibold tracking-[0.18em] text-smoke">{k.toUpperCase()}</dt><dd className="mt-1 font-display text-2xl text-bone">{v}</dd></div>
           ))}
@@ -204,7 +204,7 @@ function Fixed({ name, hostName }: { name: string; hostName: string }) {
         <h2 className={h2} style={{ color: GOLD }}>SQUAD STRUCTURE</h2>
         <dl className="grid grid-cols-2 gap-4 lg:grid-cols-5">
           {[
-            [`${MLC.preAuctionSigningsEach}`, 'Pre-auction signings per franchise'], [`${MLC.auctionSelectionsEach}`, 'Auction selections per franchise'],
+            [`${MLC.preAuctionSigningsEach}`, 'Pre-auction signings per franchise'], ['12–15', 'Auction selections per franchise (at least 12)'],
             [`${TOTALS.preAuctionSignings}`, 'Total pre-auction signings'], [`${TOTALS.auctionSelections}`, 'Total auction selections'], [`${TOTALS.squadPlaces}`, 'Total squad positions'],
           ].map(([v, k]) => (
             <div key={k}><dd className="font-display text-3xl" style={{ color: GOLD }}>{v}</dd><dt className="mt-1 text-xs text-mist">{k}</dt></div>
@@ -242,7 +242,7 @@ function Fixed({ name, hostName }: { name: string; hostName: string }) {
       <section id="mlc-rules" className={`${card} scroll-mt-24`}>
         <h2 className={h2} style={{ color: GOLD }}>AUCTION RULES</h2>
         <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-mist">
-          <li>Every franchise builds a squad of {MLC.squadSize} players: {MLC.preAuctionSigningsEach} pre-auction signings and {MLC.auctionSelectionsEach} auction selections.</li>
+          <li>Every franchise builds a squad of 15 to 18 players, as the team wishes: {MLC.preAuctionSigningsEach} pre-auction signings and 12 to 15 auction selections.</li>
           <li>The Captain and the Marquee Player must be players of the franchise&apos;s home board. The Direct Signing must be a player from a different board.</li>
           <li>Pre-auction signings cost {SIGNINGS.map((s) => `${credits(s.credits)} (${s.label})`).join(', ')}: {credits(TOTALS.preAuctionCredits)} credits in all.</li>
           <li>Auction selections are bought from the remaining auction purse of {credits(TOTALS.auctionPurse)} credits; a franchise cannot bid more than it has left.</li>

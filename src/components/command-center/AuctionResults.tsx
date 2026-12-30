@@ -90,7 +90,7 @@ export function HostResults({ theme, league, leagueName }: { theme: BoardTheme; 
   return (
     <div className="mt-5 space-y-4">
       <Note>
-        Enter every player a team of {leagueName} buys at the auction, with the price. The lowest price is <b>{fmt(view.rules.basePrice)}</b> credits, each team has an auction purse of <b>{fmt(view.rules.auctionPurse)}</b> credits for <b>{view.rules.auctionPicks}</b> players,
+        Enter every player a team of {leagueName} buys at the auction, with the price. The lowest price is <b>{fmt(view.rules.basePrice)}</b> credits, each team has an auction purse of <b>{fmt(view.rules.auctionPurse)}</b> credits for <b>{view.rules.auctionPicks} to {view.rules.auctionMax}</b> players (a squad of {view.rules.squadSize} to {view.rules.squadMax}, the team&apos;s wish),
         and each sale counts only after the IOCF administrator approves it. The credits go to the player&apos;s own board (as IOCF 2.0 credits).
       </Note>
       {view.locked && <Note tone="warn">The IOCF administrator has locked the results: sales can no longer be entered or withdrawn.</Note>}
@@ -107,16 +107,16 @@ export function HostResults({ theme, league, leagueName }: { theme: BoardTheme; 
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-mist">
-            <span>{view.teams.filter((t) => t.complete).length} of {view.teams.length} teams complete (3 pre-auction signings + {view.rules.auctionPicks} auction players).</span>
+            <span>{view.teams.filter((t) => t.complete).length} of {view.teams.length} teams complete (3 pre-auction signings + at least {view.rules.auctionPicks} auction players; up to {view.rules.auctionMax} allowed).</span>
             {lastPending && !view.locked && <button type="button" disabled={busy} onClick={() => void withdraw(lastPending.playerBoard, lastPending.playerKey)} className="font-semibold tracking-[0.14em] text-[#ff8a85] hover:underline">UNDO THE LAST SALE ({lastPending.playerName}, {lastPending.team})</button>}
             <label className="ml-auto flex cursor-pointer items-center gap-2 font-semibold tracking-[0.14em]"><input type="checkbox" checked={quick} onChange={(e) => setQuick(e.target.checked)} /> QUICK MODE (ENTER SENDS, NO QUESTION)</label>
           </div>
           {team && team.missing.length > 0 && <p className="text-xs text-smoke">{team.name} still needs: {team.missing.join(' · ')}.</p>}
           {team && (
-            <Panel title={`${team.name.toUpperCase()} · AUCTION PURSE`} accent={pal.highlight} right={<Badge status={team.figures.picks >= view.rules.auctionPicks ? 'approved' : 'draft'} label={`${team.figures.picks} of ${view.rules.auctionPicks} players`} />}>
+            <Panel title={`${team.name.toUpperCase()} · AUCTION PURSE`} accent={pal.highlight} right={<Badge status={team.figures.picks >= view.rules.auctionPicks ? 'approved' : 'draft'} label={`${team.figures.picks} of ${view.rules.auctionPicks}–${view.rules.auctionMax} players`} />}>
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <p className="font-display text-3xl text-bone">{fmt(team.figures.left)}<span className="ml-1.5 text-xs text-smoke">credits left of {fmt(view.rules.auctionPurse)}</span></p>
-                <p className="text-xs text-mist">Spent {fmt(team.figures.spent)} · {team.figures.placesLeft} place{team.figures.placesLeft === 1 ? '' : 's'} left</p>
+                <p className="text-xs text-mist">Spent {fmt(team.figures.spent)} · {team.figures.placesLeft > 0 ? `${team.figures.placesLeft} place${team.figures.placesLeft === 1 ? '' : 's'} left to reach ${view.rules.auctionPicks}` : `minimum reached · ${team.figures.canBuy} extra allowed`}</p>
               </div>
               <div className="mt-2"><Purse spent={team.figures.spent} total={view.rules.auctionPurse} accent={pal.highlight} /></div>
               {team.pre.length > 0 && <p className="mt-3 text-xs text-smoke">Before the auction: {team.pre.map((p) => `${p.label}: ${p.player ?? '—'}`).join(' · ')}</p>}
@@ -139,7 +139,7 @@ export function HostResults({ theme, league, leagueName }: { theme: BoardTheme; 
               )}
               {view.rejected.filter((r) => r.slot === team.slot).map((r) => <p key={r.playerKey} className="mt-2 text-xs text-[#ff8a85]">Rejected: {r.playerName} at {fmt(r.price)}{r.reason ? ` (“${r.reason}”)` : ''}. He can be entered again.</p>)}
 
-              {!view.locked && team.figures.placesLeft > 0 && (
+              {!view.locked && team.figures.canBuy > 0 && (
                 <div className="mt-5 space-y-3 rounded-xl border border-white/10 bg-ink p-4">
                   <p className="text-[11px] font-semibold tracking-[0.18em] text-smoke">ENTER A SALE · {view.players.length} REGISTERED PLAYERS NOT SOLD YET</p>
                   <input ref={searchRef} autoFocus={quick} value={q} onChange={(e) => { setQ(e.target.value); setPick(''); }} onKeyDown={(e) => { if (e.key === 'Enter' && matches[0]) { e.preventDefault(); setPick(`${matches[0].board}/${matches[0].key}`); document.getElementById('sale-price')?.focus(); } }} placeholder="Search a player or a board, then Enter" aria-label="Search a player" className={field} />
@@ -219,7 +219,7 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
   const incomplete = view.teams.filter((t) => !t.complete);
   return (
     <Panel title={`AUCTION RESULTS · ${leagueName.toUpperCase()}`} accent={GOLD} right={<Badge status={waiting.length ? 'submitted' : 'approved'} label={waiting.length ? `${waiting.length} to approve` : 'Nothing waiting'} />}>
-      <p className="mb-3 text-sm text-mist">A Direct Signing pays the player&apos;s board as soon as that board accepts. The Captain and Marquee credits count when you confirm them. Every team needs all 3 pre-auction signings (the whole 97,500 purse is used) and {view.rules.auctionPicks} auction players before the auction can be closed.</p>
+      <p className="mb-3 text-sm text-mist">A Direct Signing pays the player&apos;s board as soon as that board accepts. The Captain and Marquee credits count when you confirm them. Every team needs all 3 pre-auction signings (the whole 97,500 purse is used) and at least {view.rules.auctionPicks} auction players (up to {view.rules.auctionMax}) before the auction can be closed.</p>
       <div className="mb-4 rounded-xl border border-white/10 bg-ink p-3 text-sm text-mist">
         <p className="text-[11px] font-semibold tracking-[0.18em] text-smoke">LEAGUE PACKAGE · {fmt(view.package.amount)} FROM THE {view.package.boardName.toUpperCase()} BOARD</p>
         <p className="mt-1">When you approve the package, {fmt(view.package.amount)} is charged to {view.package.boardName}&apos;s <b className="text-bone">locked-in credits</b> (the part of its IOCF 1.0 closing balance that is locked at the start of 2.0), as an IOCF 2.0 charge. It is kept here for the 2.0 ledger; nothing is added to the 1.0 credits or the sheet.</p>

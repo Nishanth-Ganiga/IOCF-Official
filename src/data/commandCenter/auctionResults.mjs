@@ -1,15 +1,17 @@
 // Auction Results for the franchise leagues (Major League Cricket 2027, Emirates Elite League 2027: the same format). Plain code with no imports,
 // shared by the server, the browser and the self-test.
 //
-//   8 teams · 15 players each: Captain, Direct Signing and Marquee Player before the auction, then 12 players bought at the auction.
+//   8 teams · 15 to 18 players each (the team's wish): Captain, Direct Signing and Marquee Player before the auction, then 12 to 15 players bought at the auction.
 //   Each team has an auction purse of 70,500 credits (97,500 recruitment purse - 27,000 for the three pre-auction signings), so 564,000 for the 8 teams.
 //   The lowest price of a player at the auction is 100 credits.
 //   Every sale is entered by the host board (or the administrator) and counts only when the administrator approves it.
 //   The credits of every signing and sale go to the board of the PLAYER, as IOCF 2.0 credits (not IOCF 1.0).
 
 export const RESULT_RULES = {
-  squadSize: 15,
-  auctionPicks: 12,
+  squadSize: 15, // the smallest squad
+  squadMax: 18, // the largest squad (a team may buy up to 3 extra players)
+  auctionPicks: 12, // the fewest auction players (a team is complete with these)
+  auctionMax: 15, // the most auction players
   auctionPurse: 70500,
   basePrice: 100,
   preAuction: { captain: 12000, direct: 10000, marquee: 5000 },
@@ -40,10 +42,10 @@ export function saleProblem({ team, sales, player, price, placed, pool }) {
   if (taken) return `This player is already sold${taken.status === 'pending' ? ' (waiting for the administrator)' : ''}.`;
   if (!Number.isInteger(price) || price < RESULT_RULES.basePrice) return `The lowest price is ${RESULT_RULES.basePrice} credits (whole credits).`;
   const mine = sales.filter((s) => s.slot === team.slot);
-  if (mine.length >= RESULT_RULES.auctionPicks) return `${team.name} already has its ${RESULT_RULES.auctionPicks} auction players.`;
+  if (mine.length >= RESULT_RULES.auctionMax) return `${team.name} already has the most auction players allowed (${RESULT_RULES.auctionMax}, a squad of ${RESULT_RULES.squadMax}).`;
   const left = RESULT_RULES.auctionPurse - sum(mine.map((s) => s.price));
-  // the team must keep the lowest price for each of the places it still has to fill
-  const keep = (RESULT_RULES.auctionPicks - mine.length - 1) * RESULT_RULES.basePrice;
+  // the team must keep the lowest price for each of the places it still has to fill to reach the smallest squad (the extra places are optional)
+  const keep = Math.max(0, RESULT_RULES.auctionPicks - mine.length - 1) * RESULT_RULES.basePrice;
   const most = left - keep;
   if (price > most) return `${team.name} can pay at most ${most.toLocaleString('en-US')} credits for this player (${left.toLocaleString('en-US')} left, keeping ${RESULT_RULES.basePrice} for each place still to fill).`;
   return null;
@@ -52,7 +54,7 @@ export function saleProblem({ team, sales, player, price, placed, pool }) {
 /** The figures of one team from its sales (pending ones are counted as spent, so the host cannot overspend while waiting). */
 export function teamFigures(sales) {
   const spent = sum(sales.map((s) => s.price));
-  return { picks: sales.length, spent, left: RESULT_RULES.auctionPurse - spent, placesLeft: RESULT_RULES.auctionPicks - sales.length };
+  return { picks: sales.length, spent, left: RESULT_RULES.auctionPurse - spent, placesLeft: Math.max(0, RESULT_RULES.auctionPicks - sales.length), canBuy: RESULT_RULES.auctionMax - sales.length };
 }
 
 /**
