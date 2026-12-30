@@ -19,10 +19,11 @@
 //   Public     : GET    /public/auction/:league/results                                  the approved results only (see publicResults)
 //
 // State: rows `sale-<league>-<board>-<player>` { kind: 'auction-sale' } and `results-<league>` { kind: 'results-config' } in command_auction.
-import { PRE_AUCTION_TOTAL, RESULT_RULES, earnedCredits, saleProblem, teamFigures } from '../../src/data/commandCenter/auctionResults.mjs';
-import { FRANCHISE_LEAGUES, hostOf, leagueOf } from '../../src/data/commandCenter/franchiseLeagues.mjs';
+import { EXTRA_SIGNING, PRE_AUCTION_TOTAL, RESULT_RULES, earnedCredits, extraProblem, saleProblem, teamFigures } from '../../src/data/commandCenter/auctionResults.mjs';
+import { FRANCHISE_LEAGUES, hostOf, leagueOf, registrationState } from '../../src/data/commandCenter/franchiseLeagues.mjs';
 import { teamsOf } from './franchiseTeams.mjs';
 
+export const extraKey = (league, board, player) => `xsign-${league}-${board}-${player}`;
 export const saleKey = (league, board, player) => `sale-${league}-${board}-${player}`;
 const configKey = (league) => `results-${league}`;
 const clean = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -36,6 +37,7 @@ export function resultsState(rows, league, BOARDS) {
   const cfg = rows.find((r) => r.key === configKey(league))?.data ?? {};
   const sales = rows.filter((r) => r.kind === 'auction-sale' && r.data.league === league).map((r) => ({ ...r.data, _key: r.key }));
   const directs = rows.filter((r) => r.kind === 'direct-signing' && r.data.league === league && r.data.status === 'accepted').map((r) => r.data);
+  const extras = rows.filter((r) => r.kind === 'extra-signing' && r.data.league === league).map((r) => r.data);
   const unsold = new Set(rows.filter((r) => r.kind === 'auction-unsold' && r.data.league === league).map((r) => `${r.data.playerBoard}/${r.data.playerKey}`));
   const pool = [];
   for (const r of rows) {
@@ -46,6 +48,7 @@ export function resultsState(rows, league, BOARDS) {
   const placed = new Set();
   for (const t of teams) for (const k of [t.captain, t.marquee]) if (k) placed.add(`${host.board}/${k}`);
   for (const r of rows) if (r.kind === 'direct-signing' && r.data.league === league && (r.data.status === 'pending' || r.data.status === 'accepted')) placed.add(`${r.data.playerBoard}/${r.data.playerKey}`);
+  for (const x of extras) placed.add(`${x.playerBoard}/${x.playerKey}`);
   const poolIds = new Set(pool.map((p) => `${p.board}/${p.key}`));
   // the host board's own players register like any board, but the Captain and the Marquee Player are already placed
   const teamView = teams.map((t) => {
@@ -63,7 +66,7 @@ export function resultsState(rows, league, BOARDS) {
     if (!direct) missing.push('Direct Signing');
     if (!t.marquee) missing.push('Marquee Player');
     if (approved.length < RESULT_RULES.auctionPicks) missing.push(`${RESULT_RULES.auctionPicks - approved.length} auction player${RESULT_RULES.auctionPicks - approved.length === 1 ? '' : 's'}`);
-    return { slot: t.slot, name: t.name, logo: t.logo, pre, sales: mine, approved, figures: teamFigures(mine), approvedFigures: teamFigures(approved), missing, complete: missing.length === 0 };
+    return { slot: t.slot, name: t.name, logo: t.logo, pre, extras: extras.filter((x) => x.slot === t.slot), sales: mine, approved, figures: teamFigures(mine), approvedFigures: teamFigures(approved), missing, complete: missing.length === 0 };
   });
   // the IOCF 2.0 credits: the pre-auction signings once the administrator confirmed them, and every approved sale
   // (a Direct Signing pays the player's board as soon as that board accepts; the Captain and the Marquee Player when the administrator confirms them)
@@ -76,12 +79,13 @@ export function resultsState(rows, league, BOARDS) {
       if (p.category === 'direct' || cfg.preConfirmedAt) lines.push(line);
       else waiting.push({ ...line, why: 'waiting for the administrator to confirm' });
     }
+    for (const x of t.extras) lines.push({ ...base, board: x.playerBoard, boardName: nameOf(x.playerBoard), amount: EXTRA_SIGNING.credits, what: 'Extra Direct Signing', team: t.name, player: x.playerName });
     for (const s of t.approved) lines.push({ ...base, board: s.playerBoard, boardName: nameOf(s.playerBoard), amount: s.price, what: 'Auction', team: t.name, player: s.playerName });
     for (const s of t.sales.filter((x) => x.status === 'pending')) waiting.push({ ...base, board: s.playerBoard, boardName: nameOf(s.playerBoard), amount: s.price, what: 'Auction', team: t.name, player: s.playerName, why: 'waiting for approval' });
   }
   // charges to a board's 2.0 credits: the league package, taken from the host board's locked-in credits
   const charges = cfg.packageApprovedAt ? [{ ...base, board: host.board, boardName: nameOf(host.board), amount: -RESULT_RULES.packageDeduction, what: 'League package', from: 'locked-in credits' }] : [];
-  return { charges, waiting, unsold, complete: Boolean(cfg.completedAt), host, teams, teamView, sales, pool, placed, poolIds, cfg, earned: earnedCredits(lines).map((e) => ({ ...e, boardName: nameOf(e.board) })), nameOf };
+  return { extras, charges, waiting, unsold, complete: Boolean(cfg.completedAt), host, teams, teamView, sales, pool, placed, poolIds, cfg, earned: earnedCredits(lines).map((e) => ({ ...e, boardName: nameOf(e.board) })), nameOf };
 }
 
 const saleOut = (s, nameOf) => ({ playerKey: s.playerKey, playerBoard: s.playerBoard, playerBoardName: nameOf(s.playerBoard), playerName: s.playerName, price: s.price, status: s.status, reason: s.reason ?? null, enteredBy: s.enteredBy, enteredAt: s.enteredAt, decidedBy: s.decidedBy ?? null, decidedAt: s.decidedAt ?? null });
@@ -97,7 +101,7 @@ export function publicResults(rows, league, BOARDS) {
     rules: { ...RESULT_RULES, preAuctionTotal: PRE_AUCTION_TOTAL },
     teams: st.teamView.map((t) => ({
       slot: t.slot, name: t.name, logo: t.logo, complete: t.complete,
-      squad: [...t.pre.map((p) => ({ how: p.label, player: p.player, boardName: p.boardName, price: p.credits })), ...t.approved.map((s) => ({ how: 'Auction', player: s.playerName, boardName: st.nameOf(s.playerBoard), price: s.price }))],
+      squad: [...t.pre.map((p) => ({ how: p.label, player: p.player, boardName: p.boardName, price: p.credits })), ...t.extras.map((x) => ({ how: 'Extra Direct Signing', player: x.playerName, boardName: st.nameOf(x.playerBoard), price: EXTRA_SIGNING.credits })), ...t.approved.map((s) => ({ how: 'Auction', player: s.playerName, boardName: st.nameOf(s.playerBoard), price: s.price }))],
       picks: t.approvedFigures.picks, spent: t.approvedFigures.spent, left: t.approvedFigures.left,
     })),
     recent: approved.slice(0, 8).map(out),
@@ -153,6 +157,7 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
         charges: st.charges,
         package: { approved: Boolean(st.cfg.packageApprovedAt), at: st.cfg.packageApprovedAt ?? null, board: st.host.board, boardName: st.nameOf(st.host.board), amount: RESULT_RULES.packageDeduction },
         teams: st.teamView.map((t) => ({ slot: t.slot, name: t.name, pre: t.pre, figures: t.figures, complete: t.complete, missing: t.missing })),
+        extras: st.extras.map((x) => ({ slot: x.slot, teamName: x.teamName, playerKey: x.playerKey, playerBoard: x.playerBoard, playerBoardName: st.nameOf(x.playerBoard), playerName: x.playerName, credits: EXTRA_SIGNING.credits, enteredBy: x.enteredBy, enteredAt: x.enteredAt })),
         sales: st.sales.map((s) => ({ ...saleOut(s, st.nameOf), slot: s.slot, teamName: s.teamName })).sort((x, y) => (y.enteredAt ?? 0) - (x.enteredAt ?? 0)),
         earned: st.earned.map((x) => ({ board: x.board, boardName: x.boardName, amount: x.amount, lines: x.lines })),
       });
@@ -187,6 +192,13 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
       await store.auctionPut({ key: configKey(c), kind: 'results-config', data: { ...st.cfg, completedAt: complete ? t : null, completedBy: complete ? who.username : null }, updated_at: t, updated_by: who.username });
       await audit('auction_results_completed', who, c, req, { complete, forced: Boolean(complete && open.length) });
       return json(200, { ok: true, complete });
+    }
+    if (e === 'extra' && f && g && !h && method === 'DELETE') {
+      const row = rows.find((r) => r.key === extraKey(c, f, g));
+      if (!row) return fail(404, 'not_found', 'Extra signing not found.');
+      await store.auctionDelete(row.key);
+      await audit('extra_signing_removed', who, row.key, req, { league: c, team: row.data.teamName, player: row.data.playerName });
+      return json(200, { ok: true });
     }
     if (e && f && g === 'price' && method === 'PUT') {
       const row = rows.find((r) => r.key === saleKey(c, e, f));
@@ -255,15 +267,43 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
     const sold = new Set(st.sales.filter(live).map((s) => `${s.playerBoard}/${s.playerKey}`));
     return {
       league: { id: d, name: leagueOf(d).name }, locked, complete: st.complete, preConfirmed: Boolean(st.cfg.preConfirmedAt), rules: { ...RESULT_RULES, preAuctionTotal: PRE_AUCTION_TOTAL },
-      teams: st.teamView.map((t) => ({ slot: t.slot, name: t.name, logo: t.logo, pre: t.pre, figures: t.figures, complete: t.complete, missing: t.missing, sales: t.sales.map((s) => saleOut(s, st.nameOf)) })),
+      teams: st.teamView.map((t) => ({ slot: t.slot, name: t.name, logo: t.logo, pre: t.pre, figures: t.figures, complete: t.complete, missing: t.missing, sales: t.sales.map((s) => saleOut(s, st.nameOf)), extras: t.extras.map((x) => ({ playerKey: x.playerKey, playerBoard: x.playerBoard, playerBoardName: st.nameOf(x.playerBoard), playerName: x.playerName, credits: EXTRA_SIGNING.credits })) })),
       rejected: st.sales.filter((s) => s.status === 'rejected').map((s) => ({ ...saleOut(s, st.nameOf), slot: s.slot, teamName: s.teamName })),
       players: st.pool.filter((p) => !sold.has(`${p.board}/${p.key}`) && !st.placed.has(`${p.board}/${p.key}`)).map((p) => ({ key: p.key, name: p.name, board: p.board, boardName: p.boardName, unsold: p.unsold })).sort((x, y) => x.name.localeCompare(y.name)),
       registered: st.pool.length,
+      extra: d === EXTRA_SIGNING.league ? { perTeam: EXTRA_SIGNING.perTeam, credits: EXTRA_SIGNING.credits, open: registrationState(now()) === 'closed' || who.role === 'admin', notice: registrationState(now()) === 'closed' ? null : `Opens when player registration is completed (after ${'31 December 2026'}).` } : null,
     };
   };
   if (!f && method === 'GET') return json(200, view());
 
   const t = now();
+  // Major League Cricket 2027: two more direct signings per team once registration is completed (5,000 credits each to the player's board)
+  if (f === 'extra' && g && !h && method === 'POST') {
+    if (locked && who.role !== 'admin') return fail(403, 'locked', 'The results are locked.');
+    if (d !== EXTRA_SIGNING.league) return fail(400, 'invalid', 'Extra direct signings are only for Major League Cricket 2027.');
+    if (who.role !== 'admin' && registrationState(t) !== 'closed') return fail(403, 'not_open', 'Extra direct signings open when player registration is completed (after 31 December 2026).');
+    const team = st.teams.find((x) => x.slot === Number(g));
+    if (!team) return fail(404, 'not_found', 'Choose one of the teams you filled in.');
+    const pb = String(req.body?.board ?? '');
+    const pk = String(req.body?.player ?? '');
+    const player = st.pool.find((p) => p.board === pb && p.key === pk);
+    const mineSold = st.sales.filter((s) => s.slot === team.slot && live(s)).length;
+    const takenSales = new Set(st.sales.filter(live).map((s) => `${s.playerBoard}/${s.playerKey}`));
+    const problem = extraProblem({ league: d, team, extras: st.extras.filter((x) => x.slot === team.slot).length, sold: mineSold, player: player ? { key: pk, board: pb } : undefined, placed: st.placed, pool: st.poolIds, taken: takenSales });
+    if (problem) return fail(400, 'invalid', problem);
+    const key = extraKey(d, pb, pk);
+    await store.auctionPut({ key, kind: 'extra-signing', data: { league: d, slot: team.slot, teamName: team.name, playerBoard: pb, playerKey: pk, playerName: player.name, credits: EXTRA_SIGNING.credits, enteredAt: t, enteredBy: who.username }, updated_at: t, updated_by: who.username });
+    await audit('extra_signing_entered', who, key, req, { league: d, team: team.name, player: player.name, credits: EXTRA_SIGNING.credits });
+    return json(201, { ok: true });
+  }
+  if (f === 'extra' && g && h && method === 'DELETE') {
+    if (locked && who.role !== 'admin') return fail(403, 'locked', 'The results are locked.');
+    const row = rows.find((r) => r.key === extraKey(d, g, h));
+    if (!row) return fail(404, 'not_found', 'Extra signing not found.');
+    await store.auctionDelete(row.key);
+    await audit('extra_signing_removed', who, row.key, req, { league: d, team: row.data.teamName, player: row.data.playerName });
+    return json(200, { ok: true });
+  }
   if (f === 'unsold' && !g && method === 'POST') {
     if (locked && who.role !== 'admin') return fail(403, 'locked', 'The results are locked.');
     const pb = String(req.body?.board ?? '');
@@ -291,6 +331,8 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
     const live2 = st.sales.filter(live).map((s) => ({ slot: s.slot, playerKey: s.playerKey, playerBoard: s.playerBoard, price: s.price, status: s.status }));
     const problem = saleProblem({ team, sales: live2, player: player ? { key: pk, board: pb } : undefined, price, placed: st.placed, pool: st.poolIds });
     if (problem) return fail(400, 'invalid', problem);
+    const nExtra = st.extras.filter((x) => x.slot === slot).length;
+    if (nExtra && live2.filter((s) => s.slot === slot).length + nExtra >= RESULT_RULES.auctionMax) return fail(400, 'invalid', `${team.name} has ${nExtra} extra direct signing${nExtra === 1 ? '' : 's'}, so it can buy ${RESULT_RULES.auctionMax - nExtra} auction players at most (a squad of ${RESULT_RULES.squadMax}).`);
     const key = saleKey(d, pb, pk);
     const old = rows.find((r) => r.key === key);
     const history = [...(old?.data.history ?? []), ...(old ? [{ team: old.data.teamName, price: old.data.price, status: old.data.status, reason: old.data.reason ?? null, at: old.data.decidedAt ?? old.data.enteredAt }] : [])];

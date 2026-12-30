@@ -330,9 +330,11 @@ export type ResultRules = { squadSize: number; squadMax: number; auctionPicks: n
 export type ResultSale = { playerKey: string; playerBoard: string; playerBoardName: string; playerName: string; price: number; status: 'pending' | 'approved' | 'rejected'; reason: string | null; enteredBy: string; enteredAt: number; decidedBy: string | null; decidedAt: number | null };
 export type ResultPre = { category: string; label: string; player: string | null; board: string; boardName: string; credits: number };
 export type ResultFigures = { picks: number; spent: number; left: number; placesLeft: number; canBuy: number };
+export type ResultExtra = { playerKey: string; playerBoard: string; playerBoardName: string; playerName: string; credits: number };
 export type ResultsHostView = {
   league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; registered: number;
-  teams: { slot: number; name: string; logo: string | null; pre: ResultPre[]; figures: ResultFigures; complete: boolean; missing: string[]; sales: ResultSale[] }[];
+  teams: { slot: number; name: string; logo: string | null; pre: ResultPre[]; figures: ResultFigures; complete: boolean; missing: string[]; sales: ResultSale[]; extras: ResultExtra[] }[];
+  extra: { perTeam: number; credits: number; open: boolean; notice: string | null } | null;
   rejected: (ResultSale & { slot: number; teamName: string })[];
   players: { key: string; name: string; board: string; boardName: string; unsold: boolean }[];
 };
@@ -341,6 +343,7 @@ export type ResultsAdminView = {
   league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; unsold: number; charges: ResultLine[]; package: { approved: boolean; at: number | null; board: string; boardName: string; amount: number };
   teams: { slot: number; name: string; pre: ResultPre[]; figures: ResultFigures; complete: boolean; missing: string[] }[];
   sales: (ResultSale & { slot: number; teamName: string })[];
+  extras?: (ResultExtra & { slot: number; teamName: string; enteredBy: string; enteredAt: number })[];
   earned: { board: string; boardName: string; amount: number; lines: ResultLine[] }[];
 };
 export type ResultsEarned = { lines: ResultLine[]; waiting: ResultLine[]; charges: ResultLine[]; total: number; waitingTotal: number; chargesTotal: number };
@@ -554,6 +557,9 @@ export const api = {
   registeredView: (slug: string, league: string) => request<RegisteredView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/registered`),
   resultsView: (slug: string, league: string) => request<ResultsHostView>('GET', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results`),
   resultsSell: (slug: string, league: string, slot: number, board: string, player: string, price: number) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/${slot}`, { board, player, price }),
+  extraAdd: (slot: string, league: string, team: number, board: string, player: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slot)}/franchise/${league}/results/extra/${team}`, { board, player }),
+  extraRemove: (slot: string, league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slot)}/franchise/${league}/results/extra/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
+  adminExtraRemove: (league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/results/extra/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
   resultsWithdraw: (slug: string, league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
   adminResults: (league: string) => request<ResultsAdminView>('GET', `/admin/franchise/${league}/results`),
   adminResultDecide: (league: string, board: string, player: string, action: 'approve' | 'reject', reason?: string) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}/${action}`, { reason }),

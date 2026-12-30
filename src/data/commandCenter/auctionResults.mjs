@@ -18,6 +18,10 @@ export const RESULT_RULES = {
   // taken from the host board's IOCF 1.0 credits when the administrator approves the league's package (those credits are the ones that become locked-in credits in 2.0)
   packageDeduction: 100000,
 };
+// Major League Cricket 2027 only: once player registration is completed each team may sign TWO more players directly from the registered players
+// (any board). Each signing pays the player's board 5,000 (IOCF 2.0 credits). They are extra to the 12 auction players, count in the squad (at most 18),
+// need no board's answer and do not touch the auction purse.
+export const EXTRA_SIGNING = { league: 'mlc-2027', perTeam: 2, credits: 5000 };
 export const PRE_AUCTION_TOTAL = RESULT_RULES.preAuction.captain + RESULT_RULES.preAuction.direct + RESULT_RULES.preAuction.marquee; // 27,000
 export const SALE_STATUSES = ['pending', 'approved', 'rejected'];
 
@@ -48,6 +52,23 @@ export function saleProblem({ team, sales, player, price, placed, pool }) {
   const keep = Math.max(0, RESULT_RULES.auctionPicks - mine.length - 1) * RESULT_RULES.basePrice;
   const most = left - keep;
   if (price > most) return `${team.name} can pay at most ${most.toLocaleString('en-US')} credits for this player (${left.toLocaleString('en-US')} left, keeping ${RESULT_RULES.basePrice} for each place still to fill).`;
+  return null;
+}
+
+/**
+ * Why an extra direct signing cannot be entered (or null).
+ *   extras : the team's extra signings so far; sold : the team's live auction sales (pending or approved); placed/pool as for saleProblem.
+ */
+export function extraProblem({ league, team, extras, sold, player, placed, pool, taken }) {
+  if (league !== EXTRA_SIGNING.league) return 'Extra direct signings are only for Major League Cricket 2027.';
+  if (!team) return 'Choose the team.';
+  if (!player) return 'Choose a registered player.';
+  const id = `${player.board}/${player.key}`;
+  if (!pool.has(id)) return 'This player is not in the registered players of this league.';
+  if (placed.has(id)) return 'This player is already signed or sold to a team.';
+  if (taken.has(id)) return 'This player is already sold (or waiting for the administrator).';
+  if (extras >= EXTRA_SIGNING.perTeam) return `${team.name} already has its ${EXTRA_SIGNING.perTeam} extra direct signings.`;
+  if (sold + extras >= RESULT_RULES.auctionMax) return `${team.name} would have more than ${RESULT_RULES.squadMax} players.`;
   return null;
 }
 
