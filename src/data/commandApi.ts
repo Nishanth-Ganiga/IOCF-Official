@@ -340,7 +340,7 @@ export type ResultsHostView = {
 };
 export type ResultLine = { league: string; leagueName: string; board: string; boardName: string; amount: number; what: string; team: string; player: string | null; why?: string; from?: string };
 export type ResultsAdminView = {
-  league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; unsold: number; charges: ResultLine[]; package: { approved: boolean; at: number | null; board: string; boardName: string; amount: number };
+  league: { id: string; name: string }; locked: boolean; complete: boolean; preConfirmed: boolean; rules: ResultRules; unsold: number; auctionDate: string | null; charges: ResultLine[]; package: { approved: boolean; at: number | null; board: string; boardName: string; amount: number };
   teams: { slot: number; name: string; pre: ResultPre[]; figures: ResultFigures; complete: boolean; missing: string[] }[];
   sales: (ResultSale & { slot: number; teamName: string })[];
   extras?: (ResultExtra & { slot: number; teamName: string; enteredBy: string; enteredAt: number })[];
@@ -559,6 +559,7 @@ export const api = {
   resultsSell: (slug: string, league: string, slot: number, board: string, player: string, price: number) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/${slot}`, { board, player, price }),
   extraAdd: (slot: string, league: string, team: number, board: string, player: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slot)}/franchise/${league}/results/extra/${team}`, { board, player }),
   extraRemove: (slot: string, league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slot)}/franchise/${league}/results/extra/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
+  adminAuctionDate: (league: string, date: string | null) => request<{ ok: true }>('POST', `/admin/franchise/${league}/results/auctiondate`, { date }),
   adminExtraRemove: (league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/admin/franchise/${league}/results/extra/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
   resultsWithdraw: (slug: string, league: string, board: string, player: string) => request<{ ok: true }>('DELETE', `/boards/${encodeURIComponent(slug)}/franchise/${league}/results/${encodeURIComponent(board)}/${encodeURIComponent(player)}`),
   adminResults: (league: string) => request<ResultsAdminView>('GET', `/admin/franchise/${league}/results`),

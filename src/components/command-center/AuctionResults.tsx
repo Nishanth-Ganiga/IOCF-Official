@@ -214,6 +214,21 @@ function ExtraSignings({ theme, league, view, team, reload, onFlash }: { theme: 
   );
 }
 
+/** Administrator: the auction date. The extra direct signings (MLC) end the day before it. */
+function AuctionDateField({ league, current, busy, act }: { league: string; current: string | null; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => Promise<void> }) {
+  const [date, setDate] = useState(current ?? '');
+  return (
+    <div className="mb-4 rounded-xl border border-white/10 bg-black/40 p-4">
+      <p className="text-[11px] font-semibold tracking-[0.18em] text-smoke">AUCTION DATE · the extra direct signings end the day before it</p>
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Auction date" className={`${field} max-w-[14rem]`} />
+        <button type="button" disabled={busy || date === (current ?? '')} onClick={() => void act(() => api.adminAuctionDate(league, date || null), date ? `The auction date is ${date}. Extra direct signings end the day before.` : 'The auction date was cleared: extra direct signings stay open.')} className={btnGhost}>SAVE DATE</button>
+        <span className="text-xs text-mist">{current ? `Set: ${current}` : 'Not set: the signings stay open until you set it.'}</span>
+      </div>
+    </div>
+  );
+}
+
 /** Administrator: every sale of a host league to approve, the 2.0 credits each board earns, and the controls to lock the results and confirm the pre-auction signings. */
 export function AdminResults({ league, leagueName }: { league: string; leagueName: string }) {
   const [view, setView] = useState<ResultsAdminView | null>(null);
@@ -277,6 +292,7 @@ export function AdminResults({ league, leagueName }: { league: string; leagueNam
         <button type="button" disabled={busy} onClick={() => void act(() => api.adminResultsLock(league, !view.locked), view.locked ? 'The host board can enter sales again.' : 'The results are locked for the host board.')} className={btnGhost}>{view.locked ? 'UNLOCK THE RESULTS' : 'LOCK THE RESULTS'}</button>
       </div>
 
+      {league === 'mlc-2027' && <AuctionDateField league={league} current={view.auctionDate} busy={busy} act={act} />}
       {(view.extras?.length ?? 0) > 0 && (
         <div className="rounded-xl border border-white/10 bg-black/40 p-4">
           <p className="text-[11px] font-semibold tracking-[0.18em] text-smoke">EXTRA DIRECT SIGNINGS ({view.extras!.length}) · no approval needed, each earns the player&apos;s board 5,000</p>

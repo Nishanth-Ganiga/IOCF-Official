@@ -168,6 +168,7 @@ const ACTIONS = {
   auction_sale_approved: 'Auction sale approved',
   auction_sale_rejected: 'Auction sale rejected',
   auction_sale_removed: 'Auction sale removed',
+  auction_date_set: 'Auction date set',
   extra_signing_entered: 'Extra direct signing entered',
   extra_signing_removed: 'Extra direct signing removed',
   auction_results_locked: 'Auction results locked or unlocked',

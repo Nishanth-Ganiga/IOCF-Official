@@ -22,6 +22,16 @@ export const RESULT_RULES = {
 // (any board). Each signing pays the player's board 5,000 (IOCF 2.0 credits). They are extra to the 12 auction players, count in the squad (at most 18),
 // need no board's answer, and the 5,000 is DEDUCTED from the team's auction purse (70,500).
 export const EXTRA_SIGNING = { league: 'mlc-2027', perTeam: 2, credits: 5000 };
+/**
+ * Whether the extra direct signings are open at time `t`: from the day after player registration closes (1 Jan 2027, India time) until the day before
+ * the auction date the administrator sets (without a date they stay open). Returns { open, state: 'before' | 'open' | 'ended', notice }.
+ */
+export function extraWindow(regState, auctionDate, t) {
+  if (regState !== 'closed') return { open: false, state: 'before', notice: 'Extra direct signings open when player registration is completed (1 January 2027, India time).' };
+  const day = new Date(t + 330 * 60 * 1000).toISOString().slice(0, 10);
+  if (auctionDate && day >= auctionDate) return { open: false, state: 'ended', notice: `Extra direct signings ended before the auction date (${auctionDate}). Only the IOCF administrator can change them now.` };
+  return { open: true, state: 'open', notice: auctionDate ? `Open until the day before the auction (${auctionDate}).` : null };
+}
 export const PRE_AUCTION_TOTAL = RESULT_RULES.preAuction.captain + RESULT_RULES.preAuction.direct + RESULT_RULES.preAuction.marquee; // 27,000
 export const SALE_STATUSES = ['pending', 'approved', 'rejected'];
 

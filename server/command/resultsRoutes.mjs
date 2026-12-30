@@ -19,7 +19,7 @@
 //   Public     : GET    /public/auction/:league/results                                  the approved results only (see publicResults)
 //
 // State: rows `sale-<league>-<board>-<player>` { kind: 'auction-sale' } and `results-<league>` { kind: 'results-config' } in command_auction.
-import { EXTRA_SIGNING, PRE_AUCTION_TOTAL, RESULT_RULES, earnedCredits, extraProblem, saleProblem, teamFigures } from '../../src/data/commandCenter/auctionResults.mjs';
+import { EXTRA_SIGNING, PRE_AUCTION_TOTAL, RESULT_RULES, earnedCredits, extraProblem, extraWindow, saleProblem, teamFigures } from '../../src/data/commandCenter/auctionResults.mjs';
 import { FRANCHISE_LEAGUES, hostOf, leagueOf, registrationState } from '../../src/data/commandCenter/franchiseLeagues.mjs';
 import { teamsOf } from './franchiseTeams.mjs';
 
@@ -154,6 +154,7 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
       return json(200, {
         league: { id: c, name: leagueOf(c).name }, locked: Boolean(st.cfg.locked), complete: st.complete, preConfirmed: Boolean(st.cfg.preConfirmedAt), rules: { ...RESULT_RULES, preAuctionTotal: PRE_AUCTION_TOTAL },
         unsold: st.pool.filter((p) => p.unsold).length,
+        auctionDate: st.cfg.auctionDate ?? null,
         charges: st.charges,
         package: { approved: Boolean(st.cfg.packageApprovedAt), at: st.cfg.packageApprovedAt ?? null, board: st.host.board, boardName: st.nameOf(st.host.board), amount: RESULT_RULES.packageDeduction },
         teams: st.teamView.map((t) => ({ slot: t.slot, name: t.name, pre: t.pre, figures: t.figures, complete: t.complete, missing: t.missing })),
@@ -163,6 +164,14 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
       });
     }
     const t = now();
+    if (e === 'auctiondate' && !f && method === 'POST') {
+      // the auction date: the extra direct signings end the day before it (empty = no end)
+      const date = req.body?.date ? String(req.body.date) : null;
+      if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(400, 'invalid', 'Enter the auction date as YYYY-MM-DD.');
+      await store.auctionPut({ key: configKey(c), kind: 'results-config', data: { ...st.cfg, auctionDate: date }, updated_at: t, updated_by: who.username });
+      await audit('auction_date_set', who, c, req, { date });
+      return json(200, { ok: true, date });
+    }
     if (e === 'lock' && !f && method === 'POST') {
       const locked = Boolean(req.body?.locked);
       await store.auctionPut({ key: configKey(c), kind: 'results-config', data: { ...st.cfg, locked }, updated_at: t, updated_by: who.username });
@@ -271,7 +280,7 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
       rejected: st.sales.filter((s) => s.status === 'rejected').map((s) => ({ ...saleOut(s, st.nameOf), slot: s.slot, teamName: s.teamName })),
       players: st.pool.filter((p) => !sold.has(`${p.board}/${p.key}`) && !st.placed.has(`${p.board}/${p.key}`)).map((p) => ({ key: p.key, name: p.name, board: p.board, boardName: p.boardName, unsold: p.unsold })).sort((x, y) => x.name.localeCompare(y.name)),
       registered: st.pool.length,
-      extra: d === EXTRA_SIGNING.league ? { perTeam: EXTRA_SIGNING.perTeam, credits: EXTRA_SIGNING.credits, open: registrationState(now()) === 'closed' || who.role === 'admin', notice: registrationState(now()) === 'closed' ? null : `Opens when player registration is completed (after ${'31 December 2026'}).` } : null,
+      extra: d === EXTRA_SIGNING.league ? (() => { const w = extraWindow(registrationState(now()), st.cfg.auctionDate, now()); return { perTeam: EXTRA_SIGNING.perTeam, credits: EXTRA_SIGNING.credits, open: w.open || who.role === 'admin', notice: w.notice }; })() : null,
     };
   };
   if (!f && method === 'GET') return json(200, view());
@@ -281,7 +290,8 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
   if (f === 'extra' && g && !h && method === 'POST') {
     if (locked && who.role !== 'admin') return fail(403, 'locked', 'The results are locked.');
     if (d !== EXTRA_SIGNING.league) return fail(400, 'invalid', 'Extra direct signings are only for Major League Cricket 2027.');
-    if (who.role !== 'admin' && registrationState(t) !== 'closed') return fail(403, 'not_open', 'Extra direct signings open when player registration is completed (after 31 December 2026).');
+    const win = extraWindow(registrationState(t), st.cfg.auctionDate, t);
+    if (who.role !== 'admin' && !win.open) return fail(403, 'not_open', win.notice);
     const team = st.teams.find((x) => x.slot === Number(g));
     if (!team) return fail(404, 'not_found', 'Choose one of the teams you filled in.');
     const pb = String(req.body?.board ?? '');
@@ -298,6 +308,7 @@ export async function handleResults({ req, who, store, BOARDS, json, fail, audit
   }
   if (f === 'extra' && g && h && method === 'DELETE') {
     if (locked && who.role !== 'admin') return fail(403, 'locked', 'The results are locked.');
+    if (who.role !== 'admin' && extraWindow(registrationState(t), st.cfg.auctionDate, t).state === 'ended') return fail(403, 'not_open', extraWindow(registrationState(t), st.cfg.auctionDate, t).notice);
     const row = rows.find((r) => r.key === extraKey(d, g, h));
     if (!row) return fail(404, 'not_found', 'Extra signing not found.');
     await store.auctionDelete(row.key);
