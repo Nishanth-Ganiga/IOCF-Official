@@ -4,6 +4,8 @@ import { GOLD, Note, Panel, btn, btnGhost, btnGold, errText, field, stamp, td, t
 
 type Nav = (...parts: string[]) => void;
 
+const credentialsText = (c: { username: string; password: string }) => `IOCF UMPIRE CREDENTIALS\nUsername: ${c.username}\nPassword: ${c.password}`;
+
 /** Administrator: the umpire logins for website scoring. A temporary password is shown once, when an account is created or reset. */
 export default function AdminUmpires({ nav }: { nav: Nav }) {
   const { data, error, reload } = useLoad(() => api.umpireAccounts(), []);
@@ -17,10 +19,22 @@ export default function AdminUmpires({ nav }: { nav: Nav }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [shown, setShown] = useState<{ username: string; password: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    if (!shown) return;
+    try {
+      await navigator.clipboard.writeText(credentialsText(shown));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setMsg({ tone: 'error', text: 'Could not copy automatically. Select the text and copy it.' });
+    }
+  };
 
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     setMsg(null);
+    setCopied(false);
     try {
       await f();
       await reload();
@@ -62,10 +76,14 @@ export default function AdminUmpires({ nav }: { nav: Nav }) {
       {error && <div className="mt-4"><Note tone="error">{error}</Note></div>}
       {msg && <div className="mt-4"><Note tone={msg.tone}>{msg.text}</Note></div>}
       {shown && (
-        <div className="mt-4">
-          <Note tone="ok">
-            Password for <b>{shown.username}</b>: <b className="select-all font-mono text-base">{shown.password}</b> — it is shown only now. Send it to the umpire and ask them to keep it private.
-          </Note>
+        <div className="mt-4 rounded-xl border border-[#2f9e6b]/50 bg-[#2f9e6b]/10 p-4">
+          <p className="text-xs text-mist">The password is shown only now. Copy this message and send it to the umpire.</p>
+          <pre className="mt-2 select-all whitespace-pre-wrap rounded-lg border border-white/10 bg-ink p-3 font-mono text-sm text-bone">{credentialsText(shown)}</pre>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => void copy()} className={btn} style={btnGold}>COPY</button>
+            <button type="button" onClick={() => setShown(null)} className={btnGhost}>HIDE</button>
+            {copied && <span className="text-sm text-[#2f9e6b]">Copied</span>}
+          </div>
         </div>
       )}
       <div className="mt-5 space-y-5">
