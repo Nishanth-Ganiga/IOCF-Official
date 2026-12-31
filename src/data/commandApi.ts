@@ -4,7 +4,7 @@
  * decided by the server — what the screen shows is only ever a reflection of what the server allowed.
  */
 
-export type Role = 'admin' | 'board';
+export type Role = 'admin' | 'board' | 'umpire';
 
 export type CcUser = {
   accountId: string;
@@ -14,7 +14,12 @@ export type CcUser = {
   board: string | null;
   boardName: string | null;
   chairmanName: string | null;
+  /** Umpire accounts only. */
+  umpireName?: string;
 };
+
+export type UmpireAccount = { username: string; name: string; iocfUmpire: string | null; board: string | null; status: 'active' | 'inactive'; createdAt: number | null; lastLoginAt: number | null; mustChange: boolean };
+export type ScoreMatchSummary = { id: string; seriesId: string; seriesName: string; no: number; names: string[]; teams: string[]; format: string; date: string | null; umpire: string | null; status: string; result: string | null; editable: boolean };
 
 export class ApiError extends Error {
   status: number;
@@ -463,6 +468,11 @@ export type SeriesStatsDetail = { key: string; name: string; title: string | nul
 export type TotalsResponse = { series: number; players: StatLine[] };
 
 export const api = {
+  scoreMatches: () => request<{ matches: ScoreMatchSummary[] }>('GET', '/score/matches').then((r) => r.matches),
+  umpireAccounts: () => request<{ umpires: UmpireAccount[] }>('GET', '/admin/score/umpires').then((r) => r.umpires),
+  umpireCreate: (b: { username: string; name: string; board?: string | null; iocfUmpire?: string | null }) => request<{ umpire: UmpireAccount; password: string }>('POST', '/admin/score/umpires', b),
+  umpireReset: (username: string) => request<{ umpire: UmpireAccount; password: string }>('POST', `/admin/score/umpires/${encodeURIComponent(username)}/reset`),
+  umpireStatus: (username: string, status: 'active' | 'inactive') => request<{ umpire: UmpireAccount }>('PATCH', `/admin/score/umpires/${encodeURIComponent(username)}`, { status }),
   me: () => request<{ user: CcUser }>('GET', '/me').then((r) => r.user),
   login: (role: Role, username: string, password: string) => request<{ user: CcUser }>('POST', '/login', { role, username, password }).then((r) => r.user),
   logout: () => request<{ ok: true }>('POST', '/logout'),

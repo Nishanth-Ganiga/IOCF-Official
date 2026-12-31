@@ -4,6 +4,8 @@ import { api, ApiError, type CcUser, type Role } from '../data/commandApi';
 import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import AdminDashboard from './command-center/AdminDashboard';
+import AdminUmpires from './command-center/AdminUmpires';
+import UmpireHome from './command-center/UmpireHome';
 import AdminCredits from './command-center/AdminCredits';
 import AdminIocf2 from './command-center/Iocf2Admin';
 import AdminStadiums from './command-center/AdminStadiums';
@@ -28,6 +30,7 @@ const ROUTE = '#/command-center';
 const ROLES: { id: Role; title: string; blurb: string }[] = [
   { id: 'admin', title: 'Admin Login', blurb: 'Full federation control' },
   { id: 'board', title: 'Board Login', blurb: 'Individual board access' },
+  { id: 'umpire', title: 'Umpire Login', blurb: 'Score your matches' },
 ];
 
 function readRoute() {
@@ -123,18 +126,22 @@ export default function IocfCommandCenter({ profileId, onSwitch }: { profileId: 
         <AdminTrade nav={navigate} tab={parts[1]} />
       ) : parts[0] === 'franchise' ? (
         <AdminFranchise nav={navigate} league={parts[1]} />
+      ) : parts[0] === 'umpires' ? (
+        <AdminUmpires nav={navigate} />
       ) : parts[0] === 'accounts' ? (
         <BoardAccounts focus={parts[1]} nav={navigate} />
       ) : (
         <AdminDashboard user={user} nav={navigate} onSignOut={signOut} />
       );
+  } else if (user.role === 'umpire') {
+    body = <UmpireHome user={user} nav={navigate} parts={parts} />;
   } else {
     // a board account always lands on its own board; a link to another board is passed to the server, which refuses it
     const other = parts[0] === 'board';
     body = <BoardView slug={other ? (parts[1] ?? '') : (user.board ?? '')} moduleId={other ? parts[2] : parts[0]} sub={other ? parts[3] : parts[1]} user={user} nav={navigate} />;
   }
 
-  const showBar = user && !(user.role === 'admin' && parts[0] !== 'accounts' && parts[0] !== 'series' && parts[0] !== 'stadiums' && parts[0] !== 'iocf2' && parts[0] !== 'franchise' && parts[0] !== 'trade' && parts[0] !== 'backups' && parts[0] !== 'charters' && parts[0] !== 'council-preview' && parts[0] !== 'opening-credits' && parts[0] !== 'umpire-preview' && parts[0] !== 'today' && parts[0] !== 'credits' && parts[0] !== 'tournaments' && !(parts[0] === 'board' && parts[1]));
+  const showBar = user && !(user.role === 'admin' && parts[0] !== 'accounts' && parts[0] !== 'umpires' && parts[0] !== 'series' && parts[0] !== 'stadiums' && parts[0] !== 'iocf2' && parts[0] !== 'franchise' && parts[0] !== 'trade' && parts[0] !== 'backups' && parts[0] !== 'charters' && parts[0] !== 'council-preview' && parts[0] !== 'opening-credits' && parts[0] !== 'umpire-preview' && parts[0] !== 'today' && parts[0] !== 'credits' && parts[0] !== 'tournaments' && !(parts[0] === 'board' && parts[1]));
   return (
     <>
       <IocfHeader profileId={profileId} onSwitch={onSwitch} go={go} links={links} searchable={links} />
@@ -232,7 +239,7 @@ function Login({ onDone, notice }: { onDone: (u: CcUser) => void; notice: string
         </div>
 
         <div className="mt-8 rounded-2xl border border-white/10 bg-ink-2 p-5 sm:p-6">
-          <div role="tablist" aria-label="Login type" className="grid grid-cols-2 gap-2">
+          <div role="tablist" aria-label="Login type" className="grid grid-cols-3 gap-2">
             {ROLES.map((r) => (
               <button
                 key={r.id}
