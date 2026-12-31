@@ -56,6 +56,8 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
   const [bowlRaw, setBowlRaw] = useState('');
   const [bowlEvent, setBowlEvent] = useState('');
   const [part, setPart] = useState<Part>({ batsman: '', batRaw: '', event: '' });
+  const [newBowler, setNewBowler] = useState('');
+  const [newBowlRaw, setNewBowlRaw] = useState('');
   const [reviews, setReviews] = useState<Record<string, [number, number]>>({});
   const [review, setReview] = useState<number[] | null>(null);
   const [notes, setNotes] = useState<{ code: string; text: string }[]>([]);
@@ -68,7 +70,7 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
   const save = async () => {
     setBusy(true);
     setErr('');
-    const mine = { batsman: part.batsman, batRaw: part.batRaw, ...(part.event ? { event: part.event } : {}), ...(review ? { reviews } : {}) };
+    const mine = { batsman: part.batsman, batRaw: part.batRaw, ...(part.event ? { event: part.event } : {}), ...(review ? { reviews } : {}), ...(pend ? { bowlRaw: newBowlRaw, ...(newBowler && newBowler !== pend.bowler ? { bowler: newBowler } : {}) } : {}) };
     const body: ScoreOverInput = pend
       ? { ...pend.input, parts: [...pend.input.parts, mine] }
       : { bowler, bowlRaw, ...(bowlEvent ? { bowlEvent: bowlEvent as 'B6' | 'B8' } : {}), parts: [mine] };
@@ -83,6 +85,8 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
       setReview(null);
       setReviews({});
       setPart({ batsman: '', batRaw: '', event: '' });
+      setNewBowlRaw('');
+      setNewBowler('');
       if (!r.needs) {
         setBowlRaw('');
         setBowlEvent('');
@@ -103,7 +107,7 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
     }
     setBusy(false);
   };
-  const ready = (pend || bowler) && part.batsman;
+  const ready = (pend ? newBowlRaw.trim() !== '' || ['T1', 'T2'].includes(part.event) : bowler) && part.batsman;
 
   return (
     <Panel title={`OVER ${info.overNo}${pend ? ` · ${pend.bowler} bowling` : ''}`} accent={GOLD}>
@@ -114,7 +118,18 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
         <div className="mt-3 rounded-lg border border-[#d9534f]/40 bg-[#d9534f]/5 p-3">
           <p className="text-[11px] tracking-[0.14em] text-smoke">SAVED SO FAR IN THIS OVER</p>
           <p className="mt-2 flex flex-wrap items-center gap-1.5">{pend.balls.map(chip)}<span className="ml-2 text-sm text-mist">{pend.balls.filter((b) => b.out).length ? 'Wicket!' : ''} {pend.remaining} ball{pend.remaining === 1 ? '' : 's'} left</span></p>
-          <p className="mt-1 text-xs text-smoke">{pend.parts.join(' → ')}. Enter the next batsman and his digits for the last {pend.remaining} ball{pend.remaining === 1 ? '' : 's'} only.</p>
+          <p className="mt-2 text-lg font-semibold" style={{ color: GOLD }}>Score now: {pend.score.runs}/{pend.score.wickets} <span className="text-sm font-normal text-mist">({oversText(pend.score.balls, per)} ov)</span></p>
+          <p className="mt-1 text-xs text-smoke">{pend.parts.join(' → ')}. The bowler sends new digits and the next batsman sends his digits, for the last {pend.remaining} ball{pend.remaining === 1 ? '' : 's'} only.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs text-smoke">Bowler (change only if someone else bowls the rest)
+              <select className={`${field} mt-1`} value={newBowler || pend.bowler} onChange={(e) => setNewBowler(e.target.value)}>
+                {info.bowlingSquad.map((n) => <option key={n} value={n} disabled={info.injured.includes(n)}>{n}</option>)}
+              </select>
+            </label>
+            <label className="text-xs text-smoke">Bowler's NEW digits for the {pend.remaining} ball{pend.remaining === 1 ? '' : 's'} left
+              <input className={`${field} mt-1 font-mono tracking-[0.3em]`} inputMode="numeric" value={newBowlRaw} onChange={(e) => setNewBowlRaw(e.target.value)} placeholder={`${pend.remaining} digit${pend.remaining === 1 ? '' : 's'}`} />
+            </label>
+          </div>
         </div>
       )}
       {!pend && (

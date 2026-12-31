@@ -170,8 +170,8 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
       if (p?.bowler && clean(p.bowler) !== bowler) {
         if (!bowlNames.has(clean(p.bowler))) return { error: `${clean(p.bowler)} is not in the ${m.names[act.bowling]} squad.` };
         part.bowler = clean(p.bowler);
-        part.bowlRaw = clean(p?.bowlRaw, 40);
       }
+      if (p?.bowlRaw !== undefined) part.bowlRaw = clean(p.bowlRaw, 40); // the bowler's new digits for the balls that are left
       if (p?.reviews && typeof p.reviews === 'object') part.reviews = Object.fromEntries(Object.entries(p.reviews).slice(0, 12).map(([k, v]) => [String(k), [Number(v?.[0]) === 1 ? 1 : 0, Number(v?.[1]) === 1 ? 1 : 0]]));
       parts.push(part);
     }
@@ -275,7 +275,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
       const act = r.error ? null : activeOf(mm, r);
       if (!act) return null;
       const t = scoreOver(act.cfg, act.state, mm.pending);
-      return t.needs === 'batsman' ? { input: mm.pending, bowler: mm.pending.bowler, bowlRaw: mm.pending.bowlRaw, parts: mm.pending.parts.map((p) => p.batsman), balls: t.balls.map((x) => ({ runs: x.runs, out: Boolean(x.out), batsman: x.batsman })), remaining: t.remaining, notes: t.notes ?? [] } : null;
+      return t.needs === 'batsman' ? { input: mm.pending, bowler: mm.pending.bowler, bowlRaw: mm.pending.bowlRaw, parts: mm.pending.parts.map((p) => p.batsman), score: { runs: act.state.runs + t.balls.reduce((n, x) => n + x.runs, 0), wickets: act.state.wickets + t.balls.filter((x) => x.out).length, balls: act.state.balls + t.balls.filter((x) => !x.noBall).length }, balls: t.balls.map((x) => ({ runs: x.runs, out: Boolean(x.out), batsman: x.batsman })), remaining: t.remaining, notes: t.notes ?? [] } : null;
     };
     const nextInfo = (mm) => {
       const r = replay(mm);

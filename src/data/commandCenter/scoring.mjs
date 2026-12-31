@@ -11,7 +11,7 @@
 //     bowlEvent          'B6' edited bowling message / 'B8' deleted: the bowling digits are void, the batsman gets his runs
 //     part.event         'T1' timed out | 'T2' bowler late (6 runs a remaining ball) | 'BA5' edited / 'BA7' deleted batting message (out on the first ball)
 //                        | 'RH' retired hurt (not out)
-//     part.bowler/bowlRaw  a new bowler for the rest of the over (digits for the remaining balls only)
+//     part.bowlRaw / bowler  after a wicket the bowler sends new digits for the balls left (bowler = a replacement, if there is one)
 //     part.reviews       Test: { <ball position>: [bowlerDigit 0|1, batsmanDigit 0|1] } for each excess-zero ball
 //   scoreOver(cfg, innings, over) -> { ok, innings, over, notes } | { error } | { needs: 'batsman', remaining } | { needs: 'review', positions }
 //
@@ -291,8 +291,9 @@ export function scoreOver(cfg, innings, over) {
     for (let pi = 0; pi < parts.length && used < room; pi++) {
       const p = parts[pi];
       const remaining = room - used;
-      if (p.bowler && nameKey(p.bowler) !== bowler) {
-        const nb = nameKey(p.bowler);
+      if (used > 0 && (p.bowlRaw !== undefined || (p.bowler && nameKey(p.bowler) !== bowler))) {
+        // after a wicket the bowler sends NEW digits for the balls that are left (the same bowler or a replacement)
+        const nb = nameKey(p.bowler) || bowlerAt[used];
         if (inn.injured.includes(nb)) return { error: `${nb} is injured and cannot bowl.` };
         const rb = normalizeBowling(p.bowlRaw, remaining, { minZeros: Math.max(0, Math.min(rules.bowlMin - bowlDigits.slice(0, used).filter((x) => x === 0).length, remaining)) });
         notes.push(...rb.notes.map((x) => ({ ...x, who: nb })));

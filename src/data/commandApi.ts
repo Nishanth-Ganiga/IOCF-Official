@@ -37,7 +37,7 @@ export type ScoreMatchView = {
   mom: string | null; momSuggestions: { name: string; team: string; points: number }[]; canUndo: boolean; canRedo: boolean; editable: boolean;
   squads: Record<string, { key: string; name: string }[]>; info: ScoreOverInfo | null; error?: string;
   /** An over with a wicket in it that is not finished: what happened so far, and the input to send again with the next batsman. */
-  pending: { input: ScoreOverInput; bowler: string; bowlRaw: string; parts: string[]; balls: { runs: number; out: boolean; batsman: string }[]; remaining: number; notes: { code: string; text: string }[] } | null;
+  pending: { input: ScoreOverInput; bowler: string; bowlRaw: string; parts: string[]; score: { runs: number; wickets: number; balls: number }; balls: { runs: number; out: boolean; batsman: string }[]; remaining: number; notes: { code: string; text: string }[] } | null;
 };
 export type ScoreOverInput = { bowler: string; bowlRaw: string; bowlEvent?: 'B6' | 'B8'; parts: { batsman: string; batRaw: string; event?: string; bowler?: string; bowlRaw?: string; reviews?: Record<string, [number, number]> }[] };
 export type ScoreOverReply = { match: ScoreMatchView; needs?: 'batsman' | 'review'; remaining?: number | null; positions?: number[] | null; notes?: { code: string; text: string }[] };
