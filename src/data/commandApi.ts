@@ -36,9 +36,11 @@ export type ScoreMatchView = {
   current: { batting: string; bowling: string; inningsNo: number; superOver: boolean; overNo: number; ballsPerOver: number } | null;
   mom: string | null; momSuggestions: { name: string; team: string; points: number }[]; canUndo: boolean; canRedo: boolean; editable: boolean;
   squads: Record<string, { key: string; name: string }[]>; info: ScoreOverInfo | null; error?: string;
+  /** An over with a wicket in it that is not finished: what happened so far, and the input to send again with the next batsman. */
+  pending: { input: ScoreOverInput; bowler: string; bowlRaw: string; parts: string[]; balls: { runs: number; out: boolean; batsman: string }[]; remaining: number; notes: { code: string; text: string }[] } | null;
 };
 export type ScoreOverInput = { bowler: string; bowlRaw: string; bowlEvent?: 'B6' | 'B8'; parts: { batsman: string; batRaw: string; event?: string; bowler?: string; bowlRaw?: string; reviews?: Record<string, [number, number]> }[] };
-export type ScoreOverReply = { match: ScoreMatchView } | { needs: 'batsman' | 'review'; remaining: number | null; positions: number[] | null; notes: { code: string; text: string }[] };
+export type ScoreOverReply = { match: ScoreMatchView; needs?: 'batsman' | 'review'; remaining?: number | null; positions?: number[] | null; notes?: { code: string; text: string }[] };
 export type UmpireOption = { name: string; board: string; boardName: string; hasAccount: boolean };
 export type ScoreMatchSummary = { id: string; seriesId: string; seriesName: string; no: number; names: string[]; teams: string[]; format: string; date: string | null; umpire: string | null; practice?: boolean; status: string; result: string | null; editable: boolean };
 
@@ -493,6 +495,7 @@ export const api = {
   scoreMatch: (id: string) => request<{ match: ScoreMatchView }>('GET', `/score/matches/${encodeURIComponent(id)}`).then((r) => r.match),
   scoreToss: (id: string, winner: number, choice: 'bat' | 'bowl') => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/toss`, { winner, choice }).then((r) => r.match),
   scoreOver: (id: string, body: ScoreOverInput) => request<ScoreOverReply>('POST', `/score/matches/${encodeURIComponent(id)}/over`, body),
+  scoreCancel: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/cancel`).then((r) => r.match),
   scoreUndo: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/undo`).then((r) => r.match),
   scoreRedo: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/redo`).then((r) => r.match),
   scoreMom: (id: string, player: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/mom`, { player }).then((r) => r.match),

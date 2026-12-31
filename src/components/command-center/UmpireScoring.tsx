@@ -45,99 +45,119 @@ function Card({ inn, per }: { inn: ScoreInnings; per: number }) {
   );
 }
 
-function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m: ScoreMatchView) => void }) {
+const chip = (b: { runs: number; out: boolean }, k: number) => (
+  <span key={k} className={`inline-flex h-8 min-w-8 items-center justify-center rounded-md border px-2 text-sm font-semibold ${b.out ? 'border-[#d9534f] bg-[#d9534f]/15 text-[#d9534f]' : 'border-white/20 text-bone'}`}>{b.out ? 'W' : b.runs}</span>
+);
+
+function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m: ScoreMatchView, saved?: string) => void }) {
   const info = m.info!;
+  const pend = m.pending;
   const [bowler, setBowler] = useState('');
   const [bowlRaw, setBowlRaw] = useState('');
   const [bowlEvent, setBowlEvent] = useState('');
-  const [parts, setParts] = useState<Part[]>([{ batsman: '', batRaw: '', event: '' }]);
+  const [part, setPart] = useState<Part>({ batsman: '', batRaw: '', event: '' });
   const [reviews, setReviews] = useState<Record<string, [number, number]>>({});
-  const [need, setNeed] = useState<{ needs: string; remaining: number | null; positions: number[] | null } | null>(null);
+  const [review, setReview] = useState<number[] | null>(null);
   const [notes, setNotes] = useState<{ code: string; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const per = m.cfg.ballsPerOver;
   const limit = m.cfg.maxOversPerBowler ? m.cfg.maxOversPerBowler * per : null;
-  const free = info.battingSquad.filter((n) => !info.out.includes(n) && !info.injured.includes(n));
-  const upd = (i: number, p: Partial<Part>) => setParts((l) => l.map((x, k) => (k === i ? { ...x, ...p } : x)));
+  const free = info.battingSquad.filter((n) => !info.out.includes(n) && !info.injured.includes(n) && !(pend?.parts ?? []).includes(n));
 
-  const submit = async () => {
+  const save = async () => {
     setBusy(true);
     setErr('');
-    const body: ScoreOverInput = { bowler, bowlRaw, parts: parts.map((p, k) => ({ batsman: p.batsman, batRaw: p.batRaw, ...(p.event ? { event: p.event } : {}), ...(k === parts.length - 1 && Object.keys(reviews).length ? { reviews } : {}) })) };
-    if (bowlEvent) body.bowlEvent = bowlEvent as 'B6' | 'B8';
+    const mine = { batsman: part.batsman, batRaw: part.batRaw, ...(part.event ? { event: part.event } : {}), ...(review ? { reviews } : {}) };
+    const body: ScoreOverInput = pend
+      ? { ...pend.input, parts: [...pend.input.parts, mine] }
+      : { bowler, bowlRaw, ...(bowlEvent ? { bowlEvent: bowlEvent as 'B6' | 'B8' } : {}), parts: [mine] };
     try {
       const r = await api.scoreOver(id, body);
-      if ('match' in r) {
-        onDone(r.match);
+      setNotes(r.notes ?? []);
+      if (r.needs === 'review') {
+        setReview(r.positions ?? []);
+        setBusy(false);
+        return;
+      }
+      setReview(null);
+      setReviews({});
+      setPart({ batsman: '', batRaw: '', event: '' });
+      if (!r.needs) {
         setBowlRaw('');
         setBowlEvent('');
-        setParts([{ batsman: '', batRaw: '', event: '' }]);
-        setReviews({});
-        setNeed(null);
-        setNotes([]);
-      } else {
-        setNeed(r);
-        setNotes(r.notes ?? []);
-        if (r.needs === 'batsman') setParts((l) => [...l, { batsman: '', batRaw: '', event: '' }]);
       }
+      onDone(r.match, r.needs ? undefined : 'over');
     } catch (e) {
       setErr(errText(e));
     }
     setBusy(false);
   };
-  const ready = bowler && parts.every((p) => p.batsman);
+  const cancel = async () => {
+    setBusy(true);
+    try {
+      onDone(await api.scoreCancel(id));
+      setBowlRaw('');
+    } catch (e) {
+      setErr(errText(e));
+    }
+    setBusy(false);
+  };
+  const ready = (pend || bowler) && part.batsman;
 
   return (
-    <Panel title={`OVER ${info.overNo}`} accent={GOLD}>
+    <Panel title={`OVER ${info.overNo}${pend ? ` · ${pend.bowler} bowling` : ''}`} accent={GOLD}>
       {info.powerplay && <Note tone="warn"><b>{info.label.toUpperCase()}</b> — {ruleText(info) || 'special zero rules apply'}. The site corrects the digits by itself.</Note>}
       {!info.powerplay && info.zeroCap !== null && <p className="mb-2 text-xs text-smoke">Test: {ruleText(info)}.</p>}
       {info.death && <Note tone="warn">{ruleText(info)}</Note>}
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <label className="text-xs text-smoke">Bowler ({m.current?.bowling})
-          <select className={`${field} mt-1`} value={bowler} onChange={(e) => setBowler(e.target.value)}>
+      {pend && (
+        <div className="mt-3 rounded-lg border border-[#d9534f]/40 bg-[#d9534f]/5 p-3">
+          <p className="text-[11px] tracking-[0.14em] text-smoke">SAVED SO FAR IN THIS OVER</p>
+          <p className="mt-2 flex flex-wrap items-center gap-1.5">{pend.balls.map(chip)}<span className="ml-2 text-sm text-mist">{pend.balls.filter((b) => b.out).length ? 'Wicket!' : ''} {pend.remaining} ball{pend.remaining === 1 ? '' : 's'} left</span></p>
+          <p className="mt-1 text-xs text-smoke">{pend.parts.join(' → ')}. Enter the next batsman and his digits for the last {pend.remaining} ball{pend.remaining === 1 ? '' : 's'} only.</p>
+        </div>
+      )}
+      {!pend && (
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <label className="text-xs text-smoke">Bowler ({m.current?.bowling})
+            <select className={`${field} mt-1`} value={bowler} onChange={(e) => setBowler(e.target.value)}>
+              <option value="">Choose…</option>
+              {info.bowlingSquad.map((n) => {
+                const used = info.bowlerBalls[n] ?? 0;
+                const no = info.injured.includes(n) || (limit !== null && used + per > limit) || n === info.lastBowler;
+                return <option key={n} value={n} disabled={no}>{n}{used ? ` (${oversText(used, per)} ov)` : ''}{n === info.lastBowler ? ' · bowled the last over' : ''}</option>;
+              })}
+            </select>
+          </label>
+          <label className="text-xs text-smoke">Bowling message (the digits received)
+            <input className={`${field} mt-1 font-mono tracking-[0.3em]`} inputMode="numeric" value={bowlRaw} onChange={(e) => setBowlRaw(e.target.value)} placeholder="e.g. 123456" disabled={bowlEvent === 'B8'} />
+          </label>
+          <label className="text-xs text-smoke sm:col-span-2">Bowling message problem
+            <select className={`${field} mt-1`} value={bowlEvent} onChange={(e) => setBowlEvent(e.target.value)}>
+              <option value="">None</option>
+              <option value="B6">B6 · edited message (void: batsman gets the runs)</option>
+              <option value="B8">B8 · deleted message (counted as 000000)</option>
+            </select>
+          </label>
+        </div>
+      )}
+      <div className="mt-4 rounded-lg border border-white/10 p-3">
+        <p className="text-[11px] tracking-[0.14em] text-smoke">{pend ? 'NEXT BATSMAN' : 'BATSMAN'} ({m.current?.batting})</p>
+        <div className="mt-2 grid gap-3 sm:grid-cols-3">
+          <select className={field} value={part.batsman} onChange={(e) => setPart({ ...part, batsman: e.target.value })}>
             <option value="">Choose…</option>
-            {info.bowlingSquad.map((n) => {
-              const used = info.bowlerBalls[n] ?? 0;
-              const no = info.injured.includes(n) || (limit !== null && used + per > limit) || n === info.lastBowler;
-              return <option key={n} value={n} disabled={no}>{n}{used ? ` (${oversText(used, per)} ov)` : ''}{n === info.lastBowler ? ' · bowled the last over' : ''}</option>;
-            })}
+            {free.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
-        </label>
-        <label className="text-xs text-smoke">Bowling message (the digits received)
-          <input className={`${field} mt-1 font-mono tracking-[0.3em]`} inputMode="numeric" value={bowlRaw} onChange={(e) => setBowlRaw(e.target.value)} placeholder="e.g. 123456" disabled={bowlEvent === 'B8'} />
-        </label>
-        <label className="text-xs text-smoke sm:col-span-2">Bowling message problem
-          <select className={`${field} mt-1`} value={bowlEvent} onChange={(e) => setBowlEvent(e.target.value)}>
-            <option value="">None</option>
-            <option value="B6">B6 · edited message (void: batsman gets the runs)</option>
-            <option value="B8">B8 · deleted message (counted as 000000)</option>
+          <input className={`${field} font-mono tracking-[0.3em]`} inputMode="numeric" value={part.batRaw} onChange={(e) => setPart({ ...part, batRaw: e.target.value })} placeholder={pend ? `digits for ${pend.remaining} ball${pend.remaining === 1 ? '' : 's'}` : 'batting digits'} disabled={['T1', 'T2', 'BA5', 'BA7', 'RH'].includes(part.event)} />
+          <select className={field} value={part.event} onChange={(e) => setPart({ ...part, event: e.target.value })}>
+            {EVENTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
-        </label>
+        </div>
       </div>
-      <div className="mt-4 space-y-3">
-        {parts.map((p, i) => (
-          <div key={i} className="rounded-lg border border-white/10 p-3">
-            <p className="text-[11px] tracking-[0.14em] text-smoke">{i === 0 ? 'BATSMAN' : `NEXT BATSMAN (after the wicket)`}</p>
-            <div className="mt-2 grid gap-3 sm:grid-cols-3">
-              <select className={field} value={p.batsman} onChange={(e) => upd(i, { batsman: e.target.value })}>
-                <option value="">Choose…</option>
-                {free.map((n) => <option key={n} value={n}>{n}</option>)}
-              </select>
-              <input className={`${field} font-mono tracking-[0.3em]`} inputMode="numeric" value={p.batRaw} onChange={(e) => upd(i, { batRaw: e.target.value })} placeholder="batting digits" disabled={['T1', 'T2', 'BA5', 'BA7', 'RH'].includes(p.event)} />
-              <select className={field} value={p.event} onChange={(e) => upd(i, { event: e.target.value })}>
-                {EVENTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-              </select>
-            </div>
-          </div>
-        ))}
-      </div>
-      {need && (
+      {review && (
         <div className="mt-3">
-          <Note tone="info">
-            {need.needs === 'batsman' ? `A wicket fell with ${need.remaining} ball${need.remaining === 1 ? '' : 's'} of the over left. Choose the next batsman and enter his digits for those balls only.` : 'Some balls need a Review (an extra zero). Enter the digits (0 or 1) the bowler and the batsman sent for each.'}
-          </Note>
-          {need.needs === 'review' && (need.positions ?? []).map((pos) => (
+          <Note tone="info">Some balls need a Review (an extra zero). Enter the digit (0 or 1) the bowler and the batsman sent for each, then save again.</Note>
+          {review.map((pos) => (
             <p key={pos} className="mt-2 flex items-center gap-2 text-xs text-smoke">Ball {pos + 1}: bowler
               <select className={`${field} !w-auto`} value={reviews[String(pos)]?.[0] ?? 0} onChange={(e) => setReviews((r) => ({ ...r, [String(pos)]: [Number(e.target.value), r[String(pos)]?.[1] ?? 0] }))}><option value={0}>0</option><option value={1}>1</option></select>
               batsman
@@ -149,12 +169,20 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
       {notes.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs text-mist">{notes.map((n, i) => <li key={i}>{n.code}: {n.text}</li>)}</ul>}
       {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" disabled={busy || !ready} onClick={() => void submit()} className={btn} style={btnGold}>{need ? 'SCORE THE OVER' : 'SCORE THE OVER'}</button>
-        {parts.length > 1 && <button type="button" onClick={() => { setParts((l) => l.slice(0, -1)); setNeed(null); }} className={btnGhost}>REMOVE LAST BATSMAN</button>}
-        {parts.length === 1 && <button type="button" onClick={() => setParts((l) => [...l, { batsman: '', batRaw: '', event: '' }])} className={btnGhost}>+ A WICKET FELL (ADD NEXT BATSMAN)</button>}
+        <button type="button" disabled={busy || !ready} onClick={() => void save()} className={btn} style={btnGold}>SAVE</button>
+        {pend && <button type="button" disabled={busy} onClick={() => void cancel()} className={btnGhost}>CANCEL THIS OVER</button>}
       </div>
     </Panel>
   );
+}
+
+/** A line about the over just saved: the balls, the runs and any wicket. */
+function lastOver(m: ScoreMatchView): string {
+  const inns = [...m.innings, ...m.superOvers.flat()].filter((i) => i.overs.length);
+  const i = inns[inns.length - 1];
+  const o = i?.overs[i.overs.length - 1];
+  if (!i || !o) return '';
+  return `Over ${o.no} saved (${o.bowler}): ${o.balls.map((b) => (b.out ? 'W' : b.runs)).join(' ')} — ${o.runs} run${o.runs === 1 ? '' : 's'}${o.wickets ? `, ${o.wickets} wicket${o.wickets === 1 ? '' : 's'}` : ''}. ${i.batting} ${i.runs}/${i.wickets}.`;
 }
 
 /** The umpire's scoring page for one match: toss, then over by over; the site works out every ball. */
@@ -162,6 +190,7 @@ export default function UmpireScoring({ id, nav }: { id: string; nav: Nav }) {
   const { data, error, setData, reload } = useLoad(() => api.scoreMatch(id), [id]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [saved, setSaved] = useState('');
   const [tossWinner, setTossWinner] = useState(0);
   const [tossChoice, setTossChoice] = useState<'bat' | 'bowl'>('bat');
   const act = async (f: () => Promise<ScoreMatchView>) => {
@@ -204,8 +233,9 @@ export default function UmpireScoring({ id, nav }: { id: string; nav: Nav }) {
                 <button type="button" disabled={busy} onClick={() => void act(() => api.scoreToss(id, tossWinner, tossChoice))} className={`${btn} mt-4`} style={btnGold}>SAVE THE TOSS</button>
               </Panel>
             )}
+            {saved && <Note tone="ok">{saved}</Note>}
             {all.length > 0 && <Panel title="SCORECARD">{<div className="grid gap-3 lg:grid-cols-2">{all.map((i, k) => <Card key={k} inn={i} per={per} />)}</div>}</Panel>}
-            {m.editable && m.current && m.info && <OverForm key={`${m.current.inningsNo}-${m.current.superOver}-${m.info.overNo}`} m={m} id={id} onDone={setData} />}
+            {m.editable && m.current && m.info && <OverForm key={`${m.current.inningsNo}-${m.current.superOver}-${m.info.overNo}-${m.pending?.parts.length ?? 0}`} m={m} id={id} onDone={(nm, what) => { setData(nm); setSaved(what ? lastOver(nm) : ''); }} />}
             {m.editable && m.toss && (
               <div className="flex flex-wrap gap-3">
                 <button type="button" disabled={busy || !m.canUndo} onClick={() => void act(() => api.scoreUndo(id))} className={btnGhost}>↶ UNDO LAST OVER</button>

@@ -10,7 +10,7 @@ import { generatePassword, hashPassword } from './crypto.mjs';
 import { buildFixtures } from '../../src/data/commandCenter/fixtures.mjs';
 import { FIELD_NAMES } from '../../src/data/commandCenter/scorerCsv.mjs';
 import { smKey } from './seriesMatches.mjs';
-import { cleanHomeRules, mergeTallies, overInfo, rowsOfTallies, statTallies } from '../../src/data/commandCenter/scoring.mjs';
+import { cleanHomeRules, mergeTallies, overInfo, rowsOfTallies, scoreOver, statTallies } from '../../src/data/commandCenter/scoring.mjs';
 import { rosterOf } from './pspRoutes.mjs';
 import { activeOf, formatOf, replay, viewOf } from './scoreMatch.mjs';
 
@@ -268,7 +268,15 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     const m = await readMatch(c);
     if (!m) return fail(404, 'not_found', 'Match not found.');
     if (!canSee(m)) return fail(403, 'forbidden', 'This match is not assigned to you.');
-    const respond = (extra = {}) => json(200, { match: { ...viewOf(m, { digits: true }), editable: canScore(m), squads: m.squads, info: nextInfo(m) }, ...extra });
+    const respond = (extra = {}) => json(200, { match: { ...viewOf(m, { digits: true }), editable: canScore(m), squads: m.squads, info: nextInfo(m), pending: pendingOf(m) }, ...extra });
+    const pendingOf = (mm) => {
+      if (!mm.pending) return null;
+      const r = replay(mm);
+      const act = r.error ? null : activeOf(mm, r);
+      if (!act) return null;
+      const t = scoreOver(act.cfg, act.state, mm.pending);
+      return t.needs === 'batsman' ? { input: mm.pending, bowler: mm.pending.bowler, bowlRaw: mm.pending.bowlRaw, parts: mm.pending.parts.map((p) => p.batsman), balls: t.balls.map((x) => ({ runs: x.runs, out: Boolean(x.out), batsman: x.batsman })), remaining: t.remaining, notes: t.notes ?? [] } : null;
+    };
     const nextInfo = (mm) => {
       const r = replay(mm);
       const act = r.error ? null : activeOf(mm, r);
@@ -279,6 +287,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     if (!canScore(m)) return fail(403, 'forbidden', 'Only the administrator can change this match now.');
     if (['walkover', 'not_played', 'manual'].includes(m.status)) return fail(409, 'closed', 'This match has been closed by the administrator.');
     const write = async (action, detail) => {
+      m.pending = null; // a half-entered over is dropped by anything but the next step of that over
       const r = refresh(m);
       if (r.error) return fail(400, 'invalid', r.error);
       m.updatedBy = who.username;
@@ -307,10 +316,17 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
       if (!act) return fail(409, 'over', 'The match is over.');
       const ci = cleanOver(m, act, req.body);
       if (ci.error) return fail(400, 'invalid', ci.error);
-      const { scoreOver } = await import('../../src/data/commandCenter/scoring.mjs');
       const trial = scoreOver(act.cfg, act.state, ci.input);
       if (trial.error) return fail(400, 'invalid', trial.error);
-      if (trial.needs) return json(200, { needs: trial.needs, remaining: trial.remaining ?? null, positions: trial.positions ?? null, balls: (trial.balls ?? []).map((x) => ({ runs: x.runs, out: Boolean(x.out), batsman: x.batsman })), notes: trial.notes ?? [] });
+      if (trial.needs) {
+        // a wicket mid-over: what happened so far is kept (and shown), and the next batsman is asked for; a Review is asked for on the same form
+        const extra = { needs: trial.needs, remaining: trial.remaining ?? null, positions: trial.positions ?? null, notes: trial.notes ?? [] };
+        if (trial.needs === 'batsman') {
+          m.pending = ci.input;
+          await saveMatch(m);
+        }
+        return respond(extra);
+      }
       m.log = [...(m.log ?? []), { t: 'over', input: ci.input }];
       m.redo = [];
       const out = await write('score_over', { over: trial.over.no });
@@ -330,6 +346,16 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
       m.log = [...(m.log ?? []), { t: 'end' }];
       m.redo = [];
       return write('score_declared', {});
+    }
+    if (d === 'cancel' && method === 'POST') {
+      m.pending = null;
+      await saveMatch(m);
+      return respond();
+    }
+    if (d === 'undo' && method === 'POST' && m.pending) {
+      m.pending = null; // undo of a half-entered over: only that over is dropped
+      await saveMatch(m);
+      return respond();
     }
     if (d === 'undo' && method === 'POST') {
       if (!(m.log ?? []).length) return fail(409, 'empty', 'Nothing to undo.');
