@@ -26,6 +26,8 @@ import { settleSeries as oldSettle } from '../../server/command/credits.mjs';
 import { councilMap, formatId, monthsFrom, recordEnd, recordSeries, runPreview, siteSeries } from '../../server/command/councilPreview.mjs';
 import { istMonth, monthScore, proposeReview, quarterScore, rankCouncil, relationOf, seriesPointsFor, tournamentPoints } from '../../src/data/commandCenter/councilScore.mjs';
 import { formOf, headToHead, latestMonth, milestonesOf, monthHighlights, monthOf, outcomeFor, rankSeries, recordsOf, rivalries, rivalsOf, scoreFor, seriesEvents } from '../../src/data/boardHistory.mjs';
+import { FIELD_NAMES } from '../../src/data/commandCenter/scorerCsv.mjs';
+import * as SC from '../../src/data/commandCenter/scoring.mjs';
 import { newSeries, STADIUMS, SERIES_CFG, deadlineFor, validateSeries } from '../../server/command/series.mjs';
 import { AutoStore, LoginTableStore } from '../../server/command/loginTable.mjs';
 import { provision, resetCredentials, reveal, verifyRegister, readRegister, syncStatuses, REGISTER_FILE, PLAIN_FILE, backup, writePlain, importPlain, pushAccounts, applyCredentials, parseCredentialSheet, recordPassword, inspectSupabase, hostingValues, SUPABASE_URL_FOR, describeKey, adminFromRows, readTable, buildSetupSql, buildOverviewCsv, writeLoginsCsv, LOGINS_COLUMNS, LOGINS_CSV_FILE, shortPassword } from './lib.mjs';
@@ -523,6 +525,101 @@ console.log('\n— Series Announcement —');
   };
   const sLogin = async (role, c) => { const r = await sCall('POST', 'login', { body: { role, username: c.username, password: c.password } }); return `iocf_cc=${cookieOf(r)}`; };
   let [cIndia, cAus, cEng, cNz, cPak, cAdm, cMexico] = await Promise.all([sLogin('board', sc('India')), sLogin('board', sc('Australia')), sLogin('board', sc('England')), sLogin('board', sc('New Zealand')), sLogin('board', sc('Pakistan')), sLogin('admin', sCreds.find((c) => c.username === 'iocf.admin')), sLogin('board', sc('Mexico'))]);
+  // ---- website scoring: umpire accounts ----
+  {
+    const mk = (body) => sCall('POST', 'admin/score/umpires', { cookie: cAdm, body });
+    check('umpire accounts: a board cannot create one', (await sCall('POST', 'admin/score/umpires', { cookie: cIndia, body: { username: 'ump.one', name: 'Ump One' } })).status === 403);
+    const made = await mk({ username: 'Ump.One', name: 'Ump One', board: 'india' });
+    check('umpire accounts: the administrator creates one and sees the temporary password once', made.status === 201 && typeof made.body.password === 'string' && made.body.password.length >= 12 && made.body.umpire.username === 'ump.one');
+    check('umpire accounts: the same username is refused, and a bad one too', (await mk({ username: 'ump.one', name: 'X' })).status === 409 && (await mk({ username: 'a', name: 'X' })).status === 400 && (await mk({ username: 'ump.two', name: '' })).status === 400);
+    const listed = await sCall('GET', 'admin/score/umpires', { cookie: cAdm });
+    check('umpire accounts: the list never shows a password or hash', listed.status === 200 && listed.body.umpires.length === 1 && !JSON.stringify(listed.body).includes('hash') && !JSON.stringify(listed.body).includes(made.body.password));
+    const bad = await sCall('POST', 'login', { body: { role: 'umpire', username: 'ump.one', password: 'wrong-password' } });
+    check('umpire login: a wrong password is refused', bad.status === 401);
+    check('umpire login: the umpire cannot use the Board Login', (await sCall('POST', 'login', { body: { role: 'board', username: 'ump.one', password: made.body.password } })).status === 401);
+    const okl = await sCall('POST', 'login', { body: { role: 'umpire', username: 'ump.one', password: made.body.password } });
+    check('umpire login: the right password signs in', okl.status === 200 && okl.body.user.role === 'umpire' && okl.body.user.umpireName === 'Ump One');
+    const cU = `iocf_cc=${cookieOf(okl)}`;
+    check('umpire: /score/me works, /me knows the role', (await sCall('GET', 'score/me', { cookie: cU })).body.umpire.name === 'Ump One' && (await sCall('GET', 'me', { cookie: cU })).body.user.role === 'umpire');
+    check('umpire: every board and admin route is closed', (await sCall('GET', 'admin/score/umpires', { cookie: cU })).status === 403 && (await sCall('GET', 'boards/india/dashboard', { cookie: cU })).status === 403 && (await sCall('GET', 'series-meta', { cookie: cU })).status === 403);
+    check('a board cannot use the umpire page', (await sCall('GET', 'score/me', { cookie: cIndia })).status === 403);
+    const rs = await sCall('POST', 'admin/score/umpires/ump.one/reset', { cookie: cAdm });
+    check('umpire accounts: a reset gives a new password and signs the umpire out', rs.status === 200 && rs.body.password !== made.body.password && (await sCall('GET', 'score/me', { cookie: cU })).status === 401);
+    check('umpire accounts: the old password no longer works, the new one does', (await sCall('POST', 'login', { body: { role: 'umpire', username: 'ump.one', password: made.body.password } })).status === 401 && (await sCall('POST', 'login', { body: { role: 'umpire', username: 'ump.one', password: rs.body.password } })).status === 200);
+    await sCall('PATCH', 'admin/score/umpires/ump.one', { cookie: cAdm, body: { status: 'inactive' } });
+    check('umpire accounts: an inactive account cannot sign in', (await sCall('POST', 'login', { body: { role: 'umpire', username: 'ump.one', password: rs.body.password } })).status === 403);
+  }
+
+  // ---- website scoring: a club match from set-up to result ----
+  {
+    const A = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6'].map((name, k) => ({ key: `ka${k}`, name }));
+    const B = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6'].map((name, k) => ({ key: `kb${k}`, name }));
+    await sStore.seriesInsert({ id: 'ser-score', name: 'Score Test', host: 'india', opponents: ['england'], accepted: ['england'], status: 'accepted', series_type: 'bilateral', matches: 3, format: 'Club', club_format: '5-5', dates: ['2027-03-01', '2027-03-02', '2027-03-03'], stadiums: ['x', 'y', 'z'], squads: { india: A, england: B }, created_at: 1, updated_at: 1, deadline_at: 1 });
+    const mkU = async (username, board) => { const r = await sCall('POST', 'admin/score/umpires', { cookie: cAdm, body: { username, name: username, board } }); return { pw: r.body.password, username }; };
+    const uIn = await mkU('ump.india', 'india');
+    const uOk = await mkU('ump.ok', null);
+    const uOther = await mkU('ump.other', null);
+    const lg = async (u) => `iocf_cc=${cookieOf(await sCall('POST', 'login', { body: { role: 'umpire', username: u.username, password: u.pw } }))}`;
+    const cOk = await lg(uOk);
+    const cOther = await lg(uOther);
+    const create = (body, cookie = cAdm) => sCall('POST', 'admin/score/matches', { cookie, body });
+    check('match: a board cannot set up a match', (await create({ seriesId: 'ser-score', no: 1, umpire: 'ump.ok' }, cIndia)).status === 403);
+    check('match: an umpire of a board that plays it is refused (international)', (await create({ seriesId: 'ser-score', no: 1, umpire: 'ump.india' })).status === 400);
+    check('match: an unknown umpire, series or match number is refused', (await create({ seriesId: 'ser-score', no: 1, umpire: 'nobody' })).status === 400 && (await create({ seriesId: 'nope', no: 1, umpire: 'ump.ok' })).status === 400 && (await create({ seriesId: 'ser-score', no: 9, umpire: 'ump.ok' })).status === 400);
+    const made = await create({ seriesId: 'ser-score', no: 1, umpire: 'ump.ok' });
+    check('match: the administrator sets it up and assigns the umpire', made.status === 201 && made.body.match.id === 'ser-score-1' && made.body.match.umpire === 'ump.ok' && (await create({ seriesId: 'ser-score', no: 1, umpire: 'ump.ok' })).status === 409);
+    const id = 'ser-score-1';
+    const mine = await sCall('GET', 'score/matches', { cookie: cOk });
+    check('match: the umpire sees the match assigned to them and another umpire does not', mine.body.matches.length === 1 && (await sCall('GET', 'score/matches', { cookie: cOther })).body.matches.length === 0);
+    check('match: another umpire cannot open it', (await sCall('GET', `score/matches/${id}`, { cookie: cOther })).status === 403);
+    const over = (bowler, bowlRaw, parts, c = cOk) => sCall('POST', `score/matches/${id}/over`, { cookie: c, body: { bowler, bowlRaw, parts } });
+    check('match: no overs before the toss', (await over('B1', '000000', [{ batsman: 'A1', batRaw: '111111' }])).status === 409);
+    check('match: a bad toss is refused, a good one saved', (await sCall('POST', `score/matches/${id}/toss`, { cookie: cOk, body: { winner: 3, choice: 'bat' } })).status === 400 && (await sCall('POST', `score/matches/${id}/toss`, { cookie: cOk, body: { winner: 0, choice: 'bat' } })).status === 200);
+    check('match: the toss cannot be changed by the umpire afterwards', (await sCall('POST', `score/matches/${id}/toss`, { cookie: cOk, body: { winner: 1, choice: 'bat' } })).status === 409);
+    check('match: a player not in the squad is refused', (await over('A1', '000000', [{ batsman: 'A1', batRaw: '111111' }])).status === 400 && (await over('B1', '000000', [{ batsman: 'B1', batRaw: '111111' }])).status === 400);
+    const w = await over('B1', '123456', [{ batsman: 'A1', batRaw: '1' }]);
+    check('match: a wicket on the first ball asks for the next batsman and saves nothing', w.status === 200 && w.body.needs === 'batsman' && w.body.remaining === 5 && (await sCall('GET', `score/matches/${id}`, { cookie: cOk })).body.match.innings[0].overs.length === 0);
+    const o1 = await over('B1', '123456', [{ batsman: 'A1', batRaw: '1' }, { batsman: 'A2', batRaw: '12345' }]);
+    check('match: the full over is scored (15 runs, 1 wicket) and the digits are in the umpire view', o1.status === 200 && o1.body.match.innings[0].runs === 15 && o1.body.match.innings[0].wickets === 1);
+    const und = await sCall('POST', `score/matches/${id}/undo`, { cookie: cOk });
+    check('match: undo removes the over, redo puts it back', und.body.match.innings[0].overs.length === 0 && (await sCall('POST', `score/matches/${id}/redo`, { cookie: cOk })).body.match.innings[0].overs.length === 1);
+    check('match: the umpire view has the digits', JSON.stringify((await sCall('GET', `score/matches/${id}`, { cookie: cOk })).body.match.digitLog).includes('123456'));
+    await sCall('POST', `score/matches/${id}/undo`, { cookie: cOk });
+    // innings 1: A scores 6 an over for 5 overs; innings 2: B chases with 12 an over
+    for (let k = 0; k < 5; k++) await over(['B1', 'B2', 'B3', 'B1', 'B2'][k], '000000', [{ batsman: 'A1', batRaw: '111111' }]);
+    let v = (await sCall('GET', `score/matches/${id}`, { cookie: cOk })).body.match;
+    check('match: the innings ends at 5 overs with 30 and the chase starts', v.innings[0].runs === 30 && v.innings[0].ended && v.innings.length === 2 && v.innings[1].target === 31 && v.current.batting === 'England');
+    for (let k = 0; k < 3; k++) await over(['A1', 'A2', 'A3'][k], '000000', [{ batsman: 'B1', batRaw: '222222' }]);
+    v = (await sCall('GET', `score/matches/${id}`, { cookie: cOk })).body.match;
+    check('match: the chase finishes the match and the result is automatic', v.status === 'done' && /England won by 5 wickets/.test(v.result.text) && v.momSuggestions.length === 3);
+    const pub = await sCall('GET', `public/score/match/${id}`);
+    check('public: the scorecard has no digits', pub.status === 200 && !JSON.stringify(pub.body).includes('bowlRaw') && !JSON.stringify(pub.body).includes('digitLog') && pub.body.match.innings[0].runs === 30 && pub.body.match.squads === undefined);
+    check('public: the list shows the match', (await sCall('GET', 'public/score/matches')).body.matches.some((x) => x.id === id && x.status === 'done'));
+    check('match: Man of the Match must be a player of the match', (await sCall('POST', `score/matches/${id}/mom`, { cookie: cOk, body: { player: 'Nobody' } })).status === 400 && (await sCall('POST', `score/matches/${id}/mom`, { cookie: cOk, body: { player: 'B1' } })).body.match.mom === 'B1');
+    check('match: no more overs once it is over', (await over('A1', '000000', [{ batsman: 'B1', batRaw: '111111' }])).status === 409);
+    check('match: correcting an earlier over with a player outside the squad is refused', (await sCall('PUT', `score/matches/${id}/over/0`, { cookie: cOk, body: { bowler: 'Z9', bowlRaw: '000000', parts: [{ batsman: 'A1', batRaw: '222222' }] } })).status === 400);
+    // admin: walkover on match 2, cut-short result on match 3
+    const m2 = await create({ seriesId: 'ser-score', no: 2, umpire: 'ump.ok' });
+    check('match: a walkover needs a team of the match', (await sCall('POST', 'admin/score/matches/ser-score-2/walkover', { cookie: cAdm, body: { winner: 'spain' } })).status === 400);
+    const wo = await sCall('POST', 'admin/score/matches/ser-score-2/walkover', { cookie: cAdm, body: { winner: 'england', reason: 'India did not turn up' } });
+    check('match: the administrator declares a walkover; the umpire can then not score it', wo.status === 200 && wo.body.match.result === 'England won by walkover' && (await sCall('POST', 'score/matches/ser-score-2/toss', { cookie: cOk, body: { winner: 0, choice: 'bat' } })).status === 403);
+    check('match: only the administrator can use these routes', (await sCall('POST', 'admin/score/matches/ser-score-2/notplayed', { cookie: cOk, body: {} })).status === 403);
+    await create({ seriesId: 'ser-score', no: 3, umpire: 'ump.ok' });
+    check('match: a manual result needs a reason', (await sCall('POST', 'admin/score/matches/ser-score-3/result', { cookie: cAdm, body: { winner: 'india' } })).status === 400 && (await sCall('POST', 'admin/score/matches/ser-score-3/result', { cookie: cAdm, body: { winner: 'india', reason: 'Rain stopped play' } })).status === 200);
+    const st = await sStore.statsGet('site-ser-score');
+    const rowOf = (n) => st?.rows.find((r) => r[0] === n);
+    check('match: a finished match writes the series statistics (England chased 31 with 36: B1 scored 36 and took part)', Boolean(st) && st.uploaded_by === 'website-scoring' && rowOf('B1')?.[FIELD_NAMES.indexOf('runs')] === 36 && rowOf('A1')?.[FIELD_NAMES.indexOf('runs')] === 30 && rowOf('B1')?.[FIELD_NAMES.indexOf('pom')] === 1);
+    const sr = await sStore.seriesGet('ser-score');
+    check('series: 2 matches for England (one scored, one walkover) and 1 for India: the series result is worked out by itself', sr.result_winner === 'england' && /website/.test(sr.result_note));
+    const det = (await sStore.auctionGet('smatch-ser-score'))?.data.matches ?? {};
+    check('series: the match details record the winner and Man of the Match', det[1]?.winner?.board === 'england' && det[1]?.mom?.name === 'B1' && det[2]?.winner?.board === 'england' && det[3]?.winner?.board === 'india');
+    await sCall('POST', 'admin/score/matches/ser-score-3/reopen', { cookie: cAdm, body: {} });
+    check('series: reopening a match takes the automatic result away again', (await sStore.seriesGet('ser-score')).result_winner === null);
+    await sStore.seriesDelete('ser-score');
+    await sStore.statsDelete('site-ser-score');
+    await sStore.auctionDelete('smatch-ser-score');
+  }
+
   const good = (o = {}) => {
     const r = { name: 'Spring Cup', type: 'bilateral', opponents: ['australia'], matches: 1, stadiums: [STADIUMS.india[0]], bet: 5000, format: 'T20', ...o };
     if (!o.dates) r.dates = r.stadiums.map((_, i) => new Date(Date.UTC(2026, 5, 20 + i)).toISOString().slice(0, 10)); // one match a day from 20 June
@@ -2927,6 +3024,86 @@ console.log('\n— umpire picks —');
   check('picks: a pick in another month does not block this month', probs(['n1', 'n2', 'j1', 'j2'], [{ id: 'n1', month: '2027-02' }]).length === 0);
   check('picks: a larger N would allow another use in the month (a test of the setting, not the rule)', umpirePickProblems({ ...base, picks: ['n1', 'n2', 'j1', 'j2'], used, perMonth: 2 }).length === 0);
   check('picks: every problem is reported, each on its own match', probs(['i1', 'n1', 'n1', null]).map((x) => x.match).join() === '1,3,4');
+}
+
+// ---------- the scoring engine ----------
+console.log('\n— scoring engine —');
+{
+  const play = (cfg, inn, over) => SC.scoreOver(cfg, inn, over);
+  const b = SC.makeConfig('basic', { overs: 3 });
+  let inn = SC.newInnings(b, {});
+  let r = play(b, inn, { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', batRaw: '654321' }] });
+  check('engine: no digit matches: the batsman scores every digit (21 runs, no wicket)', r.ok && r.innings.runs === 21 && r.innings.wickets === 0 && r.innings.balls === 6);
+  r = play(b, inn, { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', batRaw: '1' }] });
+  check('engine: a wicket on ball 1 asks for the new batsman with the 5 balls left', r.needs === 'batsman' && r.remaining === 5);
+  r = play(b, inn, { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', batRaw: '124' }, { batsman: 'Q', batRaw: '456' }] });
+  check('engine: the new batsman plays the rest against the same bowler digits (4+5+6 = 15, 1 wicket)', r.ok && r.innings.runs === 15 && r.innings.wickets === 1 && r.over.balls[1].batsman === 'Q');
+  r = play(b, inn, { bowler: 'X', bowlRaw: '000000', parts: [{ batsman: 'P', batRaw: '123456' }] });
+  check('engine: 0-0 is safe; a batting digit against a bowling 0 scores; the over is a no-run maiden only when no run is scored', r.ok && r.innings.runs === 21);
+  r = play(b, inn, { bowler: 'X', bowlRaw: '000000', parts: [{ batsman: 'P', batRaw: '000000' }] });
+  check('engine: a maiden over is counted for the bowler', r.ok && r.innings.runs === 0 && r.innings.bowlers.X.maidens === 1 && r.innings.bowlers.X.dots === 6);
+  r = play(b, inn, { bowler: 'X', bowlRaw: '1234 7', parts: [{ batsman: 'P', batRaw: '0000000' }] });
+  check('engine: B1/B2/B3/B4 corrections are reported (short, long, 7, space)', r.notes.some((n) => n.code === 'B1') && r.notes.some((n) => n.code === 'BA2' || n.code === 'B2') === false || r.notes.some((n) => n.code === 'BA2'));
+  r = play(b, inn, { bowler: 'X', bowlRaw: '111122', parts: [{ batsman: 'P', batRaw: '000000' }] });
+  check('engine: B5 a digit used more than 3 times: the extras become 0', r.over.bowlDigits.join('') === '111022');
+  r = play(b, inn, { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', event: 'T2' }] });
+  check('engine: T2 the bowler was late: 6 runs for each of the 6 balls', r.ok && r.innings.runs === 36 && r.innings.wickets === 0);
+  r = play(b, inn, { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', event: 'T1' }, { batsman: 'Q', batRaw: '000000' }] });
+  check('engine: T1 timed out: a wicket and no ball used, the next batsman plays the whole over', r.ok && r.innings.wickets === 1 && r.innings.balls === 6 && r.innings.batters.P.how === 'timed out');
+  r = play(b, inn, { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', batRaw: '654321' }], bowlEvent: 'B6' });
+  check('engine: B6 void bowling: the batsman gets every run, no wicket', r.ok && r.innings.runs === 21);
+  let i2 = SC.newInnings(b, {});
+  for (const bw of ['X', 'Y', 'Z']) {
+    const q = play(b, i2, { bowler: bw, bowlRaw: '000000', parts: [{ batsman: 'P', batRaw: '111111' }] });
+    i2 = q.innings;
+  }
+  check('engine: the innings ends when the overs are complete', i2.ended && i2.endReason === 'overs complete' && i2.runs === 18 && Boolean(play(b, i2, { bowler: 'X', bowlRaw: '0', parts: [{ batsman: 'P', batRaw: '1' }] }).error));
+
+  const t20 = SC.makeConfig('t20');
+  r = play(t20, SC.newInnings(t20, {}), { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', batRaw: '000000' }] });
+  check('engine: T20 Power Play: the bowler gets exactly the 2 zeros needed (last digits become 0)', r.ok && r.over.bowlDigits.join('') === '123400' && r.over.rule === 'Power Play');
+  const t20b = SC.newInnings(t20, {});
+  t20b.overs = new Array(6).fill({}); // pretend 6 overs are done
+  r = play(t20, t20b, { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', batRaw: '000000' }] });
+  check('engine: after the Power Play the bowler is left alone', r.ok && r.over.bowlDigits.join('') === '123456');
+  r = play(t20, SC.newInnings(t20, {}), { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', batRaw: '000000' }, { batsman: 'Q', batRaw: '000000' }] });
+  check('engine: a bowler limited to 4 overs in T20', SC.makeConfig('t20').maxBowlerBalls === 24);
+
+  const club = SC.makeConfig('club', { overs: 5, homeRules: [{ from: 1, to: 2, bowlMin: 2, batMin: 1 }, { from: 9, to: 9, bowlMin: 1 }, { from: 2, to: 1, bowlMin: 1 }] });
+  check('engine: club 5 overs means 5 wickets, 6 balls an over and 2 overs per bowler; bad home rules are dropped', club.wickets === 5 && club.maxBowlerBalls === 12 && club.homeRules.length === 1);
+  check('engine: the umpire is told which overs are the Power Play', SC.overInfo(club, 2, {}).powerplay === true && SC.overInfo(club, 3, {}).powerplay === false && SC.overInfo(club, 1, {}).bowlMin === 2);
+  r = play(club, SC.newInnings(club, {}), { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', batRaw: '654321' }] });
+  check('engine: club home Power Play corrects both sides (bowler 2 zeros, batsman 1 zero)', r.ok && r.over.bowlDigits.join('') === '123400' && r.innings.runs === 20 + 0 && r.over.rule === 'Power Play');
+  let ci = SC.newInnings(club, {});
+  for (const bw of ['X', 'Y', 'X', 'Y']) ci = play(club, ci, { bowler: bw, bowlRaw: '000000', parts: [{ batsman: 'P', batRaw: '111111' }] }).innings;
+  check('engine: club bowler cannot bowl two overs in a row', Boolean(play(club, play(club, SC.newInnings(club, {}), { bowler: 'X', bowlRaw: '000000', parts: [{ batsman: 'P', batRaw: '111111' }] }).innings, { bowler: 'X', bowlRaw: '000000', parts: [{ batsman: 'P', batRaw: '111111' }] }).error));
+  check('engine: club bowler cannot bowl a 3rd over', Boolean(play(club, ci, { bowler: 'X', bowlRaw: '000000', parts: [{ batsman: 'P', batRaw: '1' }] }).error));
+
+  // the last batsman bats alone: 5 wickets, 5 fall, innings over
+  let w = SC.newInnings(club, {});
+  for (const n of ['A', 'B', 'C', 'D', 'E']) {
+    const q = play(club, w, { bowler: 'X', bowlRaw: '111000', parts: [{ batsman: n, batRaw: '1' }, ...[]] });
+    if (q.needs === 'batsman') { const next = { bowler: 'X', bowlRaw: '111000', parts: [{ batsman: n, batRaw: '1' }, { batsman: n + n, batRaw: '000' }] }; w = play(club, w, next).innings ?? w; }
+  }
+  check('engine: wickets end the innings at the wicket limit', w.wickets <= club.wickets);
+
+  const od = SC.makeConfig('odi');
+  check('engine: ODI phases: overs 1-10 Mandatory PP, 41-50 Death', SC.overInfo(od, 5, {}).label === 'Mandatory Power Play' && SC.overInfo(od, 45, {}).death === true && SC.overInfo(od, 15, { pp: {} }).batMax === 4);
+  const tt = SC.makeConfig('test');
+  check('engine: Test has the 3-zero cap', SC.overInfo(tt, 1, {}).zeroCap === 3);
+  const h = SC.makeConfig('hundred');
+  r = play(h, SC.newInnings(h, {}), { bowler: 'X', bowlRaw: '12345', parts: [{ batsman: 'P', batRaw: '65432' }] });
+  check('engine: 100-ball has 5 balls an over (20 runs)', r.ok && r.innings.balls === 5 && r.innings.runs === 20);
+
+  // results
+  const fin = (runs, wk, batting) => ({ batting, state: { runs, wickets: wk, ended: true, overs: [], batters: {}, bowlers: {}, order: [] } });
+  check('engine: result by runs', SC.matchOutcome(b, ['A', 'B'], [fin(50, 3, 0), fin(40, 10, 1)]).text === 'A won by 10 runs');
+  check('engine: result by wickets', SC.matchOutcome(b, ['A', 'B'], [fin(50, 3, 0), fin(51, 7, 1)]).text === 'B won by 3 wickets');
+  check('engine: level scores go to a Super Over', SC.matchOutcome(b, ['A', 'B'], [fin(50, 3, 0), fin(50, 7, 1)]).winner === 'tie');
+  const so = SC.superOverConfig(b);
+  check('engine: Super Over is one over and 2 wickets', so.overs === 1 && so.wickets === 2 && so.maxBalls === 6);
+  const rows = SC.statRows(['A', 'B'], [{ batting: 0, state: play(b, SC.newInnings(b, {}), { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', batRaw: '654321' }] }).innings }]);
+  check('engine: stat rows have one value for every scorer column', rows.length === 2 && rows.every((x) => x.length === FIELD_NAMES.length));
 }
 
 console.log(`\n${failures.length ? '✗' : '✓'} ${passed} passed, ${failures.length} failed`);

@@ -139,6 +139,30 @@ export class MemoryStore {
     await this.persist();
     return true;
   }
+  /** Website scoring (see scoring.sql): keyed rows { key, kind, data, updated_at, updated_by } for umpire accounts, scored matches, availability. */
+  async scoreList() {
+    return (this.data.score ??= []).map((x) => ({ ...x }));
+  }
+  async scoreGet(key) {
+    const r = (this.data.score ??= []).find((x) => x.key === key);
+    return r ? { ...r } : null;
+  }
+  async scorePut(row) {
+    const list = (this.data.score ??= []);
+    const i = list.findIndex((x) => x.key === row.key);
+    if (i >= 0) list[i] = { ...row };
+    else list.push({ ...row });
+    await this.persist();
+    return { ...row };
+  }
+  async scoreDelete(key) {
+    const list = (this.data.score ??= []);
+    const i = list.findIndex((x) => x.key === key);
+    if (i < 0) return false;
+    list.splice(i, 1);
+    await this.persist();
+    return true;
+  }
   async stadiumList() {
     return (this.data.stadiums ??= []).map((x) => ({ ...x }));
   }
@@ -444,6 +468,7 @@ export function keyedMethods(url, serviceKey, fetchImpl) {
   const rank = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_rank_state', missing: 'rankings', stamp: 'updated_at' });
   const stadiums = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_stadiums', missing: 'stadium requests', code: 'stadiums_missing' });
   const auction = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_auction', missing: 'auction', code: 'auction_missing', stamp: 'updated_at' });
+  const score = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_score', missing: 'scoring', code: 'score_missing', stamp: 'updated_at' });
   const backups = new KeyedRest({ url, serviceKey, fetchImpl, table: 'command_backups', missing: 'backups', code: 'backups_missing' });
   const psp = {};
   const pspTable = (t) => (psp[t] ??= new KeyedRest({ url, serviceKey, fetchImpl, table: `command_psp_${t}`, missing: 'salary program', code: 'psp_missing' }));
@@ -472,6 +497,10 @@ export function keyedMethods(url, serviceKey, fetchImpl) {
     auctionGet: (key) => auction.get(key),
     auctionPut: (row) => auction.put(row),
     auctionDelete: (key) => auction.delete(key),
+    scoreList: () => score.list(),
+    scoreGet: (key) => score.get(key),
+    scorePut: (row) => score.put(row),
+    scoreDelete: (key) => score.delete(key),
     stadiumList: () => stadiums.list(),
     stadiumGet: (key) => stadiums.get(key),
     stadiumPut: (row) => stadiums.put(row),

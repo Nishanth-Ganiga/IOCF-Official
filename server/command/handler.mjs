@@ -73,6 +73,7 @@ import { CHARTERS, charterKey, charterOf, emptyCharter, validateCharter } from '
 import { PART_CHARS, createBackup, keepOf, runDailyBackup, summaryOf, verifyRow } from './backup.mjs';
 import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
 import { handleAuction } from './auctionRoutes.mjs';
+import { findUmpire, handlePublicScore, handleScore, updateUmpire } from './scoreRoutes.mjs';
 import { franchiseAttention, handleFranchise } from './franchiseRoutes.mjs';
 import { directIncoming, directPendingAll } from './directRoutes.mjs';
 import { publicResults, salesWaiting } from './resultsRoutes.mjs';
@@ -204,7 +205,7 @@ const json = (status, body, headers = {}) => ({
 });
 const fail = (status, code, message, extra = {}) => json(status, { error: { code, message, ...extra } });
 
-const publicUser = (a) => ({ accountId: a.account_id, role: a.role, username: a.username, board: a.board_slug ?? null, boardName: a.board_name ?? null, chairmanName: a.chairman_name ?? null });
+const publicUser = (a) => ({ accountId: a.account_id, role: a.role, username: a.username, board: a.board_slug ?? null, boardName: a.board_name ?? null, chairmanName: a.chairman_name ?? null, ...(a.role === 'umpire' ? { umpireName: a.umpire_name ?? a.username } : {}) });
 
 const RANK_REFRESH_MS = 60 * 60 * 1000; // (was 10 minutes: every refresh reads the whole statistics table)
 
@@ -225,6 +226,10 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
     const token = parseCookies(req.headers.cookie)[COOKIE];
     const s = verifySession(token, secret, now());
     if (!s) return null;
+    if (s.role === 'umpire') {
+      const u = await findUmpire(store, String(s.aid).replace(/^u:/, '')).catch(() => null);
+      return u && u.status === 'active' && u.session_version === s.sv ? u : null;
+    }
     const account = await store.findById(s.aid);
     if (!account || account.status !== 'active' || account.session_version !== s.sv || account.role !== s.role) return null;
     return account;
@@ -296,7 +301,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
   // ---- login ----
   async function login(req) {
     const { role, username, password } = req.body ?? {};
-    if (!['admin', 'board'].includes(role) || typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password || password.length > 200) {
+    if (!['admin', 'board', 'umpire'].includes(role) || typeof username !== 'string' || typeof password !== 'string' || !username.trim() || !password || password.length > 200) {
       return fail(400, 'bad_request', 'Enter your username and password.');
     }
     const name = username.trim().toLowerCase().slice(0, 80);
@@ -313,7 +318,8 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
     // logins typed into the Supabase table are picked up (hashed, readable copy wiped) before the check
     await store.absorb?.().catch(() => undefined);
 
-    const account = await store.findByUsername(name);
+    const account = role === 'umpire' ? await findUmpire(store, name) : await store.findByUsername(name);
+    const bump = (acc, patch) => (acc.role === 'umpire' ? updateUmpire(store, acc, patch, 'system', now) : store.update(acc.id, patch));
     if (account?.locked_until && new Date(account.locked_until).getTime() > t) {
       await audit('login_locked', name, account.account_id, req);
       return fail(429, 'account_locked', 'This account is temporarily locked after repeated failed attempts. Try again later.', { retryAfter: Math.ceil((new Date(account.locked_until).getTime() - t) / 1000) });
@@ -325,7 +331,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       await Promise.all([store.bumpRate(userKey, WINDOW_MS, t), store.bumpRate(ipKey, WINDOW_MS, t)]);
       if (account) {
         const fails = (account.failed_logins ?? 0) + 1;
-        await store.update(account.id, { failed_logins: fails, locked_until: fails >= MAX_ACCOUNT_FAILS ? new Date(t + ACCOUNT_LOCK_MS).toISOString() : account.locked_until ?? null });
+        await bump(account, { failed_logins: fails, locked_until: fails >= MAX_ACCOUNT_FAILS ? new Date(t + ACCOUNT_LOCK_MS).toISOString() : account.locked_until ?? null });
       }
       await audit('login_failed', name, account?.account_id ?? null, req);
       return fail(401, 'invalid_credentials', 'Incorrect username or password.');
@@ -340,7 +346,7 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       return fail(403, 'wrong_portal', account.role === 'admin' ? 'This account is not authorized for Board Login. Use Admin Login.' : 'This account is not authorized for Admin Login. Use Board Login.');
     }
 
-    await Promise.all([store.clearRate(userKey), store.update(account.id, { failed_logins: 0, locked_until: null, last_login_at: new Date(t).toISOString() })]);
+    await Promise.all([store.clearRate(userKey), bump(account, account.role === 'umpire' ? { failed_logins: 0, locked_until: null, last_login_at: t } : { failed_logins: 0, locked_until: null, last_login_at: new Date(t).toISOString() })]);
     await audit('login_success', account, account.account_id, req);
     const token = signSession({ aid: account.id, role: account.role, sv: account.session_version, iat: t, exp: t + SESSION_MS }, secret);
     return json(200, { user: publicUser(account) }, { 'set-cookie': cookie(token, SESSION_MS / 1000, production || isHttps(req)) });
@@ -371,6 +377,12 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
         const who = await authenticate(req);
         if (who) await audit('logout', who, who.account_id, req);
         return json(200, { ok: true }, { 'set-cookie': cookie('', 0, production || isHttps(req)) });
+      }
+
+      // public: the matches scored on the website, never with the digits (server/command/scoreRoutes.mjs)
+      if (a === 'public' && b === 'score') {
+        const out = await handlePublicScore({ req, store, json, fail });
+        if (out) return out;
       }
 
       // public: the totals of every player over the uploaded series (the Players profile shows them)
@@ -473,6 +485,14 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       if (!who) return fail(401, 'unauthenticated', 'Please sign in.');
 
       if (a === 'me' && method === 'GET' && !b) return json(200, { user: publicUser(who) });
+
+      // IOCF 2.0 website scoring: umpire accounts, matches, scoring (server/command/scoreRoutes.mjs)
+      if (a === 'score' || (a === 'admin' && b === 'score')) {
+        const out = await handleScore({ req, who, store, BOARDS, loadDataset, json, fail, audit, now });
+        if (out) return out;
+      }
+      // an umpire account reaches the scoring routes only: every other route belongs to boards and the administrator
+      if (who.role === 'umpire') return fail(403, 'forbidden', 'Umpire accounts can only use the scoring pages.');
 
       // formats given to earlier series, and which series have statistics (any signed-in board may read these)
       if (a === 'series-meta' && !b && method === 'GET') {
