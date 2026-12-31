@@ -19,8 +19,28 @@ export type CcUser = {
 };
 
 export type UmpireAccount = { username: string; name: string; iocfUmpire: string | null; board: string | null; status: 'active' | 'inactive'; createdAt: number | null; lastLoginAt: number | null; mustChange: boolean };
+export type ScoreBall = { runs: number; out: boolean; batsman: string; bowler: string; kind: string };
+export type ScoreInnings = {
+  no: number; batting: string; bowling: string; runs: number; wickets: number; balls: number; ended: boolean; endReason: string | null; target: number | null; superOver: boolean;
+  batters: { name: string; runs: number; balls: number; fours: number; sixes: number; out: boolean; how: string | null; bowler: string | null }[];
+  bowlers: { name: string; balls: number; runs: number; wickets: number; maidens: number }[];
+  fall: { runs: number; wicket: number; batsman: string; over: string }[];
+  overs: { no: number; bowler: string; runs: number; wickets: number; rule: string | null; balls: ScoreBall[] }[];
+};
+export type ScoreOverInfo = { overNo: number; powerplay: boolean; label: string; bowlMin: number; batMin: number; batMax: number | null; batExact: number | null; zeroCap: number | null; death: boolean; battingSquad: string[]; bowlingSquad: string[]; out: string[]; injured: string[]; bowlerBalls: Record<string, number>; lastBowler: string | null };
+export type ScoreMatchView = {
+  id: string; seriesName?: string; no: number; names: string[]; teams: string[]; formatLabel: string; status: string; practice?: boolean; umpire: string | null;
+  cfg: { overs: number; wickets: number; ballsPerOver: number; maxOversPerBowler: number | null; label: string };
+  toss: { winner: number; choice: 'bat' | 'bowl' } | null; innings: ScoreInnings[]; superOvers: ScoreInnings[][];
+  result: { text: string; winnerName?: string | null; reason?: string } | null;
+  current: { batting: string; bowling: string; inningsNo: number; superOver: boolean; overNo: number; ballsPerOver: number } | null;
+  mom: string | null; momSuggestions: { name: string; team: string; points: number }[]; canUndo: boolean; canRedo: boolean; editable: boolean;
+  squads: Record<string, { key: string; name: string }[]>; info: ScoreOverInfo | null; error?: string;
+};
+export type ScoreOverInput = { bowler: string; bowlRaw: string; bowlEvent?: 'B6' | 'B8'; parts: { batsman: string; batRaw: string; event?: string; bowler?: string; bowlRaw?: string; reviews?: Record<string, [number, number]> }[] };
+export type ScoreOverReply = { match: ScoreMatchView } | { needs: 'batsman' | 'review'; remaining: number | null; positions: number[] | null; notes: { code: string; text: string }[] };
 export type UmpireOption = { name: string; board: string; boardName: string; hasAccount: boolean };
-export type ScoreMatchSummary = { id: string; seriesId: string; seriesName: string; no: number; names: string[]; teams: string[]; format: string; date: string | null; umpire: string | null; status: string; result: string | null; editable: boolean };
+export type ScoreMatchSummary = { id: string; seriesId: string; seriesName: string; no: number; names: string[]; teams: string[]; format: string; date: string | null; umpire: string | null; practice?: boolean; status: string; result: string | null; editable: boolean };
 
 export class ApiError extends Error {
   status: number;
@@ -470,6 +490,14 @@ export type TotalsResponse = { series: number; players: StatLine[] };
 
 export const api = {
   scoreMatches: () => request<{ matches: ScoreMatchSummary[] }>('GET', '/score/matches').then((r) => r.matches),
+  scoreMatch: (id: string) => request<{ match: ScoreMatchView }>('GET', `/score/matches/${encodeURIComponent(id)}`).then((r) => r.match),
+  scoreToss: (id: string, winner: number, choice: 'bat' | 'bowl') => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/toss`, { winner, choice }).then((r) => r.match),
+  scoreOver: (id: string, body: ScoreOverInput) => request<ScoreOverReply>('POST', `/score/matches/${encodeURIComponent(id)}/over`, body),
+  scoreUndo: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/undo`).then((r) => r.match),
+  scoreRedo: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/redo`).then((r) => r.match),
+  scoreMom: (id: string, player: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/mom`, { player }).then((r) => r.match),
+  practiceCreate: () => request<{ match: ScoreMatchSummary }>('POST', '/score/practice').then((r) => r.match),
+  practiceDelete: (id: string) => request<{ ok: true }>('DELETE', `/score/matches/${encodeURIComponent(id)}`),
   umpireOptions: () => request<{ umpires: UmpireOption[] }>('GET', '/admin/score/umpire-options').then((r) => r.umpires),
   umpireAccounts: () => request<{ umpires: UmpireAccount[] }>('GET', '/admin/score/umpires').then((r) => r.umpires),
   umpireCreate: (b: { username: string; name: string; board?: string | null; iocfUmpire?: string | null }) => request<{ umpire: UmpireAccount; password: string }>('POST', '/admin/score/umpires', b),

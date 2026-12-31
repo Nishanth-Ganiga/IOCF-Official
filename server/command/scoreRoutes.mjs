@@ -140,7 +140,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
   const canSee = (m) => admin || (who.role === 'umpire' && m.umpire === who.username);
   const summary = (m) => {
     const v = viewOf(m);
-    return { id: m.id, seriesId: m.seriesId, seriesName: m.seriesName, no: m.no, names: m.names, teams: m.teams, format: m.formatLabel, date: m.date, umpire: m.umpire, status: v.status, result: v.result?.text ?? m.manualResult?.text ?? null, editable: canScore(m) };
+    return { id: m.id, seriesId: m.seriesId, seriesName: m.seriesName, no: m.no, names: m.names, teams: m.teams, format: m.formatLabel, date: m.date, umpire: m.umpire, practice: Boolean(m.practice), status: v.status, result: v.result?.text ?? m.manualResult?.text ?? null, editable: canScore(m) };
   };
   const refresh = (m) => {
     const r = replay(m);
@@ -184,6 +184,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
   const AUTO_NOTE = 'Worked out from the matches scored on the website.';
   const settle = async (seriesId) => {
     try {
+      if (!seriesId) return; // a practice match belongs to no series
       const series = await store.seriesGet(seriesId);
       if (!series) return;
       const ms = (await allMatches()).filter((x) => x.seriesId === seriesId);
@@ -235,6 +236,28 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     }
   };
   const mine = (m) => (admin ? true : who.role === 'umpire' && m.umpire === who.username);
+
+  // a practice match: the umpire's own board players split into two teams, 5 overs 5 wickets; only for practising the scoring, it counts for nothing
+  if (a === 'score' && b === 'practice' && !c && method === 'POST') {
+    if (who.role !== 'umpire') return fail(403, 'forbidden', 'Practice matches are for umpires.');
+    const slug = who.board_name;
+    if (!slug || !BOARDS.some((x) => x.slug === slug)) return fail(400, 'no_board', 'Your account has no home board, so there are no players to practise with. Ask the administrator to set it.');
+    const pool = rosterOf(await loadDataset(), slug).players.map((p) => ({ key: p.key, name: p.name }));
+    if (pool.length < 10) return fail(400, 'few_players', 'Your board has fewer than 10 players on the site.');
+    const mixed = [...pool].sort(() => Math.random() - 0.5).slice(0, Math.min(pool.length, 12) - (Math.min(pool.length, 12) % 2));
+    const half = mixed.length / 2;
+    const names = [`${nameOf(slug)} Red`, `${nameOf(slug)} Blue`];
+    const id = `practice-${who.username}-${now()}`;
+    const m = { id, practice: true, seriesId: null, seriesName: 'Practice match', no: 1, teams: ['practice-red', 'practice-blue'], names, squads: { 'practice-red': mixed.slice(0, half), 'practice-blue': mixed.slice(half) }, format: 'club', cfgOver: { overs: 5, wickets: 5 }, formatLabel: 'Practice 5/5', homeRules: [], umpire: who.username, date: new Date(now() + 330 * 60000).toISOString().slice(0, 10), toss: null, log: [], redo: [], status: 'scheduled', createdAt: now() };
+    await saveMatch(m);
+    return json(201, { match: summary(m) });
+  }
+  if (a === 'score' && b === 'matches' && c && !d && method === 'DELETE') {
+    const m = await readMatch(c);
+    if (!m || !m.practice || !canSee(m)) return fail(404, 'not_found', 'Practice match not found.');
+    await store.scoreDelete(matchKey(m.id));
+    return json(200, { ok: true });
+  }
 
   if (a === 'score' && b === 'matches' && !c && method === 'GET') {
     if (!admin && who.role !== 'umpire') return fail(403, 'forbidden', 'This page is for umpires.');
@@ -354,7 +377,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
   // ---------------------------------------------------------------- administrator: set up and close matches
   if (a === 'admin' && b === 'score' && c === 'matches') {
     if (!admin) return fail(403, 'forbidden', 'Administrator access is required.');
-    if (!d && method === 'GET') return json(200, { matches: (await allMatches()).map(summary) });
+    if (!d && method === 'GET') return json(200, { matches: (await allMatches()).filter((x) => !x.practice).map(summary) });
     if (!d && method === 'POST') {
       const seriesId = String(req.body?.seriesId ?? '');
       const no = Number(req.body?.no);
@@ -439,7 +462,7 @@ export async function handlePublicScore({ req, store, json, fail }) {
   if (!(a === 'public' && b === 'score' && c === 'matches' && !d && req.method === 'GET') && !(a === 'public' && b === 'score' && c === 'match' && d && req.method === 'GET')) return null;
   const read = async () => {
     try {
-      return (await store.scoreList()).filter((r) => r.kind === 'score-match').map((r) => r.data);
+      return (await store.scoreList()).filter((r) => r.kind === 'score-match' && !r.data.practice).map((r) => r.data);
     } catch (err) {
       if (err?.code === 'score_missing') return [];
       throw err;
