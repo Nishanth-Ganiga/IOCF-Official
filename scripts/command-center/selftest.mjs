@@ -3078,6 +3078,7 @@ console.log('\n— scoring engine —');
   check('engine: after the third wicket it asks for another batsman with 3 balls left', r.needs === 'batsman' && r.remaining === 3);
   r = play(b4, SC.newInnings(b4, {}), { bowler: 'X', bowlRaw: '111111', parts: [{ batsman: 'A', batRaw: '1' }, { batsman: 'B', batRaw: '1', bowlRaw: '11111' }, { batsman: 'C', batRaw: '1', bowlRaw: '1111' }, { batsman: 'D', batRaw: '1', bowlRaw: '111' }] });
   check('engine: the innings ends all out in the middle of an over (4 wickets, 4 balls)', r.ok && r.innings.ended && r.innings.endReason === 'all out' && r.innings.wickets === 4 && r.innings.balls === 4);
+  r = play(b, inn, { bowler: 'X', bowlRaw: '111122', parts: [{ batsman: 'P', batRaw: '000000' }] });
   check('engine: B5 a digit used more than 3 times: the extras become 0', r.over.bowlDigits.join('') === '111022');
   r = play(b, inn, { bowler: 'X', bowlRaw: '123456', parts: [{ batsman: 'P', event: 'T2' }] });
   check('engine: T2 the bowler was late: 6 runs for each of the 6 balls', r.ok && r.innings.runs === 36 && r.innings.wickets === 0);
