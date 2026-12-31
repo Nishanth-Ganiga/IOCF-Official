@@ -38,7 +38,7 @@ export default function UmpireHome({ user, nav, parts }: { user: CcUser; nav: Na
   const real = (data ?? []).filter((m) => !m.practice);
   const prac = (data ?? []).filter((m) => m.practice);
   return (
-    <div className="gutter pb-20 pt-28">
+    <div className="gutter pb-20 pt-24 sm:pt-28">
       <p className="text-[11px] font-semibold tracking-[0.3em]" style={{ color: GOLD }}>UMPIRE</p>
       <h1 className="mt-1 font-display text-4xl tracking-wide text-bone">MY MATCHES</h1>
       <p className="mt-1 text-sm text-mist">Welcome, {user.umpireName ?? user.username}. You can score only the matches the administrator has assigned to you.</p>
@@ -52,7 +52,7 @@ export default function UmpireHome({ user, nav, parts }: { user: CcUser; nav: Na
                   <p className="text-[11px] tracking-[0.14em] text-smoke">{m.seriesName.toUpperCase()} · MATCH {m.no} · {m.format}</p>
                   <p className="mt-1 text-lg font-semibold text-bone">{m.names[0]} v {m.names[1]}</p>
                   <p className="mt-1 text-sm text-mist">{dateText(m.date)} · {STATUS[m.status] ?? m.status}{m.result ? ` · ${m.result}` : ''}</p>
-                  <button type="button" onClick={() => nav('match', m.id)} className={`${btnGhost} mt-3`}>{m.editable ? (m.status === 'done' ? 'OPEN / CORRECT' : 'SCORE THIS MATCH') : 'VIEW'}</button>
+                  <button type="button" onClick={() => nav('match', m.id)} className={`${btnGhost} mt-3 w-full !py-3.5 sm:w-auto`}>{m.editable ? (m.status === 'done' ? 'OPEN / CORRECT' : 'SCORE THIS MATCH') : 'VIEW'}</button>
                 </li>
               ))}
             </ul>
@@ -60,7 +60,7 @@ export default function UmpireHome({ user, nav, parts }: { user: CcUser; nav: Na
         </Panel>
         <Panel title="PRACTICE MATCH">
           <p className="text-sm text-mist">Learn the scoring without any risk: the site splits the players of your own board into two teams for a 5 overs, 5 wickets match. It is never shown publicly and counts for nothing.</p>
-          <button type="button" disabled={busy} onClick={() => void practice()} className={`${btn} mt-3`} style={btnGold}>START A PRACTICE MATCH</button>
+          <button type="button" disabled={busy} onClick={() => void practice()} className={`${btn} mt-3 w-full !py-3.5 sm:w-auto`} style={btnGold}>START A PRACTICE MATCH</button>
           {prac.length > 0 && (
             <ul className="mt-4 space-y-2">
               {prac.map((m) => (

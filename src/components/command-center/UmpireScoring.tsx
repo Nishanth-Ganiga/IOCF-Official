@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { api, type ScoreInnings, type ScoreMatchView, type ScoreOverInput, type ScoreOverInfo } from '../../data/commandApi';
-import { GOLD, Note, Panel, btn, btnGhost, btnGold, errText, field, useLoad } from './Iocf2Ui';
+import { GOLD, Note, Panel, btn as baseBtn, btnGhost as baseGhost, btnGold, errText, field as baseField, useLoad } from './Iocf2Ui';
+
+// phone first: 16px text (no zoom on focus), tall touch targets, full-width buttons
+const field = `${baseField} !text-base !py-3`;
+const btn = `${baseBtn} w-full !py-3.5 !text-sm sm:w-auto`;
+const btnGhost = `${baseGhost} w-full !py-3.5 !text-sm sm:w-auto`;
 
 type Nav = (...parts: string[]) => void;
 type Part = { batsman: string; batRaw: string; event: string };
@@ -56,6 +61,7 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
   const [bowlRaw, setBowlRaw] = useState('');
   const [bowlEvent, setBowlEvent] = useState('');
   const [part, setPart] = useState<Part>({ batsman: '', batRaw: '', event: '' });
+  const [kbd, setKbd] = useState<'numeric' | 'text'>('numeric');
   const [newBowler, setNewBowler] = useState('');
   const [newBowlRaw, setNewBowlRaw] = useState('');
   const [reviews, setReviews] = useState<Record<string, [number, number]>>({});
@@ -127,7 +133,7 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
               </select>
             </label>
             <label className="text-xs text-smoke">Bowler's NEW digits for the {pend.remaining} ball{pend.remaining === 1 ? '' : 's'} left
-              <input className={`${field} mt-1 font-mono tracking-[0.3em]`} inputMode="numeric" value={newBowlRaw} onChange={(e) => setNewBowlRaw(e.target.value)} placeholder={`${pend.remaining} digit${pend.remaining === 1 ? '' : 's'}`} />
+              <input className={`${field} mt-1 font-mono tracking-[0.3em]`} inputMode={kbd} pattern={kbd === 'numeric' ? '[0-9]*' : undefined} autoComplete="off" autoCorrect="off" enterKeyHint="done" value={newBowlRaw} onChange={(e) => setNewBowlRaw(e.target.value)} placeholder={`${pend.remaining} digit${pend.remaining === 1 ? '' : 's'}`} />
             </label>
           </div>
         </div>
@@ -145,7 +151,7 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
             </select>
           </label>
           <label className="text-xs text-smoke">Bowling message (the digits received)
-            <input className={`${field} mt-1 font-mono tracking-[0.3em]`} inputMode="numeric" value={bowlRaw} onChange={(e) => setBowlRaw(e.target.value)} placeholder="e.g. 123456" disabled={bowlEvent === 'B8'} />
+            <input className={`${field} mt-1 font-mono tracking-[0.3em]`} inputMode={kbd} pattern={kbd === 'numeric' ? '[0-9]*' : undefined} autoComplete="off" autoCorrect="off" enterKeyHint="done" value={bowlRaw} onChange={(e) => setBowlRaw(e.target.value)} placeholder="e.g. 123456" disabled={bowlEvent === 'B8'} />
           </label>
           <label className="text-xs text-smoke sm:col-span-2">Bowling message problem
             <select className={`${field} mt-1`} value={bowlEvent} onChange={(e) => setBowlEvent(e.target.value)}>
@@ -163,7 +169,7 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
             <option value="">Choose…</option>
             {free.map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
-          <input className={`${field} font-mono tracking-[0.3em]`} inputMode="numeric" value={part.batRaw} onChange={(e) => setPart({ ...part, batRaw: e.target.value })} placeholder={pend ? `digits for ${pend.remaining} ball${pend.remaining === 1 ? '' : 's'}` : 'batting digits'} disabled={['T1', 'T2', 'BA5', 'BA7', 'RH'].includes(part.event)} />
+          <input className={`${field} font-mono tracking-[0.3em]`} inputMode={kbd} pattern={kbd === 'numeric' ? '[0-9]*' : undefined} autoComplete="off" autoCorrect="off" enterKeyHint="done" value={part.batRaw} onChange={(e) => setPart({ ...part, batRaw: e.target.value })} placeholder={pend ? `digits for ${pend.remaining} ball${pend.remaining === 1 ? '' : 's'}` : 'batting digits'} disabled={['T1', 'T2', 'BA5', 'BA7', 'RH'].includes(part.event)} />
           <select className={field} value={part.event} onChange={(e) => setPart({ ...part, event: e.target.value })}>
             {EVENTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
@@ -183,9 +189,10 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
       )}
       {notes.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs text-mist">{notes.map((n, i) => <li key={i}>{n.code}: {n.text}</li>)}</ul>}
       {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
-      <div className="mt-4 flex flex-wrap gap-3">
+      <div className="sticky bottom-0 z-[5] -mx-2 mt-4 flex flex-col gap-2 border-t border-white/10 bg-ink-2/95 px-2 py-3 backdrop-blur sm:static sm:mx-0 sm:flex-row sm:border-0 sm:bg-transparent sm:p-0 sm:pt-0">
         <button type="button" disabled={busy || !ready} onClick={() => void save()} className={btn} style={btnGold}>SAVE</button>
         {pend && <button type="button" disabled={busy} onClick={() => void cancel()} className={btnGhost}>CANCEL THIS OVER</button>}
+        <button type="button" onClick={() => setKbd(kbd === 'numeric' ? 'text' : 'numeric')} className={btnGhost}>KEYBOARD: {kbd === 'numeric' ? '123' : 'ABC'} (TAP TO CHANGE)</button>
       </div>
     </Panel>
   );
@@ -221,15 +228,16 @@ export default function UmpireScoring({ id, nav }: { id: string; nav: Nav }) {
   const m = data;
   const per = m?.cfg.ballsPerOver ?? 6;
   const all = m ? [...m.innings, ...m.superOvers.flat()] : [];
+  const live = all.length ? all[all.length - 1] : null;
   return (
-    <div className="gutter pb-20 pt-28">
-      <button type="button" onClick={() => nav()} className="text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← MY MATCHES</button>
+    <div className="gutter pb-28 pt-24 sm:pt-28">
+      <button type="button" onClick={() => nav()} className="py-2 text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← MY MATCHES</button>
       {error && <div className="mt-4"><Note tone="error">{error}</Note></div>}
       {!m && !error && <p className="mt-6 text-sm text-smoke" aria-busy="true">Loading the match…</p>}
       {m && (
         <>
           <p className="mt-4 text-[11px] font-semibold tracking-[0.3em]" style={{ color: GOLD }}>{m.practice ? 'PRACTICE MATCH · COUNTS FOR NOTHING' : `${(m.seriesName ?? '').toUpperCase()} · MATCH ${m.no}`} · {m.formatLabel.toUpperCase()}</p>
-          <h1 className="mt-1 font-display text-4xl tracking-wide text-bone">{m.names[0]} v {m.names[1]}</h1>
+          <h1 className="mt-1 font-display text-3xl tracking-wide text-bone sm:text-4xl">{m.names[0]} v {m.names[1]}</h1>
           <p className="mt-1 text-sm text-mist">{m.cfg.overs} overs, {m.cfg.wickets} wickets{m.toss ? ` · ${m.names[m.toss.winner]} won the toss and chose to ${m.toss.choice}` : ''}</p>
           {m.result && <div className="mt-3"><Note tone="ok"><b>{m.result.text}</b>{m.result.reason ? ` — ${m.result.reason}` : ''}</Note></div>}
           {!m.editable && <div className="mt-3"><Note tone="warn">This match can no longer be changed by you. Ask the administrator for a correction.</Note></div>}
@@ -249,11 +257,29 @@ export default function UmpireScoring({ id, nav }: { id: string; nav: Nav }) {
               </Panel>
             )}
             {saved && <Note tone="ok">{saved}</Note>}
-            {all.length > 0 && <Panel title="SCORECARD">{<div className="grid gap-3 lg:grid-cols-2">{all.map((i, k) => <Card key={k} inn={i} per={per} />)}</div>}</Panel>}
+            {live && (
+              <div className="rounded-2xl border border-[#c9a24b]/60 bg-ink-2 p-4 text-center">
+                <p className="text-[11px] tracking-[0.2em] text-smoke">{live.superOver ? 'SUPER OVER · ' : ''}{live.batting.toUpperCase()} BATTING</p>
+                <p className="mt-1 font-display text-5xl tracking-wide" style={{ color: GOLD }}>{live.runs}/{live.wickets}</p>
+                <p className="text-sm text-mist">{oversText(live.balls, per)} / {live.superOver ? 1 : m.cfg.overs} overs{live.target !== null ? ` · target ${live.target} · need ${Math.max(0, live.target - live.runs)} from ${Math.max(0, (live.superOver ? per : m.cfg.overs * per) - live.balls)} balls` : ''}</p>
+              </div>
+            )}
+            {all.length > 0 && (
+              <Panel title="SCORECARD">
+                <div className="space-y-3">
+                  {all.map((i, k) => (
+                    <details key={k} open={k === all.length - 1} className="group">
+                      <summary className="cursor-pointer list-none rounded-lg border border-white/10 bg-ink px-4 py-3 text-sm font-semibold text-bone">{i.superOver ? 'Super Over · ' : ''}{i.batting} {i.runs}/{i.wickets} <span className="text-mist">({oversText(i.balls, per)} ov)</span></summary>
+                      <div className="mt-2"><Card inn={i} per={per} /></div>
+                    </details>
+                  ))}
+                </div>
+              </Panel>
+            )}
             {m.editable && m.current && m.info && <OverForm key={`${m.current.inningsNo}-${m.current.superOver}-${m.info.overNo}-${m.pending?.parts.length ?? 0}`} m={m} id={id} onDone={(nm, what) => { setData(nm); setSaved(what ? lastOver(nm) : ''); }} />}
             {m.editable && m.toss && (
-              <div className="flex flex-wrap gap-3">
-                <button type="button" disabled={busy || !m.canUndo} onClick={() => void act(() => api.scoreUndo(id))} className={btnGhost}>↶ UNDO LAST OVER</button>
+              <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-3">
+                <button type="button" disabled={busy || !m.canUndo} onClick={() => void act(() => api.scoreUndo(id))} className={btnGhost}>↶ UNDO</button>
                 <button type="button" disabled={busy || !m.canRedo} onClick={() => void act(() => api.scoreRedo(id))} className={btnGhost}>↷ REDO</button>
                 <button type="button" onClick={() => void reload()} className={btnGhost}>REFRESH</button>
               </div>
