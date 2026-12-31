@@ -19,6 +19,7 @@ export type CcUser = {
 };
 
 export type UmpireAccount = { username: string; name: string; iocfUmpire: string | null; board: string | null; status: 'active' | 'inactive'; createdAt: number | null; lastLoginAt: number | null; mustChange: boolean };
+export type UmpireOption = { name: string; board: string; boardName: string; hasAccount: boolean };
 export type ScoreMatchSummary = { id: string; seriesId: string; seriesName: string; no: number; names: string[]; teams: string[]; format: string; date: string | null; umpire: string | null; status: string; result: string | null; editable: boolean };
 
 export class ApiError extends Error {
@@ -469,6 +470,7 @@ export type TotalsResponse = { series: number; players: StatLine[] };
 
 export const api = {
   scoreMatches: () => request<{ matches: ScoreMatchSummary[] }>('GET', '/score/matches').then((r) => r.matches),
+  umpireOptions: () => request<{ umpires: UmpireOption[] }>('GET', '/admin/score/umpire-options').then((r) => r.umpires),
   umpireAccounts: () => request<{ umpires: UmpireAccount[] }>('GET', '/admin/score/umpires').then((r) => r.umpires),
   umpireCreate: (b: { username: string; name: string; board?: string | null; iocfUmpire?: string | null }) => request<{ umpire: UmpireAccount; password: string }>('POST', '/admin/score/umpires', b),
   umpireReset: (username: string) => request<{ umpire: UmpireAccount; password: string }>('POST', `/admin/score/umpires/${encodeURIComponent(username)}/reset`),

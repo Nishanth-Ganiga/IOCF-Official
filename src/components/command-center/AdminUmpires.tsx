@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, type UmpireAccount } from '../../data/commandApi';
+import { api, type UmpireAccount, type UmpireOption } from '../../data/commandApi';
 import { GOLD, Note, Panel, btn, btnGhost, btnGold, errText, field, stamp, td, th, useLoad } from './Iocf2Ui';
 
 type Nav = (...parts: string[]) => void;
@@ -7,6 +7,9 @@ type Nav = (...parts: string[]) => void;
 /** Administrator: the umpire logins for website scoring. A temporary password is shown once, when an account is created or reset. */
 export default function AdminUmpires({ nav }: { nav: Nav }) {
   const { data, error, reload } = useLoad(() => api.umpireAccounts(), []);
+  const options = useLoad(() => api.umpireOptions(), []);
+  const [boardFilter, setBoardFilter] = useState('');
+  const [find, setFind] = useState('');
   const [username, setUsername] = useState('');
   const [name, setName] = useState('');
   const [board, setBoard] = useState('');
@@ -26,6 +29,14 @@ export default function AdminUmpires({ nav }: { nav: Nav }) {
     }
     setBusy(false);
   };
+  const pick = (o: UmpireOption) => {
+    setName(o.name);
+    setIocf(o.name);
+    setBoard(o.board);
+    setUsername(o.name.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 40));
+  };
+  const boards = [...new Map((options.data ?? []).map((o) => [o.board, o.boardName])).entries()].sort((x, y) => x[1].localeCompare(y[1]));
+  const shownOptions = (options.data ?? []).filter((o) => (!boardFilter || o.board === boardFilter) && (!find.trim() || o.name.toLowerCase().includes(find.trim().toLowerCase()))).slice(0, 60);
   const create = () =>
     run(async () => {
       const r = await api.umpireCreate({ username, name, board: board.trim() || null, iocfUmpire: iocf.trim() || null });
@@ -59,6 +70,25 @@ export default function AdminUmpires({ nav }: { nav: Nav }) {
       )}
       <div className="mt-5 space-y-5">
         <Panel title="NEW UMPIRE ACCOUNT" accent={GOLD}>
+          <p className="mb-2 text-xs text-smoke">Pick the umpire from the IOCF umpire list (all boards); the details below fill in by themselves.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <select className={field} value={boardFilter} onChange={(e) => setBoardFilter(e.target.value)} aria-label="Board">
+              <option value="">All boards</option>
+              {boards.map(([slug, label]) => <option key={slug} value={slug}>{label}</option>)}
+            </select>
+            <input className={field} placeholder="Search by name" value={find} onChange={(e) => setFind(e.target.value)} />
+          </div>
+          <ul className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-white/10 bg-ink">
+            {options.data === null ? <li className="px-3 py-2 text-sm text-smoke">Loading the umpires…</li> : !shownOptions.length ? <li className="px-3 py-2 text-sm text-mist">No umpire matches.</li> : shownOptions.map((o) => (
+              <li key={`${o.board}|${o.name}`}>
+                <button type="button" disabled={o.hasAccount} onClick={() => pick(o)} className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-white/5 disabled:opacity-50 ${iocf === o.name ? 'bg-[#c9a24b]/15 text-[#c9a24b]' : 'text-bone'}`}>
+                  <span>{o.name}</span>
+                  <span className="text-[11px] text-smoke">{o.boardName}{o.hasAccount ? ' · has an account' : ''}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-4" />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs text-smoke">Username (letters, numbers, . _ -)
               <input className={`${field} mt-1`} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="off" />

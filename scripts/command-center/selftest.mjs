@@ -534,6 +534,8 @@ console.log('\n— Series Announcement —');
     check('umpire accounts: the same username is refused, and a bad one too', (await mk({ username: 'ump.one', name: 'X' })).status === 409 && (await mk({ username: 'a', name: 'X' })).status === 400 && (await mk({ username: 'ump.two', name: '' })).status === 400);
     const listed = await sCall('GET', 'admin/score/umpires', { cookie: cAdm });
     check('umpire accounts: the list never shows a password or hash', listed.status === 200 && listed.body.umpires.length === 1 && !JSON.stringify(listed.body).includes('hash') && !JSON.stringify(listed.body).includes(made.body.password));
+    const opts = await sCall('GET', 'admin/score/umpire-options', { cookie: cAdm });
+    check('umpire accounts: the administrator can pick from the umpires of every board; a board cannot see the list', opts.status === 200 && opts.body.umpires.length > 50 && new Set(opts.body.umpires.map((u) => u.board)).size > 5 && (await sCall('GET', 'admin/score/umpire-options', { cookie: cIndia })).status === 403);
     const bad = await sCall('POST', 'login', { body: { role: 'umpire', username: 'ump.one', password: 'wrong-password' } });
     check('umpire login: a wrong password is refused', bad.status === 401);
     check('umpire login: the umpire cannot use the Board Login', (await sCall('POST', 'login', { body: { role: 'board', username: 'ump.one', password: made.body.password } })).status === 401);

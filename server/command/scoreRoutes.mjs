@@ -51,6 +51,19 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     return json(200, { umpire: { username: who.username, name: who.umpire_name, board: who.board_name ?? null } });
   }
 
+  // the IOCF umpires of every board, to pick from when an account is created
+  if (a === 'admin' && b === 'score' && c === 'umpire-options' && !d && method === 'GET') {
+    if (!admin) return fail(403, 'forbidden', 'Administrator access is required.');
+    const taken = new Set();
+    try {
+      for (const r of await store.scoreList()) if (r.kind === 'umpire-account' && r.data.iocfUmpire) taken.add(r.data.iocfUmpire);
+    } catch (err) {
+      if (err?.code !== 'score_missing') throw err;
+    }
+    const list = ((await loadDataset()).umpires ?? []).map((u) => ({ name: u.name, board: u.boardId, boardName: BOARDS.find((x) => x.slug === u.boardId)?.name ?? u.boardId, hasAccount: taken.has(u.name) }));
+    return json(200, { umpires: list.sort((x, y) => x.name.localeCompare(y.name)) });
+  }
+
   if (a === 'admin' && b === 'score' && c === 'umpires') {
     if (!admin) return fail(403, 'forbidden', 'Administrator access is required.');
     const table = async () => {
