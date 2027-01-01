@@ -27,7 +27,7 @@ export type ScoreInnings = {
   fall: { runs: number; wicket: number; batsman: string; over: string }[];
   overs: { no: number; bowler: string; runs: number; wickets: number; rule: string | null; balls: ScoreBall[] }[];
 };
-export type ScoreOverInfo = { overNo: number; powerplay: boolean; label: string; bowlMin: number; batMin: number; batMax: number | null; batExact: number | null; zeroCap: number | null; death: boolean; battingSquad: string[]; bowlingSquad: string[]; out: string[]; injured: string[]; bowlerBalls: Record<string, number>; lastBowler: string | null };
+export type ScoreOverInfo = { overNo: number; powerplay: boolean; label: string; bowlMin: number; batMin: number; batMax: number | null; batExact: number | null; zeroCap: number | null; death: boolean; battingSquad: string[]; bowlingSquad: string[]; out: string[]; injured: string[]; bowlerBalls: Record<string, number>; lastBowler: string | null; atCrease: string | null };
 export type ScoreMatchView = {
   id: string; seriesName?: string; no: number; names: string[]; teams: string[]; formatLabel: string; status: string; practice?: boolean; umpire: string | null;
   cfg: { overs: number; wickets: number; ballsPerOver: number; maxOversPerBowler: number | null; label: string };
@@ -496,6 +496,7 @@ export const api = {
   scoreToss: (id: string, winner: number, choice: 'bat' | 'bowl') => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/toss`, { winner, choice }).then((r) => r.match),
   scoreOver: (id: string, body: ScoreOverInput) => request<ScoreOverReply>('POST', `/score/matches/${encodeURIComponent(id)}/over`, body),
   scoreCancel: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/cancel`).then((r) => r.match),
+  scoreEnd: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/end`).then((r) => r.match),
   scoreUndo: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/undo`).then((r) => r.match),
   scoreRedo: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/redo`).then((r) => r.match),
   scoreMom: (id: string, player: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/mom`, { player }).then((r) => r.match),

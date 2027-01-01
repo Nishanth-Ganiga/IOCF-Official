@@ -280,7 +280,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     const nextInfo = (mm) => {
       const r = replay(mm);
       const act = r.error ? null : activeOf(mm, r);
-      return act ? { ...overInfo(act.cfg, act.state.overs.length + 1, act.state), battingSquad: squadNames(mm, act.batting), bowlingSquad: squadNames(mm, act.bowling), out: Object.values(act.state.batters).filter((x) => x.out).map((x) => x.name), injured: act.state.injured, bowlerBalls: Object.fromEntries(Object.values(act.state.bowlers).map((x) => [x.name, x.balls])), lastBowler: act.state.overs.at(-1)?.bowler ?? null } : null;
+      return act ? { ...overInfo(act.cfg, act.state.overs.length + 1, act.state), battingSquad: squadNames(mm, act.batting), bowlingSquad: squadNames(mm, act.bowling), out: Object.values(act.state.batters).filter((x) => x.out).map((x) => x.name), injured: act.state.injured, bowlerBalls: Object.fromEntries(Object.values(act.state.bowlers).map((x) => [x.name, x.balls])), lastBowler: act.state.overs.at(-1)?.bowler ?? null, atCrease: (() => { const b = act.state.overs.at(-1)?.balls.filter((x) => x.kind !== 'retired').at(-1); return b && !b.out && !act.state.batters[b.batsman]?.out ? b.batsman : null; })() } : null;
     };
     if (!d && method === 'GET') return respond();
     if (method !== 'POST' && method !== 'PUT') return null;
@@ -342,7 +342,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     }
     if (d === 'end' && method === 'POST') {
       if (!act) return fail(409, 'over', 'The match is over.');
-      if (act.cfg.format !== 'test') return fail(400, 'invalid', 'Only a Test innings can be declared.');
+      if (m.pending) return fail(409, 'pending', 'Finish or cancel the over in progress first.');
       m.log = [...(m.log ?? []), { t: 'end' }];
       m.redo = [];
       return write('score_declared', {});
