@@ -41,6 +41,7 @@ export type ScoreMatchView = {
 };
 export type ScoreOverInput = { bowler: string; bowlRaw: string; bowlEvent?: 'B6' | 'B8'; parts: { batsman: string; batRaw: string; event?: string; bowler?: string; bowlRaw?: string; reviews?: Record<string, [number, number]> }[] };
 export type ScoreOverReply = { match: ScoreMatchView; needs?: 'batsman' | 'review'; remaining?: number | null; positions?: number[] | null; notes?: { code: string; text: string }[] };
+export type HomeRule = { from: number; to: number; bowlMin: number; batMin: number; batMax: number | null };
 export type UmpireOption = { name: string; board: string; boardName: string; hasAccount: boolean };
 export type ScoreMatchSummary = { id: string; seriesId: string; seriesName: string; no: number; names: string[]; teams: string[]; format: string; date: string | null; umpire: string | null; practice?: boolean; status: string; result: string | null; editable: boolean };
 
@@ -496,6 +497,10 @@ export const api = {
   scoreToss: (id: string, winner: number, choice: 'bat' | 'bowl') => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/toss`, { winner, choice }).then((r) => r.match),
   scoreOver: (id: string, body: ScoreOverInput) => request<ScoreOverReply>('POST', `/score/matches/${encodeURIComponent(id)}/over`, body),
   scoreCancel: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/cancel`).then((r) => r.match),
+  adminScoreMatches: () => request<{ matches: ScoreMatchSummary[] }>('GET', '/admin/score/matches').then((r) => r.matches),
+  adminMatchCreate: (b: { seriesId: string; no: number; umpire: string; teams?: string[]; homeRules?: HomeRule[] }) => request<{ match: ScoreMatchSummary }>('POST', '/admin/score/matches', b).then((r) => r.match),
+  adminMatchChange: (id: string, b: { umpire?: string; homeRules?: HomeRule[] }) => request<{ match: ScoreMatchSummary }>('PATCH', `/admin/score/matches/${encodeURIComponent(id)}`, b).then((r) => r.match),
+  adminMatchClose: (id: string, action: 'walkover' | 'notplayed' | 'result' | 'reopen', b: { winner?: string; reason?: string; text?: string } = {}) => request<{ match: ScoreMatchSummary }>('POST', `/admin/score/matches/${encodeURIComponent(id)}/${action}`, b).then((r) => r.match),
   scoreEnd: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/end`).then((r) => r.match),
   scoreUndo: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/undo`).then((r) => r.match),
   scoreRedo: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/redo`).then((r) => r.match),

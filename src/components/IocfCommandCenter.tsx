@@ -5,6 +5,8 @@ import type { ProfileId } from '../data/portfolio';
 import { useSmoothScroll } from '../hooks/smoothScroll';
 import AdminDashboard from './command-center/AdminDashboard';
 import AdminUmpires from './command-center/AdminUmpires';
+import AdminMatches from './command-center/AdminMatches';
+import UmpireScoring from './command-center/UmpireScoring';
 import UmpireHome from './command-center/UmpireHome';
 import AdminCredits from './command-center/AdminCredits';
 import AdminIocf2 from './command-center/Iocf2Admin';
@@ -126,6 +128,10 @@ export default function IocfCommandCenter({ profileId, onSwitch }: { profileId: 
         <AdminTrade nav={navigate} tab={parts[1]} />
       ) : parts[0] === 'franchise' ? (
         <AdminFranchise nav={navigate} league={parts[1]} />
+      ) : parts[0] === 'matches' ? (
+        <AdminMatches nav={navigate} />
+      ) : parts[0] === 'match' && parts[1] ? (
+        <UmpireScoring id={parts[1]} nav={navigate} back="matches" />
       ) : parts[0] === 'umpires' ? (
         <AdminUmpires nav={navigate} />
       ) : parts[0] === 'accounts' ? (
@@ -141,7 +147,7 @@ export default function IocfCommandCenter({ profileId, onSwitch }: { profileId: 
     body = <BoardView slug={other ? (parts[1] ?? '') : (user.board ?? '')} moduleId={other ? parts[2] : parts[0]} sub={other ? parts[3] : parts[1]} user={user} nav={navigate} />;
   }
 
-  const showBar = user && !(user.role === 'admin' && parts[0] !== 'accounts' && parts[0] !== 'umpires' && parts[0] !== 'series' && parts[0] !== 'stadiums' && parts[0] !== 'iocf2' && parts[0] !== 'franchise' && parts[0] !== 'trade' && parts[0] !== 'backups' && parts[0] !== 'charters' && parts[0] !== 'council-preview' && parts[0] !== 'opening-credits' && parts[0] !== 'umpire-preview' && parts[0] !== 'today' && parts[0] !== 'credits' && parts[0] !== 'tournaments' && !(parts[0] === 'board' && parts[1]));
+  const showBar = user && !(user.role === 'admin' && parts[0] !== 'accounts' && parts[0] !== 'umpires' && parts[0] !== 'matches' && parts[0] !== 'match' && parts[0] !== 'series' && parts[0] !== 'stadiums' && parts[0] !== 'iocf2' && parts[0] !== 'franchise' && parts[0] !== 'trade' && parts[0] !== 'backups' && parts[0] !== 'charters' && parts[0] !== 'council-preview' && parts[0] !== 'opening-credits' && parts[0] !== 'umpire-preview' && parts[0] !== 'today' && parts[0] !== 'credits' && parts[0] !== 'tournaments' && !(parts[0] === 'board' && parts[1]));
   return (
     <>
       <IocfHeader profileId={profileId} onSwitch={onSwitch} go={go} links={links} searchable={links} />

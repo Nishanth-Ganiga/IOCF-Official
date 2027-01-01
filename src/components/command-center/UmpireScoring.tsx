@@ -283,7 +283,7 @@ function lastOver(m: ScoreMatchView): string {
 }
 
 /** The umpire's scoring page for one match: toss, then over by over; the site works out every ball. */
-export default function UmpireScoring({ id, nav }: { id: string; nav: Nav }) {
+export default function UmpireScoring({ id, nav, back }: { id: string; nav: Nav; back?: string }) {
   const { data, error, setData, reload } = useLoad(() => api.scoreMatch(id), [id]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -308,7 +308,7 @@ export default function UmpireScoring({ id, nav }: { id: string; nav: Nav }) {
   const squadOf = (i: ScoreInnings) => (m ? (m.squads[m.teams[m.names.indexOf(i.batting)]] ?? []).map((p) => p.name) : []);
   return (
     <div className="gutter pb-28 pt-24 sm:pt-28">
-      <button type="button" onClick={() => nav()} className="py-2 text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">← MY MATCHES</button>
+      <button type="button" onClick={() => (back ? nav(back) : nav())} className="py-2 text-xs font-semibold tracking-[0.2em] text-mist transition hover:text-bone">{back ? '← MATCHES' : '← MY MATCHES'}</button>
       {error && <div className="mt-4"><Note tone="error">{error}</Note></div>}
       {!m && !error && <p className="mt-6 text-sm text-smoke" aria-busy="true">Loading the match…</p>}
       {m && (
