@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { normalizeBatting, normalizeBowling } from '../../data/commandCenter/scoring.mjs';
 import { api, type ScoreInnings, type ScoreMatchView, type ScoreOverInput, type ScoreOverInfo } from '../../data/commandApi';
 import { GOLD, Note, Panel, btn as baseBtn, btnGhost as baseGhost, btnGold, errText, field as baseField, useLoad } from './Iocf2Ui';
 
@@ -31,7 +32,7 @@ const eco = (runs: number, balls: number, per: number) => (balls ? ((runs / ball
 const th = 'px-2 py-1.5 text-right text-[10px] font-semibold tracking-[0.1em] text-smoke';
 
 /** Overs as chips: a wicket shows W and, in red beside it, the ball it fell on (5th). */
-function Balls({ balls, size = 'md' }: { balls: { runs: number; out: boolean }[]; size?: 'sm' | 'md' }) {
+export function Balls({ balls, size = 'md' }: { balls: { runs: number; out: boolean }[]; size?: 'sm' | 'md' }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       {balls.map((b, k) => (
@@ -45,7 +46,7 @@ function Balls({ balls, size = 'md' }: { balls: { runs: number; out: boolean }[]
 }
 
 /** The full scorecard of an innings: batting (runs, balls, 4s, 6s, strike rate), bowling (overs, maidens, runs, wickets, economy), fall of wickets, every over. */
-function Card({ inn, per, squad }: { inn: ScoreInnings; per: number; squad: string[] }) {
+export function Card({ inn, per, squad, baseIdx = 0, onEditOver }: { inn: ScoreInnings; per: number; squad: string[]; baseIdx?: number; onEditOver?: (index: number) => void }) {
   const didNot = squad.filter((n) => !inn.batters.some((b) => b.name === n));
   const extraLess = inn.batters.reduce((n, b) => n + b.runs, 0);
   return (
@@ -88,10 +89,36 @@ function Card({ inn, per, squad }: { inn: ScoreInnings; per: number; squad: stri
         <div className="mt-3 space-y-1.5">
           <p className="text-[10px] font-semibold tracking-[0.18em] text-smoke">OVER BY OVER</p>
           {inn.overs.map((o) => (
-            <p key={o.no} className="flex flex-wrap items-center gap-2 text-[11px] text-smoke"><span className="w-14 shrink-0">Over {o.no}</span><Balls balls={o.balls} size="sm" /><span>= {o.runs}{o.rule ? ' · Power Play' : ''} · {o.bowler}</span></p>
+            <p key={o.no} className="flex flex-wrap items-center gap-2 text-[11px] text-smoke"><span className="w-14 shrink-0">Over {o.no}</span><Balls balls={o.balls} size="sm" /><span>= {o.runs}{o.rule ? ' · Power Play' : ''} · {o.bowler}</span>{onEditOver && <button type="button" onClick={() => onEditOver(baseIdx + (o.no - 1))} className="rounded border border-white/20 px-2 py-0.5 text-[10px] font-bold tracking-[0.12em] text-mist hover:border-[#c9a24b] hover:text-[#c9a24b]">EDIT</button>}</p>
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** What the digits typed so far will do, ball by ball (a preview: the server decides). */
+function Preview({ bowlRaw, batRaw, n, bowlMin, batMin }: { bowlRaw: string; batRaw: string; n: number; bowlMin: number; batMin: number }) {
+  if (!bowlRaw.trim() || !batRaw.trim()) return null;
+  const bw = normalizeBowling(bowlRaw, n, { minZeros: Math.min(bowlMin, n) });
+  const bt = normalizeBatting(batRaw, n, { minZeros: Math.min(batMin, n) });
+  const rows: { b: number; t: number; out: boolean }[] = [];
+  for (let i = 0; i < n; i++) {
+    const out = bw.digits[i] === bt.digits[i] && bt.digits[i] !== 0;
+    rows.push({ b: bw.digits[i], t: bt.digits[i], out });
+    if (out) break;
+  }
+  const runs = rows.reduce((x, r) => x + (r.out ? 0 : r.t), 0);
+  const notes = [...bw.notes, ...bt.notes].map((x) => x.code);
+  return (
+    <div className="mt-3 rounded-lg border border-white/10 bg-ink p-3 text-xs text-smoke">
+      <p className="text-[10px] font-semibold tracking-[0.18em]">PREVIEW (CHECK BEFORE SAVING)</p>
+      <p className="mt-2 flex flex-wrap items-center gap-2">
+        {rows.map((r, k) => (
+          <span key={k} className={`rounded-md border px-2 py-1 font-mono ${r.out ? 'border-[#d9534f] bg-[#d9534f]/15 text-[#d9534f]' : 'border-white/15 text-bone'}`}>{r.b}v{r.t} {r.out ? `OUT ${ORD[k] ?? `${k + 1}th`}` : `= ${r.t}`}</span>
+        ))}
+      </p>
+      <p className="mt-2">{runs} run{runs === 1 ? '' : 's'}{rows.some((r) => r.out) ? ' then a wicket' : ''}{notes.length ? ` · corrections: ${[...new Set(notes)].join(', ')}` : ''}</p>
     </div>
   );
 }
@@ -217,6 +244,9 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
           </select>
         </div>
       </div>
+      {!['T1', 'T2', 'BA5', 'BA7', 'RH'].includes(part.event) && bowlEvent !== 'B6' && bowlEvent !== 'B8' && (
+        <Preview bowlRaw={pend ? newBowlRaw : bowlRaw} batRaw={part.batRaw} n={pend ? pend.remaining : per} bowlMin={pend ? 0 : info.bowlMin} batMin={info.batMin} />
+      )}
       {review && (
         <div className="mt-3">
           <Note tone="info">Some balls need a Review (an extra zero). Enter the digit (0 or 1) the bowler and the batsman sent for each, then save again.</Note>
@@ -240,8 +270,52 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
   );
 }
 
+/** Correct an earlier over: change the bowler or any digits, and the whole match is worked out again (refused if a later over no longer fits). */
+function EditOver({ id, index, original, m, onDone, onClose }: { id: string; index: number; original: ScoreOverInput; m: ScoreMatchView; onDone: (m: ScoreMatchView) => void; onClose: () => void }) {
+  const [v, setV] = useState<ScoreOverInput>(() => JSON.parse(JSON.stringify(original)));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const names = Object.values(m.squads).flat().map((p) => p.name);
+  const setPart = (i: number, p: Partial<ScoreOverInput['parts'][number]>) => setV((x) => ({ ...x, parts: x.parts.map((q, k) => (k === i ? { ...q, ...p } : q)) }));
+  const save = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      onDone(await api.scoreEditOver(id, index, v));
+      onClose();
+    } catch (e) {
+      setErr(errText(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <Panel title={`EDIT OVER ${index + 1} (as entered)`} accent="#d9534f">
+      <Note tone="warn">Changing an earlier over recalculates everything after it. If a later over no longer fits, the change is refused and nothing is lost.</Note>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="text-xs text-smoke">Bowler<select className={`${field} mt-1`} value={v.bowler} onChange={(e) => setV({ ...v, bowler: e.target.value })}>{names.map((n) => <option key={n}>{n}</option>)}</select></label>
+        <label className="text-xs text-smoke">Bowling digits<input className={`${field} mt-1 font-mono tracking-[0.3em]`} value={v.bowlRaw} maxLength={6} onChange={(e) => setV({ ...v, bowlRaw: e.target.value })} /></label>
+      </div>
+      {v.parts.map((p, i) => (
+        <div key={i} className="mt-3 rounded-lg border border-white/10 p-3">
+          <p className="text-[11px] tracking-[0.14em] text-smoke">{i === 0 ? 'BATSMAN' : 'NEXT BATSMAN'}</p>
+          <div className="mt-2 grid gap-3 sm:grid-cols-3">
+            <select className={field} value={p.batsman} onChange={(e) => setPart(i, { batsman: e.target.value })}>{names.map((n) => <option key={n}>{n}</option>)}</select>
+            <input className={`${field} font-mono tracking-[0.3em]`} value={p.batRaw} maxLength={6} onChange={(e) => setPart(i, { batRaw: e.target.value })} placeholder="batting digits" />
+            {i > 0 && <input className={`${field} font-mono tracking-[0.3em]`} value={p.bowlRaw ?? ''} maxLength={6} onChange={(e) => setPart(i, { bowlRaw: e.target.value })} placeholder="bowler's new digits" />}
+          </div>
+        </div>
+      ))}
+      {err && <div className="mt-3"><Note tone="error">{err}</Note></div>}
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <button type="button" disabled={busy} onClick={() => void save()} className={btn} style={btnGold}>SAVE THE CORRECTION</button>
+        <button type="button" onClick={onClose} className={btnGhost}>CLOSE</button>
+      </div>
+    </Panel>
+  );
+}
+
 /** The final summary of a finished match, as text the umpire can copy and send. */
-function summaryText(m: ScoreMatchView, per: number): string {
+export function summaryText(m: ScoreMatchView, per: number): string {
   const inns = m.innings;
   const lines = [`${m.names[0]} v ${m.names[1]}${m.practice ? ' (practice)' : ''} · ${m.formatLabel}`];
   for (const i of inns) lines.push(`${i.batting}: ${i.runs}/${i.wickets} (${oversText(i.balls, per)} ov)`);
@@ -287,6 +361,7 @@ export default function UmpireScoring({ id, nav, back }: { id: string; nav: Nav;
   const { data, error, setData, reload } = useLoad(() => api.scoreMatch(id), [id]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [editing, setEditing] = useState<number | null>(null);
   const [saved, setSaved] = useState('');
   const [savedBalls, setSavedBalls] = useState<{ runs: number; out: boolean }[]>([]);
   const [tossWinner, setTossWinner] = useState(0);
@@ -304,6 +379,7 @@ export default function UmpireScoring({ id, nav, back }: { id: string; nav: Nav;
   const m = data;
   const per = m?.cfg.ballsPerOver ?? 6;
   const all = m ? [...m.innings, ...m.superOvers.flat()] : [];
+  const baseOf = (k: number) => all.slice(0, k).reduce((n, i) => n + i.overs.length, 0);
   const live = all.length ? all[all.length - 1] : null;
   const squadOf = (i: ScoreInnings) => (m ? (m.squads[m.teams[m.names.indexOf(i.batting)]] ?? []).map((p) => p.name) : []);
   return (
@@ -334,6 +410,7 @@ export default function UmpireScoring({ id, nav, back }: { id: string; nav: Nav;
               </Panel>
             )}
             {saved && <Note tone="ok"><span className="block">{saved}</span><span className="mt-2 block"><Balls balls={savedBalls} /></span></Note>}
+            {editing !== null && m.digitLog?.[editing] && <EditOver key={editing} id={id} index={editing} original={m.digitLog[editing]} m={m} onDone={setData} onClose={() => setEditing(null)} />}
             {live && (
               <div className="rounded-2xl border border-[#c9a24b]/60 bg-ink-2 p-4 text-center">
                 <p className="text-[11px] tracking-[0.2em] text-smoke">{live.superOver ? 'SUPER OVER · ' : ''}{live.batting.toUpperCase()} BATTING</p>
@@ -347,7 +424,7 @@ export default function UmpireScoring({ id, nav, back }: { id: string; nav: Nav;
                   {all.map((i, k) => (
                     <details key={k} open={k === all.length - 1} className="group">
                       <summary className="cursor-pointer list-none rounded-lg border border-white/10 bg-ink px-4 py-3 text-sm font-semibold text-bone">{i.superOver ? 'Super Over · ' : ''}{i.batting} {i.runs}/{i.wickets} <span className="text-mist">({oversText(i.balls, per)} ov)</span></summary>
-                      <div className="mt-2"><Card inn={i} per={per} squad={squadOf(i)} /></div>
+                      <div className="mt-2"><Card inn={i} per={per} squad={squadOf(i)} baseIdx={baseOf(k)} onEditOver={m.editable && m.digitLog ? (ix) => { setEditing(ix); window.scrollTo({ top: 0, behavior: 'smooth' }); } : undefined} /></div>
                     </details>
                   ))}
                 </div>

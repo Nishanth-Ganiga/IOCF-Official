@@ -35,6 +35,8 @@ export type ScoreMatchView = {
   result: { text: string; winnerName?: string | null; reason?: string } | null;
   current: { batting: string; bowling: string; inningsNo: number; superOver: boolean; overNo: number; ballsPerOver: number } | null;
   mom: string | null; momSuggestions: { name: string; team: string; points: number }[]; canUndo: boolean; canRedo: boolean; editable: boolean;
+  /** Umpire / administrator view only: the digits the umpire entered for every over, in order. */
+  digitLog?: ScoreOverInput[];
   squads: Record<string, { key: string; name: string }[]>; info: ScoreOverInfo | null; error?: string;
   /** An over with a wicket in it that is not finished: what happened so far, and the input to send again with the next batsman. */
   pending: { input: ScoreOverInput; bowler: string; bowlRaw: string; parts: string[]; score: { runs: number; wickets: number; balls: number }; balls: { runs: number; out: boolean; batsman: string }[]; remaining: number; notes: { code: string; text: string }[] } | null;
@@ -491,7 +493,10 @@ export type SeriesStatsSummary = { key: string; kind: 'site' | 'record'; name: s
 export type SeriesStatsDetail = { key: string; name: string; title: string | null; uploadedAt: number; players: StatLine[] };
 export type TotalsResponse = { series: number; players: StatLine[] };
 
+export type PublicScoreItem = { id: string; seriesName: string; no: number; names: string[]; format: string; date: string | null; status: string; result: string | null; score: string[] };
 export const api = {
+  publicScoreMatches: () => request<{ matches: PublicScoreItem[] }>('GET', '/public/score/matches').then((r) => r.matches),
+  publicScoreMatch: (id: string) => request<{ match: ScoreMatchView }>('GET', `/public/score/match/${encodeURIComponent(id)}`).then((r) => r.match),
   scoreMatches: () => request<{ matches: ScoreMatchSummary[] }>('GET', '/score/matches').then((r) => r.matches),
   scoreMatch: (id: string) => request<{ match: ScoreMatchView }>('GET', `/score/matches/${encodeURIComponent(id)}`).then((r) => r.match),
   scoreToss: (id: string, winner: number, choice: 'bat' | 'bowl') => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/toss`, { winner, choice }).then((r) => r.match),
@@ -501,6 +506,7 @@ export const api = {
   adminMatchCreate: (b: { seriesId: string; no: number; umpire: string; teams?: string[]; homeRules?: HomeRule[] }) => request<{ match: ScoreMatchSummary }>('POST', '/admin/score/matches', b).then((r) => r.match),
   adminMatchChange: (id: string, b: { umpire?: string; homeRules?: HomeRule[] }) => request<{ match: ScoreMatchSummary }>('PATCH', `/admin/score/matches/${encodeURIComponent(id)}`, b).then((r) => r.match),
   adminMatchClose: (id: string, action: 'walkover' | 'notplayed' | 'result' | 'reopen', b: { winner?: string; reason?: string; text?: string } = {}) => request<{ match: ScoreMatchSummary }>('POST', `/admin/score/matches/${encodeURIComponent(id)}/${action}`, b).then((r) => r.match),
+  scoreEditOver: (id: string, index: number, body: ScoreOverInput) => request<{ match: ScoreMatchView }>('PUT', `/score/matches/${encodeURIComponent(id)}/over/${index}`, body).then((r) => r.match),
   scoreEnd: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/end`).then((r) => r.match),
   scoreUndo: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/undo`).then((r) => r.match),
   scoreRedo: (id: string) => request<{ match: ScoreMatchView }>('POST', `/score/matches/${encodeURIComponent(id)}/redo`).then((r) => r.match),

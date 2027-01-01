@@ -7,6 +7,7 @@ import FoundersMessage from './FoundersMessage';
 import HowToPlay from './HowToPlay';
 import Iocf2Coming from './Iocf2Coming';
 import ThisMonth from './ThisMonth';
+import LiveMatches from './LiveMatches';
 import ResultsTicker from './animated/ResultsTicker';
 import { WinsRace } from './animated/WinsRace';
 import { ProfileAvatar } from './ProfileSelector';
@@ -233,6 +234,8 @@ export default function IocfHome({ profileId, onSwitch }: { profileId: ProfileId
             ))}
           </ul>
         </section>
+
+        <LiveMatches />
 
         <ResultsTicker onSwitch={onSwitch} />
 
