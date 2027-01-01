@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, type CcUser } from '../../data/commandApi';
 import { GOLD, Note, Panel, btn, btnGhost, btnGold, errText, useLoad } from './Iocf2Ui';
+import SlotDays from './SlotDays';
 import UmpireScoring from './UmpireScoring';
 
 type Nav = (...parts: string[]) => void;
@@ -10,6 +11,7 @@ const STATUS: Record<string, string> = { scheduled: 'Not started', toss: 'Not st
 /** The umpire's page: the matches the administrator assigned, a practice match to learn the scoring, and the scoring page itself. */
 export default function UmpireHome({ user, nav, parts }: { user: CcUser; nav: Nav; parts: string[] }) {
   const { data, error, reload } = useLoad(() => api.scoreMatches(), [parts[0]]);
+  const avail = useLoad(() => api.umpireAvailability(), [parts[0]]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   if (parts[0] === 'match' && parts[1]) return <UmpireScoring id={parts[1]} nav={nav} />;
@@ -56,6 +58,16 @@ export default function UmpireHome({ user, nav, parts }: { user: CcUser; nav: Na
                 </li>
               ))}
             </ul>
+          )}
+        </Panel>
+        <Panel title="WHEN CAN YOU SCORE?">
+          <p className="mb-3 text-sm text-mist">Mark every time you are free on the days ahead (at least 3, or none if you are not available). The administrator assigns matches from what the boards and the umpires marked.</p>
+          {avail.error && <Note tone="error">{avail.error}</Note>}
+          {!avail.data ? <p className="text-sm text-smoke" aria-busy="true">Loading…</p> : (
+            <details>
+              <summary className="cursor-pointer rounded-lg border border-white/10 bg-ink px-4 py-3 text-sm font-semibold text-bone">MARK MY TIMES (NEXT 14 DAYS)</summary>
+              <div className="mt-3"><SlotDays days={avail.data.days} slots={avail.data.slots} min={avail.data.min} allowNone save={(d, sl) => api.umpireAvailabilitySet(d, sl).then(() => undefined)} /></div>
+            </details>
           )}
         </Panel>
         <Panel title="PRACTICE MATCH">

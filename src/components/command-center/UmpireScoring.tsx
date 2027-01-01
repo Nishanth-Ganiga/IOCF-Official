@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { normalizeBatting, normalizeBowling } from '../../data/commandCenter/scoring.mjs';
+import { resultCardPng } from './resultCard';
 import { api, type ScoreInnings, type ScoreMatchView, type ScoreOverInput, type ScoreOverInfo } from '../../data/commandApi';
 import { GOLD, Note, Panel, btn as baseBtn, btnGhost as baseGhost, btnGold, errText, field as baseField, useLoad } from './Iocf2Ui';
 
@@ -147,8 +148,8 @@ function OverForm({ m, onDone, id }: { m: ScoreMatchView; id: string; onDone: (m
     setErr('');
     const mine = { batsman: part.batsman, batRaw: part.batRaw, ...(part.event ? { event: part.event } : {}), ...(review ? { reviews } : {}), ...(pend ? { bowlRaw: newBowlRaw, ...(newBowler && newBowler !== pend.bowler ? { bowler: newBowler } : {}) } : {}) };
     const body: ScoreOverInput = pend
-      ? { ...pend.input, parts: [...pend.input.parts, mine] }
-      : { bowler, bowlRaw, ...(bowlEvent ? { bowlEvent: bowlEvent as 'B6' | 'B8' } : {}), parts: [mine] };
+      ? { ...pend.input, rev: m.rev, parts: [...pend.input.parts, mine] }
+      : { rev: m.rev, bowler, bowlRaw, ...(bowlEvent ? { bowlEvent: bowlEvent as 'B6' | 'B8' } : {}), parts: [mine] };
     try {
       const r = await api.scoreOver(id, body);
       setNotes(r.notes ?? []);
@@ -338,6 +339,7 @@ function SummaryPanel({ m, per }: { m: ScoreMatchView; per: number }) {
     <Panel title="FINAL SUMMARY" accent={GOLD}>
       <pre className="select-all whitespace-pre-wrap rounded-lg border border-white/10 bg-ink p-3 font-mono text-xs leading-relaxed text-bone">{text}</pre>
       <button type="button" className={`${btn} mt-3`} style={btnGold} onClick={() => void navigator.clipboard.writeText(text).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 2500); })}>{copied ? 'COPIED' : 'COPY SUMMARY'}</button>
+      <button type="button" className={`${btnGhost} mt-2 sm:ml-3`} onClick={() => void resultCardPng(m).then((b) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${m.id}-result.png`; a.click(); })}>DOWNLOAD RESULT CARD (IMAGE)</button>
     </Panel>
   );
 }

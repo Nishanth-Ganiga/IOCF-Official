@@ -10,6 +10,7 @@ const credentialsText = (c: { username: string; password: string }) => `IOCF UMP
 export default function AdminUmpires({ nav }: { nav: Nav }) {
   const { data, error, reload } = useLoad(() => api.umpireAccounts(), []);
   const options = useLoad(() => api.umpireOptions(), []);
+  const stats = useLoad(() => api.adminUmpireStats(), []);
   const [boardFilter, setBoardFilter] = useState('');
   const [find, setFind] = useState('');
   const [username, setUsername] = useState('');
@@ -126,13 +127,14 @@ export default function AdminUmpires({ nav }: { nav: Nav }) {
         <Panel title={`UMPIRES (${data?.length ?? 0})`}>
           {!data ? <p className="text-sm text-smoke" aria-busy="true">Loading…</p> : !data.length ? <p className="text-sm text-mist">No umpire account yet.</p> : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-left">
+              <table className="w-full min-w-[820px] text-left">
                 <thead>
                   <tr className="border-b border-white/10">
                     <th className={th}>USERNAME</th>
                     <th className={th}>NAME</th>
                     <th className={th}>BOARD</th>
                     <th className={th}>STATUS</th>
+                    <th className={th}>MATCHES</th>
                     <th className={th}>LAST LOGIN</th>
                     <th className={th} />
                   </tr>
@@ -144,6 +146,7 @@ export default function AdminUmpires({ nav }: { nav: Nav }) {
                       <td className={td}>{u.name}{u.iocfUmpire ? <span className="block text-[11px] text-smoke">IOCF: {u.iocfUmpire}</span> : null}</td>
                       <td className={`${td} text-mist`}>{u.board ?? '—'}</td>
                       <td className={td}>{u.status === 'active' ? 'Active' : 'Inactive'}</td>
+                      <td className={`${td} text-mist`}>{(() => { const st = stats.data?.find((x) => x.username === u.username); return st ? `${st.finished}/${st.assigned} finished · ${st.corrections} corrections` : '—'; })()}</td>
                       <td className={`${td} text-mist`}>{stamp(u.lastLoginAt)}</td>
                       <td className={`${td} whitespace-nowrap text-right`}>
                         <button type="button" disabled={busy} onClick={() => void reset(u)} className={`${btnGhost} mr-2 !px-3 !py-1.5`}>NEW PASSWORD</button>

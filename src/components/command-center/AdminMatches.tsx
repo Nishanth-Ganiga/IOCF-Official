@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, type HomeRule, type ScoreMatchSummary, type Series } from '../../data/commandApi';
+import { api, type AdminAvail, type HomeRule, type ScoreMatchSummary, type Series } from '../../data/commandApi';
 import { GOLD, Note, Panel, btn, btnGhost, btnGold, errText, field, useLoad } from './Iocf2Ui';
 
 type Nav = (...parts: string[]) => void;
@@ -14,6 +14,14 @@ function Row({ m, umpires, busy, onClose, onUmpire, nav }: { m: ScoreMatchSummar
   const [reason, setReason] = useState('');
   const [text, setText] = useState('');
   const closed = ['walkover', 'not_played', 'manual'].includes(m.status);
+  const [log, setLog] = useState<{ at: string; action: string; by: string }[] | null>(null);
+  const download = async () => {
+    const r = await api.adminMatchDigits(m.id);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv' }));
+    a.download = r.filename;
+    a.click();
+  };
   return (
     <li className="rounded-xl border border-white/10 bg-ink p-4">
       <p className="text-[11px] tracking-[0.14em] text-smoke">{m.seriesName.toUpperCase()} · MATCH {m.no} · {m.format}</p>
@@ -22,7 +30,14 @@ function Row({ m, umpires, busy, onClose, onUmpire, nav }: { m: ScoreMatchSummar
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => nav('match', m.id)} className={`${btnGhost} !w-auto`}>OPEN / SCORE</button>
         <button type="button" onClick={() => setOpen(!open)} className={`${btnGhost} !w-auto`}>{open ? 'HIDE OPTIONS' : 'UMPIRE & CLOSE OPTIONS'}</button>
+        <button type="button" onClick={() => void api.adminMatchLog(m.id).then(setLog)} className={`${btnGhost} !w-auto`}>CHANGE LOG</button>
+        <button type="button" onClick={() => void download()} className={`${btnGhost} !w-auto`}>DIGITS (CSV)</button>
       </div>
+      {log && (
+        <ul className="mt-3 space-y-1 border-t border-white/10 pt-3 text-xs text-mist">
+          {!log.length ? <li>No entry yet.</li> : log.map((x, i) => <li key={i}>{new Date(x.at).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {x.action.replace('score_', '').replace(/_/g, ' ')} · {x.by}</li>)}
+        </ul>
+      )}
       {open && (
         <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
           <div className="flex flex-wrap items-end gap-2">
@@ -68,8 +83,17 @@ export default function AdminMatches({ nav }: { nav: Nav }) {
   const [teamA, setTeamA] = useState('');
   const [teamB, setTeamB] = useState('');
   const [rules, setRules] = useState<HomeRule[]>([]);
+  const health = useLoad(() => api.adminScoreHealth(), []);
+  const [availDate, setAvailDate] = useState('');
+  const [avail, setAvail] = useState<AdminAvail | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const loadAvail = async (d: string) => {
+    setAvailDate(d);
+    setAvail(null);
+    if (!d) return;
+    try { setAvail(await api.adminAvailability(d)); } catch (e) { setMsg({ tone: 'error', text: errText(e) }); }
+  };
 
   const usable = (series.data ?? []).filter((s) => s.status === 'accepted' || s.status === 'completed');
   const chosen: Series | undefined = usable.find((s) => s.id === seriesId);
@@ -104,6 +128,32 @@ export default function AdminMatches({ nav }: { nav: Nav }) {
       {matches.error && <div className="mt-4"><Note tone="error">{matches.error}</Note></div>}
       {msg && <div className="mt-4"><Note tone={msg.tone}>{msg.text}</Note></div>}
       <div className="mt-5 space-y-5">
+        {health.data && (health.data.notStarted.length + health.data.stalled.length + health.data.notSetUp.length + health.data.disputes.length > 0) && (
+          <Panel title="NEEDS ATTENTION" accent="#d9534f">
+            <ul className="space-y-2 text-sm">
+              {health.data.disputes.map((d) => (
+                <li key={d.key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#d9534f]/40 p-3"><span className="text-bone">Report from {d.boardName}: “{d.reason}” <button type="button" className="ml-2 font-semibold text-[#c9a24b]" onClick={() => nav('match', d.matchId)}>OPEN MATCH</button></span><button type="button" className={`${btnGhost} !w-auto !px-3 !py-1.5`} onClick={() => void api.adminDisputeResolve(d.key, 'checked').then(() => health.reload())}>MARK CHECKED</button></li>
+              ))}
+              {health.data.notStarted.map((m) => <li key={m.id} className="text-mist">Not started{m.overdue ? ' (overdue)' : ' today'}: {m.names[0]} v {m.names[1]} ({m.seriesName}, match {m.no}), umpire {m.umpire} <button type="button" className="ml-2 font-semibold text-[#c9a24b]" onClick={() => nav('match', m.id)}>OPEN</button></li>)}
+              {health.data.stalled.map((m) => <li key={m.id} className="text-mist">No change for over 3 hours: {m.names[0]} v {m.names[1]}, umpire {m.umpire} <button type="button" className="ml-2 font-semibold text-[#c9a24b]" onClick={() => nav('match', m.id)}>OPEN</button></li>)}
+              {health.data.notSetUp.map((m) => <li key={`${m.seriesId}-${m.no}`} className="text-mist">No umpire yet for {m.names[0]} v {m.names[1]} on {dateText(m.date)} ({m.seriesName}, match {m.no})</li>)}
+            </ul>
+          </Panel>
+        )}
+        <Panel title="AVAILABILITY BY DAY">
+          <p className="text-sm text-mist">See the times both boards marked for a match day, the times they share, and the umpires who marked themselves free.</p>
+          <input type="date" className={`${field} mt-3 !w-auto`} value={availDate} onChange={(e) => void loadAvail(e.target.value)} />
+          {availDate && !avail && <p className="mt-3 text-sm text-smoke" aria-busy="true">Loading…</p>}
+          {avail && !avail.matches.length && <p className="mt-3 text-sm text-mist">No scheduled match on this day.</p>}
+          {avail?.matches.map((m) => (
+            <div key={m.id} className="mt-3 rounded-lg border border-white/10 bg-ink p-3 text-sm">
+              <p className="font-semibold text-bone">{m.names[0]} v {m.names[1]} <span className="text-xs font-normal text-smoke">({m.seriesName}, match {m.no}{m.setUp ? ` · umpire ${m.umpire}` : ' · not set up yet'})</span></p>
+              {m.teams.map((t, i) => <p key={t} className="text-xs text-mist">{m.names[i]}: {m.boardSlots[t]?.join(', ') ?? 'has not marked yet'}</p>)}
+              <p className="mt-1 text-xs" style={{ color: m.common.length ? '#2f9e6b' : '#d9534f' }}>Shared times: {m.common.length ? m.common.join(', ') : 'none'}</p>
+              {m.common.length > 0 && <p className="mt-1 text-xs text-mist">Umpires free at a shared time: {avail.umpires.filter((u) => u.slots?.some((x) => m.common.includes(x))).map((u) => u.name).join(', ') || 'none marked'}</p>}
+            </div>
+          ))}
+        </Panel>
         <Panel title="SET UP A MATCH" accent={GOLD}>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-xs text-smoke">Series

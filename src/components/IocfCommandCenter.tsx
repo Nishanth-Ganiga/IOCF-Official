@@ -6,6 +6,7 @@ import { useSmoothScroll } from '../hooks/smoothScroll';
 import AdminDashboard from './command-center/AdminDashboard';
 import AdminUmpires from './command-center/AdminUmpires';
 import AdminMatches from './command-center/AdminMatches';
+import NotificationsBell from './command-center/NotificationsBell';
 import UmpireScoring from './command-center/UmpireScoring';
 import UmpireHome from './command-center/UmpireHome';
 import AdminCredits from './command-center/AdminCredits';
@@ -162,6 +163,7 @@ export default function IocfCommandCenter({ profileId, onSwitch }: { profileId: 
           </button>
         </div>
       )}
+      {user && <NotificationsBell nav={navigate} canOpen={user.role !== 'board'} />}
       <main className="min-h-[100svh]">
         {body}
         <SiteFooter />

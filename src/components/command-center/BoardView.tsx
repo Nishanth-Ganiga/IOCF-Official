@@ -8,6 +8,7 @@ import Mascot, { BoardFlag, ModuleIcon } from './Mascot';
 import SceneBackground from './SceneBackground';
 import BoardIocf2 from './Iocf2Board';
 import FranchiseUpdates from './FranchiseUpdates';
+import MatchCentre from './MatchCentre';
 import TradeWindow from './TradeWindow';
 import BuildStadium from './BuildStadium';
 import CreditsPanel from './CreditsPanel';
@@ -68,6 +69,7 @@ export default function BoardView({ slug, moduleId, sub, user, nav }: { slug: st
             {module?.id === 'iocf2' && <BoardIocf2 theme={theme} sub={sub} go={(next) => nav(...base, moduleId, ...(next ? [next] : []))} />}
             {module?.id === 'fixtures' && <FixturesCalendar theme={theme} />}
             {module?.id === 'trade-window' && <TradeWindow theme={theme} />}
+            {module?.id === 'match-centre' && <MatchCentre theme={theme} />}
             {module?.id === 'franchise-updates' && <FranchiseUpdates theme={theme} sub={sub} go={(next) => nav(...base, moduleId, ...(next ? [next] : []))} />}
             {module?.id === 'series-announcement' && <SeriesAnnouncement theme={theme} sub={sub} go={(next) => nav(...base, moduleId, ...(next ? [next] : []))} />}
           </ModulePage>

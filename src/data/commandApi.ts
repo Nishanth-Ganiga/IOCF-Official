@@ -34,6 +34,7 @@ export type ScoreMatchView = {
   toss: { winner: number; choice: 'bat' | 'bowl' } | null; innings: ScoreInnings[]; superOvers: ScoreInnings[][];
   result: { text: string; winnerName?: string | null; reason?: string } | null;
   current: { batting: string; bowling: string; inningsNo: number; superOver: boolean; overNo: number; ballsPerOver: number } | null;
+  rev?: number;
   mom: string | null; momSuggestions: { name: string; team: string; points: number }[]; canUndo: boolean; canRedo: boolean; editable: boolean;
   /** Umpire / administrator view only: the digits the umpire entered for every over, in order. */
   digitLog?: ScoreOverInput[];
@@ -41,7 +42,7 @@ export type ScoreMatchView = {
   /** An over with a wicket in it that is not finished: what happened so far, and the input to send again with the next batsman. */
   pending: { input: ScoreOverInput; bowler: string; bowlRaw: string; parts: string[]; score: { runs: number; wickets: number; balls: number }; balls: { runs: number; out: boolean; batsman: string }[]; remaining: number; notes: { code: string; text: string }[] } | null;
 };
-export type ScoreOverInput = { bowler: string; bowlRaw: string; bowlEvent?: 'B6' | 'B8'; parts: { batsman: string; batRaw: string; event?: string; bowler?: string; bowlRaw?: string; reviews?: Record<string, [number, number]> }[] };
+export type ScoreOverInput = { rev?: number; bowler: string; bowlRaw: string; bowlEvent?: 'B6' | 'B8'; parts: { batsman: string; batRaw: string; event?: string; bowler?: string; bowlRaw?: string; reviews?: Record<string, [number, number]> }[] };
 export type ScoreOverReply = { match: ScoreMatchView; needs?: 'batsman' | 'review'; remaining?: number | null; positions?: number[] | null; notes?: { code: string; text: string }[] };
 export type HomeRule = { from: number; to: number; bowlMin: number; batMin: number; batMax: number | null };
 export type UmpireOption = { name: string; board: string; boardName: string; hasAccount: boolean };
@@ -493,8 +494,30 @@ export type SeriesStatsSummary = { key: string; kind: 'site' | 'record'; name: s
 export type SeriesStatsDetail = { key: string; name: string; title: string | null; uploadedAt: number; players: StatLine[] };
 export type TotalsResponse = { series: number; players: StatLine[] };
 
+export type Notice = { id: string; title: string; text: string; link: string | null; at: number; read: boolean };
+export type AvailDay = { date: string; open?: boolean; matches?: { seriesName: string; no: number; opponent: string }[]; slots: string[] };
+export type AvailView = { slots: string[]; min: number; today?: string; days: AvailDay[] };
+export type BoardScoreMatch = { id: string; seriesName: string; no: number; names: string[]; format: string; date: string | null; status: string; result: string | null; score: string[]; finishedAt: number | null; canReport: boolean; reported: boolean };
+export type AdminAvail = { date: string; slots: string[]; matches: { id: string; seriesName: string; no: number; teams: string[]; names: string[]; boardSlots: Record<string, string[] | null>; common: string[]; umpire: string | null; setUp: boolean }[]; umpires: { username: string; name: string; board: string | null; slots: string[] | null }[] };
+export type ScoreHealth = { notStarted: { id: string; seriesName: string; no: number; names: string[]; date: string; umpire: string | null; overdue: boolean }[]; stalled: { id: string; seriesName: string; no: number; names: string[]; umpire: string | null; lastChange: number }[]; notSetUp: { seriesId: string; seriesName: string; no: number; names: string[]; date: string }[]; disputes: { key: string; matchId: string; boardName: string; reason: string; at: number }[] };
+export type UmpireStat = { username: string; name: string; assigned: number; finished: number; corrections: number; lastActive: number | null };
 export type PublicScoreItem = { id: string; seriesName: string; no: number; names: string[]; format: string; date: string | null; status: string; result: string | null; score: string[] };
 export const api = {
+  notifications: () => request<{ notifications: Notice[]; unread: number }>('GET', '/notifications'),
+  notificationsRead: (all = true, ids: string[] = []) => request<{ ok: true }>('POST', '/notifications/read', { all, ids }),
+  umpireAvailability: () => request<AvailView>('GET', '/score/availability'),
+  umpireAvailabilitySet: (date: string, slots: string[]) => request<{ ok: true }>('PUT', '/score/availability', { date, slots }),
+  boardAvailability: (slug: string) => request<AvailView>('GET', `/boards/${encodeURIComponent(slug)}/score/availability`),
+  boardAvailabilitySet: (slug: string, date: string, slots: string[]) => request<{ ok: true }>('PUT', `/boards/${encodeURIComponent(slug)}/score/availability`, { date, slots }),
+  boardScoreMatches: (slug: string) => request<{ matches: BoardScoreMatch[] }>('GET', `/boards/${encodeURIComponent(slug)}/score/matches`).then((r) => r.matches),
+  boardScoreMatch: (slug: string, id: string) => request<{ match: ScoreMatchView }>('GET', `/boards/${encodeURIComponent(slug)}/score/matches/${encodeURIComponent(id)}`).then((r) => r.match),
+  boardScoreReport: (slug: string, id: string, reason: string) => request<{ ok: true }>('POST', `/boards/${encodeURIComponent(slug)}/score/matches/${encodeURIComponent(id)}/dispute`, { reason }),
+  adminAvailability: (date: string) => request<AdminAvail>('GET', `/admin/score/availability/${encodeURIComponent(date)}`),
+  adminScoreHealth: () => request<ScoreHealth>('GET', '/admin/score/health'),
+  adminDisputeResolve: (key: string, note: string) => request<{ ok: true }>('POST', `/admin/score/disputes/${encodeURIComponent(key)}/resolve`, { note }),
+  adminMatchLog: (id: string) => request<{ log: { at: string; action: string; by: string; detail: unknown }[] }>('GET', `/admin/score/matches/${encodeURIComponent(id)}/log`).then((r) => r.log),
+  adminMatchDigits: (id: string) => request<{ filename: string; csv: string }>('GET', `/admin/score/matches/${encodeURIComponent(id)}/digits`),
+  adminUmpireStats: () => request<{ umpires: UmpireStat[] }>('GET', '/admin/score/umpire-stats').then((r) => r.umpires),
   publicScoreMatches: () => request<{ matches: PublicScoreItem[] }>('GET', '/public/score/matches').then((r) => r.matches),
   publicScoreMatch: (id: string) => request<{ match: ScoreMatchView }>('GET', `/public/score/match/${encodeURIComponent(id)}`).then((r) => r.match),
   scoreMatches: () => request<{ matches: ScoreMatchSummary[] }>('GET', '/score/matches').then((r) => r.matches),
