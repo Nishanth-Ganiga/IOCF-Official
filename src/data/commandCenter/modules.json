@@ -63,6 +63,13 @@
   "icon": "register"
  },
  {
+  "id": "match-centre",
+  "title": "Match Centre",
+  "description": "Your board's matches scored on the website: mark the times your board can play the day before a match, follow a match live, and report a problem with a result.",
+  "status": "active",
+  "icon": "fixtures"
+ },
+ {
   "id": "reports",
   "title": "Reports & Documents",
   "description": "Download official reports and board documents.",

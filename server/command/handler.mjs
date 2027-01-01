@@ -74,6 +74,7 @@ import { PART_CHARS, createBackup, keepOf, runDailyBackup, summaryOf, verifyRow 
 import { handlePsp, pspAttention, rosterOf } from './pspRoutes.mjs';
 import { handleAuction } from './auctionRoutes.mjs';
 import { findUmpire, handlePublicScore, handleScore, updateUmpire } from './scoreRoutes.mjs';
+import { handleScoreExtras } from './scoreExtras.mjs';
 import { franchiseAttention, handleFranchise } from './franchiseRoutes.mjs';
 import { directIncoming, directPendingAll } from './directRoutes.mjs';
 import { publicResults, salesWaiting } from './resultsRoutes.mjs';
@@ -487,7 +488,9 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       if (a === 'me' && method === 'GET' && !b) return json(200, { user: publicUser(who) });
 
       // IOCF 2.0 website scoring: umpire accounts, matches, scoring (server/command/scoreRoutes.mjs)
-      if (a === 'score' || (a === 'admin' && b === 'score')) {
+      if (a === 'score' || a === 'notifications' || (a === 'admin' && b === 'score') || (a === 'boards' && b && c === 'score')) {
+        const more = await handleScoreExtras({ req, who, store, BOARDS, loadDataset, json, fail, audit, now, moduleOn: async (slug) => (await enabledModules(slug)).includes('match-centre') });
+        if (more) return more;
         const out = await handleScore({ req, who, store, BOARDS, loadDataset, json, fail, audit, now });
         if (out) return out;
       }

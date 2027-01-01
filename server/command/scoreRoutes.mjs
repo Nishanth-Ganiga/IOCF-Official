@@ -13,6 +13,7 @@ import { smKey } from './seriesMatches.mjs';
 import { cleanHomeRules, mergeTallies, overInfo, rowsOfTallies, scoreOver, statTallies } from '../../src/data/commandCenter/scoring.mjs';
 import { rosterOf } from './pspRoutes.mjs';
 import { activeOf, formatOf, replay, viewOf } from './scoreMatch.mjs';
+import { notify } from './scoreExtras.mjs';
 
 const EDIT_MS = 24 * 3600 * 1000; // after a match is over its umpire may still correct it for 24 hours; then only the administrator
 export const matchKey = (id) => `match-${id}`;
@@ -56,7 +57,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     if (!admin) return fail(403, 'forbidden', 'Administrator access is required.');
     const taken = new Set();
     try {
-      for (const r of await store.scoreList()) if (r.kind === 'umpire-account' && r.data.iocfUmpire) taken.add(r.data.iocfUmpire);
+      for (const r of await store.scoreList({ kind: 'umpire-account' })) if (r.data.iocfUmpire) taken.add(r.data.iocfUmpire);
     } catch (err) {
       if (err?.code !== 'score_missing') throw err;
     }
@@ -68,7 +69,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     if (!admin) return fail(403, 'forbidden', 'Administrator access is required.');
     const table = async () => {
       try {
-        return (await store.scoreList()).filter((r) => r.kind === 'umpire-account');
+        return (await store.scoreList({ kind: 'umpire-account' }));
       } catch (err) {
         if (err?.code === 'score_missing') return null;
         throw err;
@@ -120,10 +121,10 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     const row = await store.scoreGet(matchKey(id)).catch((e) => { if (e?.code === 'score_missing') return null; throw e; });
     return row && row.kind === 'score-match' ? row.data : null;
   };
-  const saveMatch = (m) => store.scorePut({ key: matchKey(m.id), kind: 'score-match', data: m, updated_at: now(), updated_by: who.username });
+  const saveMatch = (m) => { m.rev = (m.rev ?? 0) + 1; m.updatedAt = now(); return store.scorePut({ key: matchKey(m.id), kind: 'score-match', data: m, updated_at: now(), updated_by: who.username }); };
   const allMatches = async () => {
     try {
-      return (await store.scoreList()).filter((r) => r.kind === 'score-match').map((r) => r.data);
+      return (await store.scoreList({ kind: 'score-match' })).map((r) => r.data);
     } catch (err) {
       if (err?.code === 'score_missing') return [];
       throw err;
@@ -268,7 +269,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     const m = await readMatch(c);
     if (!m) return fail(404, 'not_found', 'Match not found.');
     if (!canSee(m)) return fail(403, 'forbidden', 'This match is not assigned to you.');
-    const respond = (extra = {}) => json(200, { match: { ...viewOf(m, { digits: true }), editable: canScore(m), squads: m.squads, info: nextInfo(m), pending: pendingOf(m) }, ...extra });
+    const respond = (extra = {}) => json(200, { match: { ...viewOf(m, { digits: true }), rev: m.rev ?? 0, editable: canScore(m), squads: m.squads, info: nextInfo(m), pending: pendingOf(m) }, ...extra });
     const pendingOf = (mm) => {
       if (!mm.pending) return null;
       const r = replay(mm);
@@ -288,11 +289,13 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     if (['walkover', 'not_played', 'manual'].includes(m.status)) return fail(409, 'closed', 'This match has been closed by the administrator.');
     const write = async (action, detail) => {
       m.pending = null; // a half-entered over is dropped by anything but the next step of that over
+      const wasDone = m.status === 'done';
       const r = refresh(m);
       if (r.error) return fail(400, 'invalid', r.error);
       m.updatedBy = who.username;
       await saveMatch(m);
       await settle(m.seriesId);
+      if (!wasDone && m.status === 'done' && !m.practice) await notify(store, now, ['admin', `umpire:${m.umpire}`, ...m.teams.map((t) => `board:${t}`)], 'Match finished', `${m.names[0]} v ${m.names[1]} (${m.seriesName}, match ${m.no}): ${viewOf(m).result?.text ?? 'finished'}.`, `match/${m.id}`);
       await audit(action, who, m.id, req, detail);
       return respond();
     };
@@ -312,6 +315,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
     if (ro.error) return fail(409, 'invalid', ro.error);
     const act = activeOf(m, ro);
     if (d === 'over' && method === 'POST') {
+      if (req.body?.rev !== undefined && Number(req.body.rev) !== (m.rev ?? 0)) return fail(409, 'stale', 'This match was changed on another device. Refresh the page and check it before you continue.');
       if (!m.toss) return fail(409, 'toss', 'Enter the toss first.');
       if (!act) return fail(409, 'over', 'The match is over.');
       const ci = cleanOver(m, act, req.body);
@@ -432,6 +436,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
       const m = { id, seriesId, seriesName: series.name, no, teams, names: teams.map(nameOf), squads, format: f.format, cfgOver: f.cfgOver, formatLabel: series.club_format ? `Club ${series.club_format.replace('-', '/')}` : series.format, homeRules: f.format === 'club' ? cleanHomeRules(req.body?.homeRules, f.cfgOver.overs ?? 8) : null, umpire: ump.username, date: series.dates?.[no - 1] ?? null, toss: null, log: [], redo: [], status: 'scheduled', createdAt: now() };
       await saveMatch(m);
       await audit('score_match_created', who, id, req, { umpire: ump.username });
+      await notify(store, now, [`umpire:${ump.username}`, ...teams.map((t) => `board:${t}`)], 'Match set up', `${m.names[0]} v ${m.names[1]} (${m.seriesName}, match ${no})${m.date ? ` on ${m.date}` : ''}. Umpire: ${ump.account_name ?? ump.username}.`, `match/${id}`);
       return json(201, { match: summary(m) });
     }
     if (d && !e && method === 'PATCH') {
@@ -441,6 +446,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
         const ump = await findUmpire(store, String(req.body.umpire));
         if (!ump || ump.status !== 'active') return fail(400, 'invalid', 'Choose an umpire with an active account.');
         if (ump.board_name && m.teams.includes(ump.board_name)) return fail(400, 'conflict', 'An international match cannot be scored by an umpire of a board that plays it.');
+        if (ump.username !== m.umpire) await notify(store, now, [`umpire:${ump.username}`, ...m.teams.map((t) => `board:${t}`)], 'Umpire assigned', `${ump.row.data.name} will score ${m.names[0]} v ${m.names[1]} (${m.seriesName}, match ${m.no}).`, `match/${m.id}`);
         m.umpire = ump.username;
       }
       if (req.body?.homeRules !== undefined && m.format === 'club' && !(m.log ?? []).length) m.homeRules = cleanHomeRules(req.body.homeRules, m.cfgOver?.overs ?? 8);
@@ -488,7 +494,7 @@ export async function handlePublicScore({ req, store, json, fail }) {
   if (!(a === 'public' && b === 'score' && c === 'matches' && !d && req.method === 'GET') && !(a === 'public' && b === 'score' && c === 'match' && d && req.method === 'GET')) return null;
   const read = async () => {
     try {
-      return (await store.scoreList()).filter((r) => r.kind === 'score-match' && !r.data.practice).map((r) => r.data);
+      return (await store.scoreList({ kind: 'score-match' })).filter((r) => !r.data.practice).map((r) => r.data);
     } catch (err) {
       if (err?.code === 'score_missing') return [];
       throw err;

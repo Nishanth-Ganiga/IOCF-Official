@@ -155,7 +155,7 @@ check('a wrong password on an inactive account does NOT reveal it is inactive', 
 check('the administrator account cannot be deactivated', (await call('PATCH', `admin/accounts/${admin.accountId}`, { cookie: adm.cookie, body: { status: 'inactive' } })).status === 400);
 check('admin reactivates India', (await call('PATCH', `admin/accounts/${cred('India').accountId}`, { cookie: adm.cookie, body: { status: 'active' } })).status === 200 && (await login('board', cred('India'))).r.status === 200);
 const ov = (await call('GET', 'admin/overview', { cookie: adm.cookie })).body;
-check('overview counts are right', ov.totalBoards === 25 && ov.totalAccounts === 26 && ov.activeBoardAccounts === 25 && ov.inactiveBoardAccounts === 0 && ov.availableModules === 7);
+check('overview counts are right', ov.totalBoards === 25 && ov.totalAccounts === 26 && ov.activeBoardAccounts === 25 && ov.inactiveBoardAccounts === 0 && ov.availableModules === 8);
 await call('PATCH', `admin/accounts/${cred('Spain').accountId}`, { cookie: adm.cookie, body: { status: 'inactive' } });
 check('overview counts inactive boards', (await call('GET', 'admin/overview', { cookie: adm.cookie })).body.inactiveBoardAccounts === 1);
 const list = (await call('GET', 'admin/accounts', { cookie: adm.cookie })).body;
@@ -205,10 +205,10 @@ check('the account list now shows Japan as active and the others as having no lo
 console.log('\n— 7/8. modules —');
 const nz2 = await login('board', cred('New Zealand'));
 const dash = await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie });
-check('Series Announcement, Fixtures & Scheduling, Board Credits, Build a Stadium and IOCF 2.0 are the active modules', MODULES.filter((m) => m.status === 'active' && !m.boards).map((m) => m.id).join() === 'series-announcement,fixtures,credits,stadiums,iocf2,trade-window,franchise-updates' && dash.body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2,trade-window,franchise-updates');
+check('Series Announcement, Fixtures & Scheduling, Board Credits, Build a Stadium and IOCF 2.0 are the active modules', MODULES.filter((m) => m.status === 'active' && !m.boards).map((m) => m.id).join() === 'series-announcement,fixtures,credits,stadiums,iocf2,trade-window,franchise-updates,match-centre' && dash.body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2,trade-window,franchise-updates,match-centre');
 check('coming-soon modules cannot be switched on', (await call('PUT', 'admin/boards/new-zealand/modules', { cookie: adm.cookie, body: { moduleId: 'squads', enabled: true } })).status === 400);
 await call('PUT', 'admin/boards/new-zealand/modules', { cookie: adm.cookie, body: { moduleId: 'series-announcement', enabled: false } });
-check('admin can switch a module off for one board only', (await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie })).body.modules.join() === 'fixtures,credits,stadiums,iocf2,trade-window,franchise-updates' && (await call('GET', 'boards/india/dashboard', { cookie: (await login('board', cred('India'))).cookie })).body.modules.length === 7);
+check('admin can switch a module off for one board only', (await call('GET', 'boards/new-zealand/dashboard', { cookie: nz2.cookie })).body.modules.join() === 'fixtures,credits,stadiums,iocf2,trade-window,franchise-updates,match-centre' && (await call('GET', 'boards/india/dashboard', { cookie: (await login('board', cred('India'))).cookie })).body.modules.length === 8);
 
 console.log('\n— 10. password reset —');
 const before = cred('Pakistan');
@@ -475,7 +475,7 @@ check('the admin overview works on the single table', ot_ov.totalBoards === 25 &
 const ot_setT = await ot_tcall('PUT', 'admin/boards/portugal/account', { cookie: ot_adm4.cookie, body: { username: 'portugal.boss', password: 'Admin-Set-1' } });
 check('Board Accounts (admin tile) can set a login in the table', ot_setT.status === 200 && (await ot_tlogin('board', 'portugal.boss', 'Admin-Set-1')).r.status === 200);
 check('module switches say they need the full setup instead of failing silently', (await ot_tcall('PUT', 'admin/boards/portugal/modules', { cookie: ot_adm4.cookie, body: { moduleId: 'series-announcement', enabled: false } })).status === 501);
-check('board dashboards still load their modules', (await ot_tcall('GET', 'boards/portugal/dashboard', { cookie: ot_adm4.cookie })).body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2,trade-window,franchise-updates');
+check('board dashboards still load their modules', (await ot_tcall('GET', 'boards/portugal/dashboard', { cookie: ot_adm4.cookie })).body.modules.join() === 'series-announcement,fixtures,credits,stadiums,iocf2,trade-window,franchise-updates,match-centre');
 
 // nothing configured
 const ot_empty = ot_makeSupabase({});
@@ -554,9 +554,10 @@ console.log('\n— Series Announcement —');
 
   // ---- website scoring: a club match from set-up to result ----
   {
+    const dayIst = (n) => new Date(t0 + 330 * 60000 + n * 86400000).toISOString().slice(0, 10);
     const A = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6'].map((name, k) => ({ key: `ka${k}`, name }));
     const B = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6'].map((name, k) => ({ key: `kb${k}`, name }));
-    await sStore.seriesInsert({ id: 'ser-score', name: 'Score Test', host: 'india', opponents: ['england'], accepted: ['england'], status: 'accepted', series_type: 'bilateral', matches: 3, format: 'Club', club_format: '5-5', dates: ['2027-03-01', '2027-03-02', '2027-03-03'], stadiums: ['x', 'y', 'z'], squads: { india: A, england: B }, created_at: 1, updated_at: 1, deadline_at: 1 });
+    await sStore.seriesInsert({ id: 'ser-score', name: 'Score Test', host: 'india', opponents: ['england'], accepted: ['england'], status: 'accepted', series_type: 'bilateral', matches: 3, format: 'Club', club_format: '5-5', dates: [dayIst(2), dayIst(3), dayIst(4)], stadiums: ['x', 'y', 'z'], squads: { india: A, england: B }, created_at: 1, updated_at: 1, deadline_at: 1 });
     const mkU = async (username, board) => { const r = await sCall('POST', 'admin/score/umpires', { cookie: cAdm, body: { username, name: username, board } }); return { pw: r.body.password, username }; };
     const uIn = await mkU('ump.india', 'india');
     const uOk = await mkU('ump.ok', null);
@@ -621,6 +622,33 @@ console.log('\n— Series Announcement —');
     check('series: the match details record the winner and Man of the Match', det[1]?.winner?.board === 'england' && det[1]?.mom?.name === 'B1' && det[2]?.winner?.board === 'england' && det[3]?.winner?.board === 'india');
     await sCall('POST', 'admin/score/matches/ser-score-3/reopen', { cookie: cAdm, body: {} });
     check('series: reopening a match takes the automatic result away again', (await sStore.seriesGet('ser-score')).result_winner === null);
+    // notifications, availability, the boards' own view, reports, helpers
+    const nf = async (ck) => (await sCall('GET', 'notifications', { cookie: ck })).body;
+    const nOk = await nf(cOk);
+    check('notifications: the umpire was told about the match, both boards too, the administrator about the finish', nOk.notifications.some((x) => x.title === 'Match set up') && (await nf(cIndia)).notifications.some((x) => x.title === 'Match finished') && (await nf(cAdm)).notifications.some((x) => x.title === 'Match finished') && nOk.unread >= 2 && (await nf(cAus)).notifications.length === 0);
+    await sCall('POST', 'notifications/read', { cookie: cOk, body: { all: true } });
+    check('notifications: reading them clears the count', (await nf(cOk)).unread === 0);
+    const day2 = dayIst(2);
+    check('availability: a board needs at least 3 times, and a day on which it plays', (await sCall('PUT', 'boards/india/score/availability', { cookie: cIndia, body: { date: day2, slots: ['20:00', '20:30'] } })).status === 400 && (await sCall('PUT', 'boards/india/score/availability', { cookie: cIndia, body: { date: dayIst(9), slots: ['20:00', '20:30', '21:00'] } })).status === 400 && (await sCall('PUT', 'boards/india/score/availability', { cookie: cAus, body: { date: day2, slots: ['20:00', '20:30', '21:00'] } })).status === 403);
+    check('availability: both boards mark their times', (await sCall('PUT', 'boards/india/score/availability', { cookie: cIndia, body: { date: day2, slots: ['20:30', '21:00', '21:30', '99:99'] } })).status === 200 && (await sCall('PUT', 'boards/england/score/availability', { cookie: cEng, body: { date: day2, slots: ['21:00', '21:30', '22:00'] } })).status === 200);
+    const ud = dayIst(1);
+    check('availability: an umpire marks his times for tomorrow (not further than two weeks, at least 3)', (await sCall('PUT', 'score/availability', { cookie: cOk, body: { date: ud, slots: ['21:00', '21:30'] } })).status === 400 && (await sCall('PUT', 'score/availability', { cookie: cOk, body: { date: ud, slots: ['21:00', '21:30', '22:00'] } })).status === 200 && (await sCall('PUT', 'score/availability', { cookie: cOk, body: { date: dayIst(30), slots: ['21:00', '21:30', '22:00'] } })).status === 400);
+    const av = (await sCall('GET', `admin/score/availability/${day2}`, { cookie: cAdm })).body;
+    check('availability: the administrator sees the times both boards share, and what each umpire marked', av.matches.some((x) => x.no === 1 && x.common.join() === '21:00,21:30') && av.umpires.some((u) => u.username === 'ump.ok'));
+    check('availability: the boards\' own list shows the days and their times', (await sCall('GET', 'boards/india/score/availability', { cookie: cIndia })).body.days.some((x) => x.date === day2 && x.slots.length === 3 && x.open));
+    const mc = (await sCall('GET', 'boards/england/score/matches', { cookie: cEng })).body.matches;
+    check('match centre: a board sees its finished match and may report it within 24 hours', mc.length >= 1 && mc.find((x) => x.id === 'ser-score-1')?.canReport === true && (await sCall('GET', 'boards/england/score/matches', { cookie: cAus })).status === 403);
+    check('match centre: the board view of a match has no digits', JSON.stringify((await sCall('GET', 'boards/england/score/matches/ser-score-1', { cookie: cEng })).body).includes('digitLog') === false && (await sCall('GET', 'boards/england/score/matches/ser-score-1', { cookie: cEng })).status === 200);
+    check('match centre: a report needs a reason and is sent to the administrator', (await sCall('POST', 'boards/england/score/matches/ser-score-1/dispute', { cookie: cEng, body: { reason: 'x' } })).status === 400 && (await sCall('POST', 'boards/england/score/matches/ser-score-1/dispute', { cookie: cEng, body: { reason: 'Over 3 looks wrong' } })).status === 201 && (await nf(cAdm)).notifications.some((x) => x.title === 'Result reported'));
+    const hl = (await sCall('GET', 'admin/score/health', { cookie: cAdm })).body;
+    check('health: the open report shows for the administrator', hl.disputes.length === 1 && hl.disputes[0].reason === 'Over 3 looks wrong');
+    check('health: the administrator can close the report', (await sCall('POST', `admin/score/disputes/${hl.disputes[0].key}/resolve`, { cookie: cAdm, body: { note: 'checked' } })).status === 200 && (await sCall('GET', 'admin/score/health', { cookie: cAdm })).body.disputes.length === 0);
+    const lg2 = (await sCall('GET', 'admin/score/matches/ser-score-1/log', { cookie: cAdm })).body.log;
+    check('log: every entry of the match is listed with who did it', lg2.some((x) => x.action === 'score_toss' && x.by === 'ump.ok') && lg2.some((x) => x.action === 'score_over'));
+    const csvr = (await sCall('GET', 'admin/score/matches/ser-score-1/digits', { cookie: cAdm })).body;
+    check('digit record: the administrator can export it as CSV, an umpire cannot', csvr.csv.split('\n').length > 5 && csvr.csv.includes('"B1"') && csvr.csv.includes('111111') && (await sCall('GET', 'admin/score/matches/ser-score-1/digits', { cookie: cOk })).status === 403);
+    const us = (await sCall('GET', 'admin/score/umpire-stats', { cookie: cAdm })).body.umpires.find((u) => u.username === 'ump.ok');
+    check('umpire statistics: matches assigned and finished', us.assigned === 3 && us.finished >= 1);
     // practice match
     const cIn = await lg(uIn);
     check('practice: only an umpire can start one, and one without a home board cannot', (await sCall('POST', 'score/practice', { cookie: cIndia })).status === 403 && (await sCall('POST', 'score/practice', { cookie: cOk })).status === 400);
@@ -638,6 +666,8 @@ console.log('\n— Series Announcement —');
     check('practice: the innings can be declared; the other team then bats with a target', dec.status === 200 && dec.body.match.innings[0].ended && dec.body.match.innings[0].endReason === 'declared' && dec.body.match.innings[1].target === 7 && dec.body.match.current.batting === pv.names[1] && dec.body.match.info.atCrease === null);
     const un = await sCall('POST', `score/matches/${pid}/undo`, { cookie: cIn });
     check('practice: undo takes the declaration back, and the batsman still at the crease is offered for the next over', un.body.match.innings.length === 1 && un.body.match.info.atCrease === pv.squads[t0n][0].name);
+    const rv = (await sCall('GET', `score/matches/${pid}`, { cookie: cIn })).body.match.rev;
+    check('match: a change made on another device is noticed (stale page refused)', (await sCall('POST', `score/matches/${pid}/over`, { cookie: cIn, body: { rev: rv - 1, bowler: pv.squads[t1n][1].name, bowlRaw: '000000', parts: [{ batsman: pv.squads[t0n][0].name, batRaw: '111111' }] } })).status === 409);
     check('practice: it never shows publicly or in the administrator list, and another umpire cannot open it', !(await sCall('GET', 'public/score/matches')).body.matches.some((x) => x.id === pid) && (await sCall('GET', `public/score/match/${pid}`)).status === 404 && !(await sCall('GET', 'admin/score/matches', { cookie: cAdm })).body.matches.some((x) => x.id === pid) && (await sCall('GET', `score/matches/${pid}`, { cookie: cOther })).status === 403);
     check('practice: the umpire can delete it, a real match cannot be deleted this way', (await sCall('DELETE', `score/matches/${pid}`, { cookie: cIn })).status === 200 && (await sCall('GET', `score/matches/${pid}`, { cookie: cIn })).status === 404 && (await sCall('DELETE', 'score/matches/ser-score-1', { cookie: cOk })).status === 404);
     await sStore.seriesDelete('ser-score');

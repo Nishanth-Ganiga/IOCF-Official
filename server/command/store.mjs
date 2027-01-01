@@ -140,8 +140,8 @@ export class MemoryStore {
     return true;
   }
   /** Website scoring (see scoring.sql): keyed rows { key, kind, data, updated_at, updated_by } for umpire accounts, scored matches, availability. */
-  async scoreList() {
-    return (this.data.score ??= []).map((x) => ({ ...x }));
+  async scoreList({ kind = null } = {}) {
+    return (this.data.score ??= []).filter((x) => !kind || x.kind === kind).map((x) => ({ ...x }));
   }
   async scoreGet(key) {
     const r = (this.data.score ??= []).find((x) => x.key === key);
@@ -497,7 +497,7 @@ export function keyedMethods(url, serviceKey, fetchImpl) {
     auctionGet: (key) => auction.get(key),
     auctionPut: (row) => auction.put(row),
     auctionDelete: (key) => auction.delete(key),
-    scoreList: () => score.list(),
+    scoreList: ({ kind = null } = {}) => score.list('*', kind ? `&kind=eq.${encodeURIComponent(kind)}` : ''), // (a kind at a time: notifications and availability are small, matches are not)
     scoreGet: (key) => score.get(key),
     scorePut: (row) => score.put(row),
     scoreDelete: (key) => score.delete(key),
