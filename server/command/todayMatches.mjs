@@ -18,7 +18,7 @@ export function matchesOn(date, { series, smatch = new Map(), dataset = null, BO
   const out = [];
   for (const s of series) {
     if (s.status !== 'accepted') continue;
-    const fixtures = buildFixtures(s.series_type, [s.host, ...s.opponents], s.matches);
+    const fixtures = buildFixtures(s.series_type, [s.host, ...s.opponents], s.matches, s.final_teams);
     for (const f of fixtures) {
       if (f.final || (s.dates?.[f.no - 1] ?? null) !== date) continue;
       const saved = smatch.get(s.id)?.[f.no] ?? null;

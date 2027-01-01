@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type SeriesMatchesView } from '../../data/commandApi';
 import { errText } from './Iocf2Ui';
+import { FinalTeams } from './SeriesDetailsView';
 
 const sel = 'mt-1 w-full rounded-lg border border-white/15 bg-ink px-2.5 py-2 text-sm text-bone outline-none focus:border-[#c9a24b]';
 const lab = 'block text-[10px] font-semibold tracking-[0.16em] text-smoke';
@@ -15,6 +16,7 @@ export default function SeriesMatchDetails({ id }: { id: string }) {
   const [view, setView] = useState<SeriesMatchesView | null>(null);
   const [rows, setRows] = useState<Record<number, Row>>({});
   const [error, setError] = useState('');
+  const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -27,7 +29,7 @@ export default function SeriesMatchDetails({ id }: { id: string }) {
         return [f.no, { winner: d.winner ? (d.winner.draw ? 'draw' : (d.winner.board ?? '')) : '', umpire: d.umpire?.name ?? '', mom: p(d.mom), bat: p(d.bat), bowl: p(d.bowl) }];
       })));
     }, (e) => setError(errText(e)));
-  }, [id]);
+  }, [id, tick]);
 
   if (error) return <p role="alert" className="mt-3 text-sm text-crimson-2">{error}</p>;
   if (!view) return <p className="mt-3 text-sm text-smoke" aria-busy="true">Loading the matches…</p>;
@@ -57,6 +59,7 @@ export default function SeriesMatchDetails({ id }: { id: string }) {
           <p className="text-sm text-bone">
             <b>Match {f.no}</b>{f.final ? ' · Final' : ''} <span className="text-mist">{f.teams ? f.teams.map((t) => t.name).join(' vs ') : 'teams decided after the league matches'}{f.date ? ` · ${day(f.date)}` : ''}</span>
           </p>
+          {f.final && <FinalTeams boards={view.series.boards} current={f.teams ? f.teams.map((t) => t.slug) : null} save={(teams) => api.adminSeriesFinalSet(id, teams).then(() => setTick((n) => n + 1))} hl="#c9a24b" />}
           <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <label className={lab}>WHO WON
               <select value={rows[f.no]?.winner ?? ''} onChange={(e) => set(f.no, 'winner', e.target.value)} className={sel}>

@@ -310,6 +310,8 @@ export type Series = {
   perDay?: number;
   /** The squad each board has announced so far, by board slug. */
   squads?: Record<string, { key: string; name: string; role?: 'captain' | 'vice-captain' }[]>;
+  /** The two boards (slugs) playing the final of a trilateral / quadrilateral series, once chosen. */
+  finalTeams?: string[] | null;
   /** The full schedule; the final has no teams or stadium yet. */
   fixtures: { no: number; final: boolean; teams: string[] | null; stadium: string | null; date: string | null }[];
   bet: number;
@@ -560,6 +562,8 @@ export const api = {
   saveSeriesMatches: (id: string, matches: SeriesMatchInput[]) => request<{ details: SeriesMatchDetails }>('PUT', `/admin/series/${encodeURIComponent(id)}/matches`, { matches }),
   /** Today's Matches (or the matches of another date, YYYY-MM-DD): every match scheduled that day. Administrator only. */
   adminToday: (date?: string) => request<TodayMatches>('GET', `/admin/today${date ? `/${date}` : ''}`),
+  seriesFinalSet: (slug: string, id: string, teams: string[]) => request<{ series: Series }>('PUT', `/boards/${encodeURIComponent(slug)}/series/${encodeURIComponent(id)}/final`, { teams }).then((r) => r.series),
+  adminSeriesFinalSet: (id: string, teams: string[]) => request<{ series: Series }>('PUT', `/admin/series/${encodeURIComponent(id)}/final`, { teams }).then((r) => r.series),
   adminSeries: () => request<{ series: Series[] }>('GET', '/admin/series').then((r) => r.series),
   deleteSeries: (id: string) => request<{ ok: true }>('DELETE', `/admin/series/${encodeURIComponent(id)}`),
   fixtures: (slug: string) => request<{ today: string; matches: CalendarMatch[] }>('GET', `/boards/${encodeURIComponent(slug)}/fixtures`),

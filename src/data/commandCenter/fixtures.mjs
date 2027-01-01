@@ -12,8 +12,8 @@ const PAIRS = {
   quadrilateral: [[0, 1], [2, 3], [0, 2], [1, 3], [0, 3], [1, 2]],
 };
 
-/** teams: the host first, then the opponents in the order chosen. Returns [{ no, teams, final }]; `teams` is null for the final. */
-export function buildFixtures(type, teams, matches) {
+/** teams: the host first, then the opponents in the order chosen. Returns [{ no, teams, final }]; `teams` is null for the final until its two teams are chosen (`finalTeams`). */
+export function buildFixtures(type, teams, matches, finalTeams = null) {
   const out = [];
   if (type === 'bilateral') {
     for (let no = 1; no <= matches; no++) out.push({ no, teams: [teams[0], teams[1]], final: false });
@@ -24,7 +24,7 @@ export function buildFixtures(type, teams, matches) {
     const [x, y] = pairs[(no - 1) % pairs.length];
     out.push({ no, teams: [teams[x], teams[y]], final: false });
   }
-  out.push({ no: matches, teams: null, final: true });
+  out.push({ no: matches, teams: Array.isArray(finalTeams) && finalTeams.length === 2 ? [...finalTeams] : null, final: true });
   return out;
 }
 

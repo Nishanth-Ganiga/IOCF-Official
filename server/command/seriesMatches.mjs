@@ -30,7 +30,7 @@ export async function handleSeriesMatches({ req, series, store, BOARDS, loadData
   const nameOf = (slug) => BOARDS.find((b) => b.slug === slug)?.name ?? slug;
   const dataset = await loadDataset();
   const slugs = [series.host, ...series.opponents];
-  const fixtures = buildFixtures(series.series_type, slugs, series.matches).map((f) => ({ no: f.no, final: f.final, teams: f.teams, date: f.final ? null : (series.dates?.[f.no - 1] ?? null) }));
+  const fixtures = buildFixtures(series.series_type, slugs, series.matches, series.final_teams).map((f) => ({ no: f.no, final: f.final, teams: f.teams, date: f.final ? null : (series.dates?.[f.no - 1] ?? null) }));
   const umpires = (dataset.umpires ?? []).map((u) => ({ name: u.name, board: u.boardId, boardName: nameOf(u.boardId) })).sort((a, b) => a.name.localeCompare(b.name));
   const byBoard = Object.fromEntries(slugs.map((s) => [s, choicesFor(series, dataset, s)]));
   const row = (await store.auctionList()).find((r) => r.key === smKey(series.id)) ?? null;

@@ -649,6 +649,19 @@ console.log('\n— Series Announcement —');
     check('digit record: the administrator can export it as CSV, an umpire cannot', csvr.csv.split('\n').length > 5 && csvr.csv.includes('"B1"') && csvr.csv.includes('111111') && (await sCall('GET', 'admin/score/matches/ser-score-1/digits', { cookie: cOk })).status === 403);
     const us = (await sCall('GET', 'admin/score/umpire-stats', { cookie: cAdm })).body.umpires.find((u) => u.username === 'ump.ok');
     check('umpire statistics: matches assigned and finished', us.assigned === 3 && us.finished >= 1);
+    // the teams of the final of a trilateral series
+    await sStore.seriesInsert({ id: 'ser-tri', name: 'Tri Test', host: 'india', opponents: ['england', 'australia'], accepted: ['england', 'australia'], status: 'accepted', series_type: 'trilateral', matches: 4, format: 'T20', club_format: null, dates: [dayIst(5), dayIst(6), dayIst(7)], stadiums: ['x', 'y', 'z'], squads: {}, created_at: 1, updated_at: 1, deadline_at: 1 });
+    const fin = (ck, slug, teams) => sCall('PUT', `boards/${slug}/series/ser-tri/final`, { cookie: ck, body: { teams } });
+    check('final: only the host board (or the administrator) chooses the finalists', (await fin(cEng, 'england', ['england', 'australia'])).status === 403 && (await fin(cAus, 'india', ['england', 'australia'])).status === 403);
+    check('final: two different boards of the series are needed', (await fin(cIndia, 'india', ['england', 'england'])).status === 400 && (await fin(cIndia, 'india', ['england', 'spain'])).status === 400 && (await fin(cIndia, 'india', ['england'])).status === 400);
+    const fr = await fin(cIndia, 'india', ['australia', 'england']);
+    check('final: the host board chooses, and the fixture list then shows the two teams', fr.status === 200 && fr.body.series.finalTeams.join() === 'australia,england' && fr.body.series.fixtures.at(-1).teams.join() === 'Australia,England');
+    const mf = await create({ seriesId: 'ser-tri', no: 4, umpire: 'ump.ok' });
+    check('final: the scored match uses the chosen teams without asking for them again', mf.status === 201 && mf.body.match.teams.join() === 'australia,england');
+    check('final: once the final is set up for scoring only the administrator can change it', (await fin(cIndia, 'india', ['india', 'england'])).status === 409);
+    check('final: a bilateral series has no final to choose', (await sCall('PUT', 'admin/series/ser-score/final', { cookie: cAdm, body: { teams: ['india', 'england'] } })).status === 400);
+    await sStore.seriesDelete('ser-tri');
+    await sStore.scoreDelete('match-ser-tri-4');
     // practice match
     const cIn = await lg(uIn);
     check('practice: only an umpire can start one, and one without a home board cannot', (await sCall('POST', 'score/practice', { cookie: cIndia })).status === 403 && (await sCall('POST', 'score/practice', { cookie: cOk })).status === 400);

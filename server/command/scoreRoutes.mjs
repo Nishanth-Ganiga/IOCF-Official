@@ -413,7 +413,7 @@ export async function handleScore({ req, who, store, BOARDS, loadDataset, json, 
       const no = Number(req.body?.no);
       const series = await store.seriesGet(seriesId);
       if (!series || series.status !== 'accepted') return fail(400, 'invalid', 'Choose a series that has been accepted.');
-      const fx = buildFixtures(series.series_type, [series.host, ...series.opponents], series.matches).find((f) => f.no === no);
+      const fx = buildFixtures(series.series_type, [series.host, ...series.opponents], series.matches, series.final_teams).find((f) => f.no === no);
       if (!fx) return fail(400, 'invalid', 'This series has no such match.');
       const slugs = [series.host, ...series.opponents];
       const teams = fx.teams ?? (Array.isArray(req.body?.teams) ? req.body.teams.map(String) : []);

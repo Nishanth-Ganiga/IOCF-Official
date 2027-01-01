@@ -120,6 +120,7 @@ const ACTIONS = {
   series_accepted: 'Series accepted',
   series_declined: 'Series declined',
   series_deleted: 'Series deleted by administrator',
+  series_final_teams: 'Final teams chosen',
   series_result_set: 'Series result recorded',
   series_result_cleared: 'Series result cleared',
   credit_adjusted: 'Board credit adjusted',
@@ -298,6 +299,25 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
       throw err;
     }
   };
+
+  /** Chooses the two boards that play the final of a trilateral / quadrilateral series: the host board or the administrator, until the final is set up for scoring. */
+  async function setFinalTeams(cur, body) {
+    if (cur.series_type === 'bilateral') return fail(400, 'invalid', 'A bilateral series has no separate final.');
+    if (cur.status !== 'accepted') return fail(409, 'not_confirmed', 'The finalists can be chosen once the series has been accepted.');
+    const all = [cur.host, ...cur.opponents];
+    const teams = Array.isArray(body?.teams) ? body.teams.map(String) : [];
+    if (teams.length !== 2 || teams[0] === teams[1] || teams.some((x) => !all.includes(x))) return fail(400, 'invalid', 'Choose two different boards of this series for the final.');
+    const set = await store.scoreGet(`match-${cur.id}-${cur.matches}`).catch(() => null);
+    if (set) return fail(409, 'set_up', 'The final has already been set up for scoring, so its teams can no longer be changed.');
+    const t = now();
+    let row;
+    try {
+      row = await store.seriesUpdate(cur.id, { final_teams: teams, updated_at: t });
+    } catch (err) {
+      return fail(503, 'final_missing', 'The final teams need one line added in Supabase (server/command/series.sql, the final_teams line). Ask the administrator.');
+    }
+    return { row, t, teams };
+  }
 
   // ---- login ----
   async function login(req) {
@@ -745,6 +765,17 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           return json(200, { series: toApi(row, BOARDS, t) });
         }
 
+        if (d && e === 'final' && method === 'PUT') {
+          const no = mustOwn();
+          if (no) return no;
+          const cur = await store.seriesGet(d);
+          if (!cur || cur.host !== board.slug) return fail(403, 'forbidden', 'Only the host board of the series chooses the finalists.');
+          const out = await setFinalTeams(cur, req.body);
+          if (out.status) return out;
+          await audit('series_final_teams', who, cur.id, req, { teams: out.teams });
+          return json(200, { series: toApi(out.row, BOARDS, out.t) });
+        }
+
         if (d && e === 'accept' && method === 'POST') {
           const no = mustOwn();
           if (no) return no;
@@ -951,6 +982,15 @@ export function createHandler({ store, env = process.env, now = () => Date.now()
           if (!cur) return fail(404, 'not_found', 'Series not found.');
           if (cur.status !== 'accepted') return fail(409, 'not_confirmed', 'Match details can be added once the series has been accepted.');
           return handleSeriesMatches({ req, series: cur, store, BOARDS, loadDataset, json, fail, audit, now, who });
+        }
+
+        if (b === 'series' && c && d === 'final' && method === 'PUT') {
+          const cur = await store.seriesGet(c);
+          if (!cur) return fail(404, 'not_found', 'Series not found.');
+          const out = await setFinalTeams(cur, req.body);
+          if (out.status) return out;
+          await audit('series_final_teams', who, cur.id, req, { teams: out.teams, byAdministrator: true });
+          return json(200, { series: adminView(out.row, BOARDS, out.t) });
         }
 
         if (b === 'series' && c && d === 'result' && (method === 'PUT' || method === 'DELETE')) {

@@ -155,7 +155,7 @@ export function newSeries(fields, host, t) {
 /** The series as the browser sees it. */
 export function toApi(s, boards, t) {
   const nameOf = (slug) => boards.find((b) => b.slug === slug)?.name ?? slug;
-  const fixtures = buildFixtures(s.series_type, [s.host, ...s.opponents], s.matches).map((f) => ({ no: f.no, final: f.final, teams: f.teams ? f.teams.map(nameOf) : null, stadium: f.final ? null : s.stadiums[f.no - 1], date: f.final ? null : (s.dates?.[f.no - 1] ?? null) }));
+  const fixtures = buildFixtures(s.series_type, [s.host, ...s.opponents], s.matches, s.final_teams).map((f) => ({ no: f.no, final: f.final, teams: f.teams ? f.teams.map(nameOf) : null, stadium: f.final ? null : s.stadiums[f.no - 1], date: f.final ? null : (s.dates?.[f.no - 1] ?? null) }));
   return {
     id: s.id,
     name: s.name,
@@ -169,6 +169,8 @@ export function toApi(s, boards, t) {
     // the squads announced so far, by board: [{ key, name }]
     squads: s.squads ?? {},
     fixtures,
+    /** The two boards playing the final of a trilateral / quadrilateral series (board slugs), once chosen. */
+    finalTeams: Array.isArray(s.final_teams) && s.final_teams.length === 2 ? s.final_teams : null,
     bet: s.bet,
     format: s.format,
     clubFormat: s.club_format ? (SERIES_CFG.clubFormats.find((c) => c.id === s.club_format)?.label ?? s.club_format) : null,
@@ -192,7 +194,7 @@ export const adminView = (s, boards, t) => ({ ...toApi(s, boards, t), status: is
 export function calendarEntries(s, boards) {
   const nameOf = (slug) => boards.find((b) => b.slug === slug)?.name ?? slug;
   const label = s.club_format ? `Club · ${SERIES_CFG.clubFormats.find((c) => c.id === s.club_format)?.label ?? s.club_format}` : s.format;
-  return buildFixtures(s.series_type, [s.host, ...s.opponents], s.matches).map((f) => ({
+  return buildFixtures(s.series_type, [s.host, ...s.opponents], s.matches, s.final_teams).map((f) => ({
     seriesId: s.id,
     series: s.name,
     type: s.series_type,

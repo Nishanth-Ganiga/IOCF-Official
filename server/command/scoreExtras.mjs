@@ -39,7 +39,7 @@ async function fixtureList(store, BOARDS) {
   const out = [];
   for (const s of await store.seriesList()) {
     if (s.status !== 'accepted') continue;
-    for (const f of buildFixtures(s.series_type, [s.host, ...s.opponents], s.matches)) {
+    for (const f of buildFixtures(s.series_type, [s.host, ...s.opponents], s.matches, s.final_teams)) {
       const date = f.final ? null : s.dates?.[f.no - 1];
       if (date && f.teams) out.push({ date, seriesId: s.id, seriesName: s.name, no: f.no, teams: f.teams, names: f.teams.map(nameOf), resulted: Boolean(s.result_winner) });
     }
